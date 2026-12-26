@@ -167,8 +167,8 @@ impl Machine {
         for c in &commands {
             let Some(kind) = c.get(0).and_then(Value::as_str) else { bail!("绘制指令无效") };
             let valid = match kind {
-                "camera" | "box" | "sphere" | "cylinder" | "cone" | "ring3d" | "model" | "light"
-                | "actor" => true,
+                "camera" | "box" | "sphere" | "cylinder" | "cone" | "ring3d" | "model"
+                | "groundTex" | "light" | "actor" => true,
                 "rect" | "strokeRect" | "line" | "sprite" => {
                     c[1].is_number() || kind == "sprite" && c[1].is_string()
                 }

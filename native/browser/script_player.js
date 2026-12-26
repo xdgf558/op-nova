@@ -313,6 +313,438 @@
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     }
 
+    // GLB Vertex-Colored PBR + Subtle Hand-Inked Contour + 2048 PCF Soft Shadow Program
+    const glbVS = isGL2 ? `#version 300 es
+      layout(location=0) in vec3 aPos;
+      layout(location=1) in vec3 aNorm;
+      layout(location=2) in vec3 aCol;
+      layout(location=3) in vec2 aMat;
+      uniform mat4 uVP;
+      uniform mat4 uModel;
+      uniform mat3 uNormMat;
+      uniform mat4 uLightVP;
+      out vec3 vWorldPos;
+      out vec3 vNorm;
+      out vec3 vCol;
+      out vec2 vMat;
+      out vec4 vLightSpace;
+      void main() {
+        vec4 wp = uModel * vec4(aPos, 1.0);
+        vWorldPos = wp.xyz;
+        vNorm = normalize(uNormMat * aNorm);
+        vCol = aCol;
+        vMat = aMat;
+        vLightSpace = uLightVP * wp;
+        gl_Position = uVP * wp;
+      }` : `
+      attribute vec3 aPos;
+      attribute vec3 aNorm;
+      attribute vec3 aCol;
+      attribute vec2 aMat;
+      uniform mat4 uVP;
+      uniform mat4 uModel;
+      uniform mat3 uNormMat;
+      varying vec3 vWorldPos;
+      varying vec3 vNorm;
+      varying vec3 vCol;
+      varying vec2 vMat;
+      void main() {
+        vec4 wp = uModel * vec4(aPos, 1.0);
+        vWorldPos = wp.xyz;
+        vNorm = normalize(uNormMat * aNorm);
+        vCol = aCol;
+        vMat = aMat;
+        gl_Position = uVP * wp;
+      }`;
+
+    const glbFS = isGL2 ? `#version 300 es
+      precision highp float;
+      in vec3 vWorldPos;
+      in vec3 vNorm;
+      in vec3 vCol;
+      in vec2 vMat;
+      in vec4 vLightSpace;
+      uniform vec4 uTint;
+      uniform float uFlash;
+      uniform float uGold;
+      uniform vec3 uEyePos;
+      uniform vec3 uLightDir;
+      uniform float uAmbient;
+      uniform vec3 uFogColor;
+      uniform float uFogDist;
+      uniform float uUseShadow;
+      uniform sampler2D uShadowMap;
+      out vec4 fragColor;
+
+      float calcShadowG(vec4 ls, vec3 N, vec3 L) {
+        if (uUseShadow < 0.5) return 0.0;
+        vec3 p = ls.xyz / ls.w * 0.5 + 0.5;
+        if (p.z > 1.0 || p.x < 0.002 || p.x > 0.998 || p.y < 0.002 || p.y > 0.998) return 0.0;
+        float bias = max(0.0022 * (1.0 - dot(N, L)), 0.0006);
+        float sh = 0.0;
+        vec2 texel = vec2(1.0 / 2048.0);
+        for (int x = -1; x <= 1; x++) {
+          for (int y = -1; y <= 1; y++) {
+            float d = texture(uShadowMap, p.xy + vec2(x, y) * texel).r;
+            sh += (p.z - bias > d) ? 1.0 : 0.0;
+          }
+        }
+        return (sh / 9.0) * 0.52;
+      }
+
+      void main() {
+        vec3 N = normalize(vNorm);
+        vec3 L = normalize(uLightDir);
+        vec3 V = normalize(uEyePos - vWorldPos);
+        vec3 H = normalize(L + V);
+
+        float metal = clamp(vMat.x + uGold * 0.55, 0.0, 1.0);
+        float em = clamp(vMat.y, 0.0, 1.0);
+        vec3 base = vCol * uTint.rgb;
+        if (uGold > 0.5 && em < 0.4) {
+          float lum = dot(base, vec3(0.30, 0.59, 0.11));
+          vec3 goldPal = mix(vec3(0.20, 0.16, 0.10), vec3(1.0, 0.80, 0.28), smoothstep(0.14, 0.72, lum));
+          base = mix(base, goldPal, 0.82);
+        }
+
+        float ndl = max(dot(N, L), 0.0);
+        // Hand-painted miniature stylized cel-wrap lighting
+        float diff = mix(ndl, smoothstep(0.03, 0.72, ndl) * 0.90 + ndl * 0.10, 0.34);
+        float sh = calcShadowG(vLightSpace, N, L);
+
+        float hemi = N.y * 0.5 + 0.5;
+        vec3 skyCol = vec3(0.70, 0.82, 1.00);
+        vec3 gndCol = vec3(0.26, 0.25, 0.34);
+        vec3 amb = mix(gndCol, skyCol, hemi) * (uAmbient * 0.92);
+
+        vec3 sunCol = vec3(1.12, 1.04, 0.92);
+        float specPow = mix(24.0, 76.0, metal);
+        float specStr = mix(0.14, 0.72, metal);
+        float spec = pow(max(dot(N, H), 0.0), specPow) * specStr * (1.0 - sh);
+        float ndv = max(dot(N, V), 0.0);
+        // Subtle hand-inked dark outline contour at grazing angles (matches concept art!)
+        float ink = smoothstep(0.32, 0.06, ndv) * (1.0 - em) * 0.42;
+        float rimLight = pow(1.0 - ndv, 3.0) * mix(0.08, 0.32, metal) * max(0.0, N.y + 0.35);
+
+        vec3 shadowTint = mix(vec3(1.0), vec3(0.84, 0.88, 1.0), sh);
+        vec3 lit = base * (amb * shadowTint + sunCol * diff * (1.0 - sh))
+                 + mix(sunCol, base + vec3(0.35), metal) * spec
+                 + vec3(0.80, 0.90, 1.0) * rimLight;
+        lit *= (1.0 - ink);
+
+        vec3 col = mix(lit, base * 1.28, em);
+        col = mix(col, vec3(1.0, 0.98, 0.92), clamp(uFlash, 0.0, 1.0));
+
+        if (uFogDist > 1.0) {
+          float dist = length(uEyePos - vWorldPos);
+          float f = smoothstep(uFogDist * 0.46, uFogDist, dist);
+          col = mix(col, uFogColor, f * 0.65);
+        }
+        vec3 hi = max(col - vec3(0.86), vec3(0.0));
+        col = min(col, vec3(0.86)) + hi / (vec3(1.0) + hi * 2.2) * 0.28;
+        fragColor = vec4(clamp(col, 0.0, 1.0), uTint.a);
+      }` : `
+      precision mediump float;
+      varying vec3 vWorldPos;
+      varying vec3 vNorm;
+      varying vec3 vCol;
+      varying vec2 vMat;
+      uniform vec4 uTint;
+      uniform float uFlash;
+      uniform float uGold;
+      uniform vec3 uEyePos;
+      uniform vec3 uLightDir;
+      uniform float uAmbient;
+      uniform vec3 uFogColor;
+      uniform float uFogDist;
+      void main() {
+        vec3 N = normalize(vNorm);
+        vec3 L = normalize(uLightDir);
+        float ndl = max(dot(N, L), 0.0);
+        vec3 base = vCol * uTint.rgb;
+        vec3 col = mix(base * (uAmbient + 0.88 * ndl), base * 1.2, clamp(vMat.y, 0.0, 1.0));
+        col = mix(col, vec3(1.0), clamp(uFlash, 0.0, 1.0));
+        gl_FragColor = vec4(clamp(col, 0.0, 1.0), uTint.a);
+      }`;
+
+    // Textured Ground Plane Program (Hand-Painted Biome Maps + 2048 PCF Soft Shadows!)
+    const texVS = isGL2 ? `#version 300 es
+      layout(location=0) in vec3 aPos;
+      layout(location=1) in vec2 aUV;
+      uniform mat4 uVP;
+      uniform mat4 uModel;
+      uniform mat4 uLightVP;
+      out vec3 vWorldPos;
+      out vec2 vUV;
+      out vec4 vLightSpace;
+      void main() {
+        vec4 wp = uModel * vec4(aPos, 1.0);
+        vWorldPos = wp.xyz;
+        vUV = aUV;
+        vLightSpace = uLightVP * wp;
+        gl_Position = uVP * wp;
+      }` : `
+      attribute vec3 aPos;
+      attribute vec2 aUV;
+      uniform mat4 uVP;
+      uniform mat4 uModel;
+      varying vec3 vWorldPos;
+      varying vec2 vUV;
+      void main() {
+        vec4 wp = uModel * vec4(aPos, 1.0);
+        vWorldPos = wp.xyz;
+        vUV = aUV;
+        gl_Position = uVP * wp;
+      }`;
+
+    const texFS = isGL2 ? `#version 300 es
+      precision highp float;
+      in vec3 vWorldPos;
+      in vec2 vUV;
+      in vec4 vLightSpace;
+      uniform sampler2D uTex;
+      uniform sampler2D uShadowMap;
+      uniform float uUseShadow;
+      uniform vec3 uEyePos;
+      uniform vec3 uFogColor;
+      uniform float uFogDist;
+      out vec4 fragColor;
+      float calcShadowT(vec4 ls) {
+        if (uUseShadow < 0.5) return 0.0;
+        vec3 p = ls.xyz / ls.w * 0.5 + 0.5;
+        if (p.z > 1.0 || p.x < 0.002 || p.x > 0.998 || p.y < 0.002 || p.y > 0.998) return 0.0;
+        float bias = 0.0012;
+        float sh = 0.0;
+        vec2 texel = vec2(1.0 / 2048.0);
+        for (int x = -1; x <= 1; x++) {
+          for (int y = -1; y <= 1; y++) {
+            float d = texture(uShadowMap, p.xy + vec2(x, y) * texel).r;
+            sh += (p.z - bias > d) ? 1.0 : 0.0;
+          }
+        }
+        return (sh / 9.0) * 0.52;
+      }
+      void main() {
+        vec3 base = texture(uTex, vUV).rgb;
+        // Subtle tactile tabletop vignette + cool-tinted cast shadows from 3D tanks & trees!
+        float sh = calcShadowT(vLightSpace);
+        vec3 shCol = mix(vec3(1.0), vec3(0.42, 0.46, 0.58), sh);
+        vec2 ec = abs(vUV - vec2(0.5)) * 2.0;
+        float vig = 1.0 - smoothstep(0.76, 1.05, max(ec.x, ec.y)) * 0.14;
+        vec3 col = base * shCol * vig;
+        if (uFogDist > 1.0) {
+          float dist = length(uEyePos - vWorldPos);
+          float f = smoothstep(uFogDist * 0.55, uFogDist, dist);
+          col = mix(col, uFogColor, f * 0.52);
+        }
+        fragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+      }` : `
+      precision mediump float;
+      varying vec2 vUV;
+      uniform sampler2D uTex;
+      void main() {
+        gl_FragColor = texture2D(uTex, vUV);
+      }`;
+
+    const glbProg = link(glbVS, glbFS);
+    const gLoc = {};
+    for (const name of ["uVP","uModel","uNormMat","uLightVP","uTint","uFlash","uGold","uEyePos","uLightDir","uAmbient","uFogColor","uFogDist","uUseShadow","uShadowMap"]) {
+      gLoc[name] = gl.getUniformLocation(glbProg, name);
+    }
+    const texProg = link(texVS, texFS);
+    const tLoc = {};
+    for (const name of ["uVP","uModel","uLightVP","uTex","uShadowMap","uUseShadow","uEyePos","uFogColor","uFogDist"]) {
+      tLoc[name] = gl.getUniformLocation(texProg, name);
+    }
+
+    // Unit ground quad (XZ plane at y=0, UV 0..1)
+    const quadVBuf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, quadVBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([
+      -0.5, 0, -0.5, 0, 0,
+       0.5, 0, -0.5, 1, 0,
+       0.5, 0,  0.5, 1, 1,
+      -0.5, 0,  0.5, 0, 1,
+    ]), gl.STATIC_DRAW);
+    const quadIBuf = gl.createBuffer();
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, quadIBuf);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array([0, 2, 1, 0, 3, 2]), gl.STATIC_DRAW);
+
+    // Async WebGL Texture Cache for Hand-Painted Biome Maps
+    const glTextures = Object.create(null);
+    function getGlTex(key) {
+      if (glTextures[key]) return glTextures[key].ready ? glTextures[key].tex : null;
+      const url = assets.images && assets.images[key];
+      if (!url) return null;
+      const entry = { tex: gl.createTexture(), ready: false };
+      glTextures[key] = entry;
+      const img = new Image();
+      img.onload = () => {
+        gl.bindTexture(gl.TEXTURE_2D, entry.tex);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+        gl.generateMipmap(gl.TEXTURE_2D);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        entry.ready = true;
+      };
+      img.src = url;
+      return null;
+    }
+
+    // Binary glTF 2.0 (.glb) Parser + Single-VBO GPU Baker (1 draw call per model!)
+    function trsToMat4(t, r, s) {
+      const m = M4.ident();
+      const x = r[0], y = r[1], z = r[2], w = r[3];
+      const x2 = x + x, y2 = y + y, z2 = z + z;
+      const xx = x * x2, xy = x * y2, xz = x * z2;
+      const yy = y * y2, yz = y * z2, zz = z * z2;
+      const wx = w * x2, wy = w * y2, wz = w * z2;
+      const sx = s[0], sy = s[1], sz = s[2];
+      m[0] = (1 - (yy + zz)) * sx; m[1] = (xy + wz) * sx; m[2] = (xz - wy) * sx; m[3] = 0;
+      m[4] = (xy - wz) * sy; m[5] = (1 - (xx + zz)) * sy; m[6] = (yz + wx) * sy; m[7] = 0;
+      m[8] = (xz + wy) * sz; m[9] = (yz - wx) * sz; m[10] = (1 - (xx + yy)) * sz; m[11] = 0;
+      m[12] = t[0]; m[13] = t[1]; m[14] = t[2]; m[15] = 1;
+      return m;
+    }
+    function linToSrgb(c) {
+      return c <= 0.0031308 ? c * 12.92 : 1.055 * Math.pow(Math.max(0, c), 1 / 2.4) - 0.055;
+    }
+    function readAccessor(gltf, bin, accIdx) {
+      const acc = gltf.accessors[accIdx];
+      const bv = gltf.bufferViews[acc.bufferView];
+      const compCount = acc.type === "SCALAR" ? 1 : acc.type === "VEC2" ? 2 : acc.type === "VEC3" ? 3 : 4;
+      const compBytes = acc.componentType === 5126 || acc.componentType === 5125 ? 4 : (acc.componentType === 5123 || acc.componentType === 5122 ? 2 : 1);
+      const stride = bv.byteStride || (compCount * compBytes);
+      const baseOff = (bv.byteOffset || 0) + (acc.byteOffset || 0);
+      const dv = new DataView(bin.buffer, bin.byteOffset, bin.byteLength);
+      const out = new Float32Array(acc.count * compCount);
+      for (let i = 0; i < acc.count; i++) {
+        const off = baseOff + i * stride;
+        for (let k = 0; k < compCount; k++) {
+          const p = off + k * compBytes;
+          let v = 0;
+          if (acc.componentType === 5126) v = dv.getFloat32(p, true);
+          else if (acc.componentType === 5125) v = dv.getUint32(p, true);
+          else if (acc.componentType === 5123) v = acc.normalized ? dv.getUint16(p, true) / 65535 : dv.getUint16(p, true);
+          else if (acc.componentType === 5121) v = acc.normalized ? dv.getUint8(p) / 255 : dv.getUint8(p);
+          out[i * compCount + k] = v;
+        }
+      }
+      return { data: out, count: acc.count, compCount };
+    }
+    function parseGLBToGPU(arrayBuf) {
+      const dv = new DataView(arrayBuf);
+      if (dv.getUint32(0, true) !== 0x46546C67) throw new Error("Invalid GLB magic");
+      const jsonLen = dv.getUint32(12, true);
+      const gltf = JSON.parse(new TextDecoder("utf-8").decode(new Uint8Array(arrayBuf, 20, jsonLen)));
+      const binOff = 20 + jsonLen;
+      const binLen = dv.getUint32(binOff, true);
+      const bin = new Uint8Array(arrayBuf, binOff + 8, binLen);
+
+      const verts = [];
+      const indices = [];
+      let vCursor = 0;
+      const mats = gltf.materials || [];
+      const nodes = gltf.nodes || [];
+      const childSet = new Set();
+      for (const n of nodes) for (const c of (n.children || [])) childSet.add(c);
+      const roots = [];
+      for (let i = 0; i < nodes.length; i++) if (!childSet.has(i)) roots.push(i);
+
+      function visit(nodeIdx, parentMat) {
+        const node = nodes[nodeIdx];
+        let local = M4.ident();
+        if (node.matrix) local = new Float32Array(node.matrix);
+        else local = trsToMat4(node.translation || [0, 0, 0], node.rotation || [0, 0, 0, 1], node.scale || [1, 1, 1]);
+        const world = M4.mul(M4.ident(), parentMat, local);
+        const nMat = M4.normalMat3(new Float32Array(9), world);
+
+        if (node.mesh != null) {
+          const mesh = gltf.meshes[node.mesh];
+          for (const prim of mesh.primitives) {
+            const posA = readAccessor(gltf, bin, prim.attributes.POSITION);
+            const normA = prim.attributes.NORMAL != null ? readAccessor(gltf, bin, prim.attributes.NORMAL) : null;
+            const colA = prim.attributes.COLOR_0 != null ? readAccessor(gltf, bin, prim.attributes.COLOR_0) : null;
+            const mat = prim.material != null ? mats[prim.material] : null;
+            const pbr = (mat && mat.pbrMetallicRoughness) || {};
+            const bc = pbr.baseColorFactor || [1, 1, 1, 1];
+            const ef = (mat && mat.emissiveFactor) || [0, 0, 0];
+            const emMax = Math.max(ef[0], ef[1], ef[2]);
+            const em = emMax > 0.08 ? Math.min(1.0, emMax * 1.15) : 0.0;
+            const metal = pbr.metallicFactor != null ? pbr.metallicFactor : 0.15;
+            const br = linToSrgb(em > 0.35 ? Math.max(bc[0], ef[0]) : bc[0]);
+            const bg = linToSrgb(em > 0.35 ? Math.max(bc[1], ef[1]) : bc[1]);
+            const bb = linToSrgb(em > 0.35 ? Math.max(bc[2], ef[2]) : bc[2]);
+
+            for (let i = 0; i < posA.count; i++) {
+              const px = posA.data[i * 3], py = posA.data[i * 3 + 1], pz = posA.data[i * 3 + 2];
+              const wx = world[0] * px + world[4] * py + world[8] * pz + world[12];
+              const wy = world[1] * px + world[5] * py + world[9] * pz + world[13];
+              const wz = world[2] * px + world[6] * py + world[10] * pz + world[14];
+              let nx = 0, ny = 1, nz = 0;
+              if (normA) {
+                const lx = normA.data[i * 3], ly = normA.data[i * 3 + 1], lz = normA.data[i * 3 + 2];
+                nx = nMat[0] * lx + nMat[3] * ly + nMat[6] * lz;
+                ny = nMat[1] * lx + nMat[4] * ly + nMat[7] * lz;
+                nz = nMat[2] * lx + nMat[5] * ly + nMat[8] * lz;
+                const nl = Math.hypot(nx, ny, nz) || 1;
+                nx /= nl; ny /= nl; nz /= nl;
+              }
+              let cr = br, cg = bg, cb = bb;
+              if (colA) {
+                const cc = colA.compCount;
+                // Blender COLOR_0 is linear -> gentle sqrt boost keeps AO crisp!
+                cr *= Math.pow(colA.data[i * cc], 0.48);
+                cg *= Math.pow(colA.data[i * cc + 1], 0.48);
+                cb *= Math.pow(colA.data[i * cc + 2], 0.48);
+              }
+              verts.push(wx, wy, wz, nx, ny, nz, cr, cg, cb, metal, em);
+            }
+            if (prim.indices != null) {
+              const idxA = readAccessor(gltf, bin, prim.indices);
+              for (let i = 0; i < idxA.count; i++) indices.push(vCursor + idxA.data[i]);
+            } else {
+              for (let i = 0; i < posA.count; i++) indices.push(vCursor + i);
+            }
+            vCursor += posA.count;
+          }
+        }
+        for (const c of (node.children || [])) visit(c, world);
+      }
+      for (const r of roots) visit(r, M4.ident());
+
+      const vBuf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, vBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(verts), gl.STATIC_DRAW);
+      const iBuf = gl.createBuffer();
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, iBuf);
+      const useU32 = isGL2 && vCursor > 65535;
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, useU32 ? new Uint32Array(indices) : new Uint16Array(indices), gl.STATIC_DRAW);
+      return { vBuf, iBuf, count: indices.length, type: useU32 ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, stride: 44 };
+    }
+
+    const glbModels = Object.create(null);
+    function preloadModels() {
+      const map = assets.models || {};
+      for (const [role, url] of Object.entries(map)) {
+        glbModels[role] = { ready: false, gpu: null };
+        fetch(url)
+          .then((r) => r.arrayBuffer())
+          .then((ab) => {
+            glbModels[role].gpu = parseGLBToGPU(ab);
+            glbModels[role].ready = true;
+          })
+          .catch((err) => console.warn("GLB load failed:", role, err));
+      }
+      // Pre-warm biome ground textures too
+      for (const key of Object.keys(assets.images || {})) {
+        if (key.startsWith("map_")) getGlTex(key);
+      }
+    }
+    preloadModels();
+
     const mainVS = isGL2 ? `#version 300 es
       layout(location=0) in vec3 aPos;
       layout(location=1) in vec3 aNorm;
@@ -503,6 +935,8 @@
 
       const opaque = [];
       const translucent = [];
+      const modelsList = [];
+      const grounds = [];
 
       for (let i = 0; i < commands.length; i++) {
         const c = commands[i];
@@ -520,6 +954,20 @@
           const fc = parseHexRGBA(c[5] || "#161e2e");
           fogCol = [fc[0], fc[1], fc[2]];
           fogDist = c[6] || 0;
+        } else if (k === "groundTex") {
+          grounds.push({ role: c[1], x: c[2], y: c[3], z: c[4], w: c[5], d: c[6] });
+        } else if (k === "model") {
+          const entry = glbModels[c[1]];
+          if (entry && entry.ready && entry.gpu) {
+            const opt = c[9] || null;
+            const tint = opt && opt.tint ? parseHexRGBA(opt.tint) : [1, 1, 1, 1];
+            modelsList.push({
+              gpu: entry.gpu, x: c[2], y: c[3], z: c[4], sc: c[5] || 1,
+              yaw: c[6] || 0, pitch: c[7] || 0, roll: c[8] || 0,
+              tint, flash: opt && opt.flash ? 1 : 0, gold: opt && opt.gold ? 1 : 0,
+              noShadow: !!(opt && opt.noShadow),
+            });
+          }
         } else if (k === "box" || k === "sphere" || k === "cylinder" || k === "cone" || k === "ring3d") {
           let x, y, z, sx, sy, sz, yaw = 0, pitch = 0, roll = 0, colStr = "#ffffff", opt = null;
           if (k === "box") {
@@ -553,7 +1001,7 @@
       gl.viewport(0, 0, width, height);
       gl.clearColor(fogCol[0], fogCol[1], fogCol[2], 1.0);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-      if (!hasCamera || (opaque.length === 0 && translucent.length === 0)) return;
+      if (!hasCamera || (opaque.length === 0 && translucent.length === 0 && modelsList.length === 0 && grounds.length === 0)) return;
 
       const aspect = width / Math.max(1, height);
       const dx = target[0] - eye[0], dy = target[1] - eye[1], dz = target[2] - eye[2];
@@ -582,6 +1030,9 @@
         gl.clear(gl.DEPTH_BUFFER_BIT);
         gl.useProgram(shadowProg);
         gl.uniformMatrix4fv(shLoc.uLightVP, false, matLVP);
+        gl.disableVertexAttribArray(1);
+        gl.disableVertexAttribArray(2);
+        gl.disableVertexAttribArray(3);
         let boundKind = null;
         for (let i = 0; i < opaque.length; i++) {
           const it = opaque[i];
@@ -591,15 +1042,110 @@
           gl.uniformMatrix4fv(shLoc.uModel, false, matM);
           gl.drawElements(gl.TRIANGLES, meshes[boundKind].count, gl.UNSIGNED_SHORT, 0);
         }
+        let boundGpu = null;
+        for (let i = 0; i < modelsList.length; i++) {
+          const m = modelsList[i];
+          if (m.noShadow) continue;
+          if (boundGpu !== m.gpu) {
+            boundGpu = m.gpu;
+            gl.bindBuffer(gl.ARRAY_BUFFER, m.gpu.vBuf);
+            gl.enableVertexAttribArray(0);
+            gl.vertexAttribPointer(0, 3, gl.FLOAT, false, m.gpu.stride, 0);
+            gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, m.gpu.iBuf);
+          }
+          M4.compose(matM, m.x, m.y, m.z, m.sc, m.sc, m.sc, m.yaw, m.pitch, m.roll);
+          gl.uniformMatrix4fv(shLoc.uModel, false, matM);
+          gl.drawElements(gl.TRIANGLES, m.gpu.count, m.gpu.type, 0);
+        }
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       }
 
-      // Main color pass
+      // Main color pass — Textured Hand-Painted Ground Planes first
       gl.viewport(0, 0, width, height);
       gl.enable(gl.DEPTH_TEST);
       gl.depthFunc(gl.LEQUAL);
       gl.depthMask(true);
       gl.disable(gl.BLEND);
+      if (grounds.length > 0) {
+        gl.useProgram(texProg);
+        gl.uniformMatrix4fv(tLoc.uVP, false, matVP);
+        if (tLoc.uLightVP) gl.uniformMatrix4fv(tLoc.uLightVP, false, matLVP);
+        if (tLoc.uEyePos) gl.uniform3f(tLoc.uEyePos, eye[0], eye[1], eye[2]);
+        if (tLoc.uFogColor) gl.uniform3f(tLoc.uFogColor, fogCol[0], fogCol[1], fogCol[2]);
+        if (tLoc.uFogDist) gl.uniform1f(tLoc.uFogDist, fogDist);
+        if (tLoc.uUseShadow) gl.uniform1f(tLoc.uUseShadow, useShadow ? 1.0 : 0.0);
+        if (useShadow && tLoc.uShadowMap) {
+          gl.activeTexture(gl.TEXTURE1);
+          gl.bindTexture(gl.TEXTURE_2D, shadowTex);
+          gl.uniform1i(tLoc.uShadowMap, 1);
+        }
+        gl.bindBuffer(gl.ARRAY_BUFFER, quadVBuf);
+        gl.enableVertexAttribArray(0);
+        gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 20, 0);
+        gl.enableVertexAttribArray(1);
+        gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 20, 12);
+        gl.disableVertexAttribArray(2);
+        gl.disableVertexAttribArray(3);
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, quadIBuf);
+        for (let i = 0; i < grounds.length; i++) {
+          const gr = grounds[i];
+          const tex = getGlTex(gr.role);
+          if (!tex) continue;
+          gl.activeTexture(gl.TEXTURE0);
+          gl.bindTexture(gl.TEXTURE_2D, tex);
+          gl.uniform1i(tLoc.uTex, 0);
+          M4.compose(matM, gr.x, gr.y, gr.z, gr.w, 1, gr.d, 0, 0, 0);
+          gl.uniformMatrix4fv(tLoc.uModel, false, matM);
+          gl.drawElements(gl.TRIANGLES, 6, gl.UNSIGNED_SHORT, 0);
+        }
+      }
+
+      // Main color pass — Sculpted Blender GLB Models (1 draw call each!)
+      if (modelsList.length > 0) {
+        gl.useProgram(glbProg);
+        gl.uniformMatrix4fv(gLoc.uVP, false, matVP);
+        if (gLoc.uLightVP) gl.uniformMatrix4fv(gLoc.uLightVP, false, matLVP);
+        gl.uniform3f(gLoc.uEyePos, eye[0], eye[1], eye[2]);
+        gl.uniform3f(gLoc.uLightDir, lightDir[0], lightDir[1], lightDir[2]);
+        gl.uniform1f(gLoc.uAmbient, ambient);
+        gl.uniform3f(gLoc.uFogColor, fogCol[0], fogCol[1], fogCol[2]);
+        gl.uniform1f(gLoc.uFogDist, fogDist);
+        if (gLoc.uUseShadow) gl.uniform1f(gLoc.uUseShadow, useShadow ? 1.0 : 0.0);
+        if (useShadow && gLoc.uShadowMap) {
+          gl.activeTexture(gl.TEXTURE0);
+          gl.bindTexture(gl.TEXTURE_2D, shadowTex);
+          gl.uniform1i(gLoc.uShadowMap, 0);
+        }
+        let boundGpu = null;
+        for (let i = 0; i < modelsList.length; i++) {
+          const m = modelsList[i];
+          if (boundGpu !== m.gpu) {
+            boundGpu = m.gpu;
+            gl.bindBuffer(gl.ARRAY_BUFFER, m.gpu.vBuf);
+            gl.enableVertexAttribArray(0);
+            gl.vertexAttribPointer(0, 3, gl.FLOAT, false, m.gpu.stride, 0);
+            gl.enableVertexAttribArray(1);
+            gl.vertexAttribPointer(1, 3, gl.FLOAT, false, m.gpu.stride, 12);
+            gl.enableVertexAttribArray(2);
+            gl.vertexAttribPointer(2, 3, gl.FLOAT, false, m.gpu.stride, 24);
+            gl.enableVertexAttribArray(3);
+            gl.vertexAttribPointer(3, 2, gl.FLOAT, false, m.gpu.stride, 36);
+            gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, m.gpu.iBuf);
+          }
+          M4.compose(matM, m.x, m.y, m.z, m.sc, m.sc, m.sc, m.yaw, m.pitch, m.roll);
+          M4.normalMat3(matN, matM);
+          gl.uniformMatrix4fv(gLoc.uModel, false, matM);
+          gl.uniformMatrix3fv(gLoc.uNormMat, false, matN);
+          gl.uniform4f(gLoc.uTint, m.tint[0], m.tint[1], m.tint[2], m.tint[3]);
+          gl.uniform1f(gLoc.uFlash, m.flash);
+          gl.uniform1f(gLoc.uGold, m.gold);
+          gl.drawElements(gl.TRIANGLES, m.gpu.count, m.gpu.type, 0);
+        }
+      }
+
+      // Main color pass — Procedural Primitives & VFX
+      gl.disableVertexAttribArray(2);
+      gl.disableVertexAttribArray(3);
       gl.useProgram(mainProg);
       gl.uniformMatrix4fv(uLoc.uVP, false, matVP);
       if (uLoc.uLightVP) gl.uniformMatrix4fv(uLoc.uLightVP, false, matLVP);
@@ -643,7 +1189,7 @@
       }
     }
 
-    return { render };
+    return { render, hasModel: (role) => !!(glbModels[role] && glbModels[role].ready) };
   }
 
   // Crisp HiDPI 2D Overlay HUD Renderer
@@ -756,7 +1302,7 @@
         }
       }
     }
-    return { render };
+    return { render, hasModel: (role) => !!(glbModels[role] && glbModels[role].ready) };
   }
 
   // Offline Web Audio Synth + Bundled BGM/SFX Audio Engine
@@ -1117,7 +1663,9 @@
       cylinder: (x, y, z, r, h, color, yaw = 0, pitch = 0, roll = 0, opt = null) => output.push(["cylinder", x, y, z, r, h, color, yaw, pitch, roll, opt]),
       cone: (x, y, z, r, h, color, yaw = 0, pitch = 0, roll = 0, opt = null) => output.push(["cone", x, y, z, r, h, color, yaw, pitch, roll, opt]),
       ring3d: (x, y, z, r, h, color, yaw = 0, pitch = 0, roll = 0, opt = null) => output.push(["ring3d", x, y, z, r, h, color, yaw, pitch, roll, opt]),
-      model: (role, x, y, z, size, yaw = 0, pitch = 0, roll = 0) => output.push(["model", role, x, y, z, size, yaw, pitch, roll]),
+      model: (role, x, y, z, size, yaw = 0, pitch = 0, roll = 0, opt = null) => output.push(["model", role, x, y, z, size, yaw, pitch, roll, opt]),
+      modelReady: (role) => r3d.hasModel(role),
+      groundTex: (role, x, y, z, w, d) => output.push(["groundTex", role, x, y, z, w, d]),
       rect: (x, y, w, h, color, r = 0) => output.push(["rect", x, y, w, h, color, r]),
       strokeRect: (x, y, w, h, color, r = 0, lw = 2) => output.push(["strokeRect", x, y, w, h, color, r, lw]),
       gradient: (x, y, w, h, a, b, angle = 90, r = 0) => output.push(["gradient", x, y, w, h, a, b, angle, r]),

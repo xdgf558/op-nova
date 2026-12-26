@@ -368,9 +368,64 @@ pub fn build_script_web(
         }
     }
 
+    let mut models = serde_json::Map::new();
+    let models_src = lib.0.join("models");
+    if models_src.is_dir() {
+        let models_dst = folder.join("models");
+        let mut created = false;
+        if let Ok(rd) = fs::read_dir(&models_src) {
+            for entry in rd.flatten() {
+                let p = entry.path();
+                if !p.is_file() {
+                    continue;
+                }
+                let Some(ext) = p.extension().and_then(|s| s.to_str()) else { continue };
+                if !ext.eq_ignore_ascii_case("glb") {
+                    continue;
+                }
+                let Some(stem) = p.file_stem().and_then(|s| s.to_str()) else { continue };
+                let Some(fname) = p.file_name().and_then(|s| s.to_str()) else { continue };
+                if !created {
+                    fs::create_dir_all(&models_dst)?;
+                    created = true;
+                }
+                fs::copy(&p, models_dst.join(fname))?;
+                models.insert(stem.to_owned(), json!(format!("./models/{fname}")));
+                asset_count += 1;
+            }
+        }
+    }
+
+    let tex_src = lib.0.join("textures");
+    if tex_src.is_dir() {
+        let tex_dst = folder.join("textures");
+        let mut created = false;
+        if let Ok(rd) = fs::read_dir(&tex_src) {
+            for entry in rd.flatten() {
+                let p = entry.path();
+                if !p.is_file() {
+                    continue;
+                }
+                let Some(ext) = p.extension().and_then(|s| s.to_str()) else { continue };
+                if !matches!(ext.to_ascii_lowercase().as_str(), "jpg" | "jpeg" | "png" | "webp") {
+                    continue;
+                }
+                let Some(stem) = p.file_stem().and_then(|s| s.to_str()) else { continue };
+                let Some(fname) = p.file_name().and_then(|s| s.to_str()) else { continue };
+                if !created {
+                    fs::create_dir_all(&tex_dst)?;
+                    created = true;
+                }
+                fs::copy(&p, tex_dst.join(fname))?;
+                images.insert(stem.to_owned(), json!(format!("./textures/{fname}")));
+                asset_count += 1;
+            }
+        }
+    }
+
     let assets_js = format!(
         "window.OP_SCRIPT_ASSETS = {};\n",
-        serde_json::to_string(&json!({"images": images, "audio": audio, "models": {}}))?
+        serde_json::to_string(&json!({"images": images, "audio": audio, "models": models}))?
             .replace('\u{2028}', "\\u2028")
             .replace('\u{2029}', "\\u2029")
     );

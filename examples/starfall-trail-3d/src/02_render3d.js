@@ -6,27 +6,61 @@
 // With our YXZ compose: Ry(yaw) maps (1,0,0) -> (cos(yaw), 0, -sin(yaw))!
 // So to align local +X along 2D angle `ang` = (cos(ang), sin(ang)) in XZ, yaw = -ang!
 const yawFor = (ang) => -ang;
+const BIOME_MAPS = ["map_01_pine", "map_02_amber", "map_03_mistwater", "map_04_frost", "map_05_quarry", "map_06_starfall"];
+const TANK_GLB = {
+  scout: { hull: "tank_scout_hull", turret: "tank_scout_turret", ty: 0.62, tx: 0.02 },
+  flame: { hull: "tank_flame_hull", turret: "tank_flame_turret", ty: 0.63, tx: 0.02 },
+  mine:  { hull: "tank_mine_hull",  turret: "tank_mine_turret",  ty: 0.64, tx: 0.02 },
+  rail:  { hull: "tank_rail_hull",  turret: "tank_rail_turret",  ty: 0.58, tx: -0.04 },
+  drone: { hull: "tank_drone_hull", turret: "tank_drone_turret", ty: 0.65, tx: 0.20 },
+  enemy: { hull: "enemy_tank_hull", turret: "enemy_tank_turret", ty: 0.61, tx: 0.00 },
+  boss:  { hull: "boss_tank_hull",  turret: "boss_tank_turret",  ty: 0.84, tx: -0.04 },
+};
 
 function drawMiniatureTank(g, x, z, bodyAng, aimAng, tankId, opts) {
   const o = opts || {};
   const sc = o.scale || 1.0;
   const gold = !!o.gold;
   const flash = (o.flash || 0) > 0;
+  const byaw = yawFor(bodyAng);
+  const tyaw = yawFor(aimAng);
+  const cb = Math.cos(bodyAng), sb = Math.sin(bodyAng);
+  const ca = Math.cos(aimAng), sa = Math.sin(aimAng);
+  const recoil = (o.recoil || 0) * 0.20 * sc;
+  const bob = o.bob || 0;
+  const baseY = (o.y != null ? o.y : 0.045) + bob;
+
+  // Use sculpted Blender GLB Hull + Independent Rotating GLB Turret when loaded!
+  const spec = TANK_GLB[o.glbKey || tankId] || TANK_GLB.scout;
+  if (g.modelReady && g.modelReady(spec.hull) && g.modelReady(spec.turret)) {
+    const mOpt = {
+      tint: o.tint || (o.stealthed ? "#ffffff99" : "#ffffffff"),
+      flash,
+      gold,
+    };
+    g.model(spec.hull, x, baseY, z, sc, byaw, 0, 0, mOpt);
+    const tx = x + cb * spec.tx * sc - ca * recoil;
+    const tz = z + sb * spec.tx * sc - sa * recoil;
+    g.model(spec.turret, tx, baseY + spec.ty * sc, tz, sc, tyaw, 0, 0, mOpt);
+
+    if ((o.shieldHp || 0) > 0 || (o.shieldTimer || 0) > 0) {
+      g.sphere(x, baseY + 0.58 * sc, z, 1.12 * sc, "#00dcff38", { emissive: 0.75, noShadow: true });
+      g.ring3d(x, baseY + 0.10 * sc, z, 1.15 * sc, 0.06 * sc, "#00e8ffaa", o.clock || 0, 0, 0, { emissive: 0.9, noShadow: true });
+    }
+    if (o.odReady) {
+      g.ring3d(x, baseY + 0.06, z, 1.10 * sc + Math.sin((o.clock || 0) * 8) * 0.08, 0.05, "#ffd026cc", (o.clock || 0) * 2, 0, 0, { emissive: 1.0, noShadow: true });
+    }
+    return;
+  }
+
   const stealthAlpha = o.stealthed ? "88" : "ff";
   const def = TANK_BY_ID[tankId] || TANKS[0];
-
   const bodyCol = flash ? "#ffffff" : (gold ? "#f6c644" : (o.bodyCol || def.bodyCol));
   const turretCol = flash ? "#ffffff" : (gold ? "#ffe070" : (o.turretCol || def.turretCol));
   const accentCol = flash ? "#ffe880" : (gold ? "#fff1a8" : (o.accentCol || def.accentCol));
   const darkCol = gold ? "#2b2416" : (o.darkCol || def.darkCol);
   const metalHull = gold ? 0.92 : (tankId === "rail" ? 0.55 : 0.30);
   const metalGun = gold ? 0.95 : 0.72;
-  const byaw = yawFor(bodyAng);
-  const tyaw = yawFor(aimAng);
-  const cb = Math.cos(bodyAng), sb = Math.sin(bodyAng);
-  const ca = Math.cos(aimAng), sa = Math.sin(aimAng);
-  const recoil = (o.recoil || 0) * 0.22 * sc;
-  const bob = o.bob || 0;
   const hullOpt = { metal: metalHull };
   const gunOpt = { metal: metalGun };
 
@@ -148,38 +182,46 @@ function drawEnemy3D(g, e, clock) {
   }
 
   if (e.kind === "medic") {
-    // Emerald & crisp white support medic tank with spinning green cross dish
+    // Emerald support medic tank using sculpted enemy/scout chassis with spinning green cross dish
     drawMiniatureTank(g, x, z, e.a, e.aim, "scout", {
-      scale: 0.86, flash, bodyCol: "#e6f5ee", turretCol: "#36d482", accentCol: "#ffffff", darkCol: "#1a4232",
+      glbKey: "enemy", tint: "#7cffb8ff",
+      scale: 0.88, flash, bodyCol: "#e6f5ee", turretCol: "#36d482", accentCol: "#ffffff", darkCol: "#1a4232",
     });
     const ay = clock * 3.2;
-    g.box(x, 0.96, z, 0.42, 0.10, 0.12, "#40ff98", ay, 0, 0, { emissive: 0.95 });
-    g.box(x, 0.96, z, 0.12, 0.10, 0.42, "#40ff98", ay, 0, 0, { emissive: 0.95 });
+    g.box(x, 1.08, z, 0.42, 0.10, 0.12, "#40ff98", ay, 0, 0, { emissive: 0.95 });
+    g.box(x, 1.08, z, 0.12, 0.10, 0.42, "#40ff98", ay, 0, 0, { emissive: 0.95 });
     return;
   }
 
   if (e.kind === "mortar") {
-    // Stubby armored artillery with angled high-elevation mortar tube
-    const by = yawFor(e.a), ty = yawFor(e.aim);
-    const ca = Math.cos(e.aim), sa = Math.sin(e.aim);
-    g.box(x, 0.26, z, 1.06, 0.30, 0.86, flash ? "#ffffff" : "#44223a", by, 0, 0, { metal: 0.3 });
-    g.box(x, 0.48, z, 0.84, 0.26, 0.72, flash ? "#ffffff" : "#d9579b", by, 0, 0, { metal: 0.35 });
-    g.cylinder(x + ca * 0.18, 0.82, z + sa * 0.18, 0.18, 0.68, flash ? "#ffffff" : "#ff88cc", ty, 0, -0.58, { metal: 0.7 });
+    // Stubby armored artillery with sculpted GLB hull + angled high-elevation mortar tube
+    drawMiniatureTank(g, x, z, e.a, e.aim, "mine", {
+      glbKey: "mine", tint: "#ff85ccff",
+      scale: 0.90, flash,
+    });
     return;
   }
 
-  // Standard / Heavy / Burst / Giant Boss tank
-  drawMiniatureTank(g, x, z, e.a, e.aim, e.kind === "boss" ? "scout" : "scout", {
-    scale: sc, flash, heavyBarrel: e.kind === "heavy" || e.kind === "boss",
-    bodyCol: col, turretCol: col, accentCol: e.kind === "boss" ? "#ffd026" : "#ff9b42", darkCol: dark,
+  // Standard / Heavy / Burst / Giant Boss tank (Sculpted Blender Enemy & Boss Dreadnought GLBs!)
+  const isBoss = e.kind === "boss";
+  const enemyTint = isBoss ? "#ffffffff"
+    : e.kind === "heavy" ? "#d6b8a0ff"
+    : e.kind === "burst" ? "#ffb070ff"
+    : e.kind === "scout" ? "#ff9860ff"
+    : "#ffffffff";
+  drawMiniatureTank(g, x, z, e.a, e.aim, isBoss ? "boss" : "enemy", {
+    glbKey: isBoss ? "boss" : "enemy",
+    tint: enemyTint,
+    scale: isBoss ? 1.28 : sc, flash, heavyBarrel: e.kind === "heavy" || isBoss,
+    bodyCol: col, turretCol: col, accentCol: isBoss ? "#ffd026" : "#ff9b42", darkCol: dark,
     recoil: e.recoil || 0,
   });
 
-  if (e.kind === "boss") {
-    // Boss crown core & frost shield dome if active
-    g.sphere(x, 1.48, z, 0.28 + Math.sin(clock * 6) * 0.04, "#ffd026", { emissive: 0.9 });
+  if (isBoss) {
+    // Boss golden command ring & frost shield dome if active
+    g.ring3d(x, 0.10, z, 1.78, 0.06, "#ff4d54cc", clock * 2.2, 0, 0, { emissive: 0.95, noShadow: true });
     if ((e.shieldHp || 0) > 0) {
-      g.sphere(x, 0.92, z, 1.75, "#6ce0ff44", { emissive: 0.75, noShadow: true });
+      g.sphere(x, 0.96, z, 1.92, "#6ce0ff44", { emissive: 0.75, noShadow: true });
     }
   }
   if ((e.burn || 0) > 0) {
@@ -207,16 +249,19 @@ function drawDioramaWorld(g, sim, clock, cameraMode) {
   }
   g.light(b.light[0], b.light[1], b.light[2], b.amb, b.fog, 72);
 
-  // 1. Miniature Tabletop Plinth (thick beveled slab floating over tactical command void)
+  // 1. Miniature Tabletop Plinth + Hand-Painted 6-Biome Overhead Terrain Map (receives 2048 PCF soft shadows!)
   g.box(0, -0.78, 0, 31.4, 1.32, 18.4, b.rim, 0, 0, 0, { metal: 0.35 });
   g.box(0, -0.06, 0, 30.2, 0.16, 17.2, b.floorA, 0, 0, 0, { noShadow: true });
-
-  // Subtle stylized miniature checkerboard ground tiles (5x3 large subtle contrast sectors -> low draw count!)
-  const tileW = 3.0, tileD = 2.83;
-  for (let gx = 0; gx < 10; gx++) {
-    for (let gz = 0; gz < 6; gz++) {
-      if ((gx + gz) % 2 === 0) continue;
-      g.box(-13.5 + gx * tileW, 0.03, -7.08 + gz * tileD, tileW - 0.06, 0.02, tileD - 0.06, b.floorB, 0, 0, 0, { noShadow: true });
+  const mapKey = BIOME_MAPS[(sim.mapIndex || 1) - 1] || BIOME_MAPS[0];
+  if (g.groundTex) {
+    g.groundTex(mapKey, 0, 0.045, 0, 30.2, 17.2);
+  } else {
+    const tileW = 3.0, tileD = 2.83;
+    for (let gx = 0; gx < 10; gx++) {
+      for (let gz = 0; gz < 6; gz++) {
+        if ((gx + gz) % 2 === 0) continue;
+        g.box(-13.5 + gx * tileW, 0.03, -7.08 + gz * tileD, tileW - 0.06, 0.02, tileD - 0.06, b.floorB, 0, 0, 0, { noShadow: true });
+      }
     }
   }
 
@@ -230,17 +275,18 @@ function drawDioramaWorld(g, sim, clock, cameraMode) {
     g.box(cx, 1.15, cz, 0.44, 0.14, 0.44, b.accent, 0, 0, 0, { emissive: 0.9 });
   }
 
-  // Lobby / Store showcase mode: render hero tank on elevated glowing turntable right on the diorama!
+  // Lobby / Store showcase mode: render sculpted Blender GLB tank on elevated turntable right on the hand-painted diorama!
   if (cameraMode === "lobby" || cameraMode === "store") {
     const showTank = cameraMode === "store" ? sim.previewTank : sim.tank;
     const tx = cameraMode === "store" ? -1.4 : -0.6;
-    g.cylinder(tx, 0.16, 0, 2.55, 0.28, "#1b243b", 0, 0, 0, { metal: 0.6 });
-    g.ring3d(tx, 0.31, 0, 2.48, 0.05, b.accent, clock * 0.5, 0, 0, { emissive: 0.85, noShadow: true });
-    g.ring3d(tx, 0.31, 0, 1.92, 0.04, "#ffd02699", -clock * 0.8, 0, 0, { emissive: 0.75, noShadow: true });
+    g.cylinder(tx, 0.18, 0, 2.55, 0.28, "#1b243b", 0, 0, 0, { metal: 0.6 });
+    g.ring3d(tx, 0.33, 0, 2.48, 0.05, b.accent, clock * 0.5, 0, 0, { emissive: 0.85, noShadow: true });
+    g.ring3d(tx, 0.33, 0, 1.92, 0.04, "#ffd02699", -clock * 0.8, 0, 0, { emissive: 0.75, noShadow: true });
     const tankRot = -clock * 0.35;
     const turretRot = tankRot + Math.sin(clock * 1.1) * 0.45;
     drawMiniatureTank(g, tx, 0, tankRot, turretRot, showTank, {
-      scale: 1.55,
+      y: 0.32,
+      scale: 1.72,
       gold: sim.skin === "starfall_gold",
       weaponTier: sim.weaponTier,
       clock,
@@ -248,9 +294,14 @@ function drawDioramaWorld(g, sim, clock, cameraMode) {
     if (showTank === "drone") {
       for (let d = 0; d < 3; d++) {
         const a = clock * 2.2 + (d * Math.PI * 2) / 3;
-        const dx = tx + Math.cos(a) * 2.35, dz = Math.sin(a) * 2.35;
-        g.box(dx, 1.45 + Math.sin(clock * 4 + d) * 0.12, dz, 0.44, 0.14, 0.44, "#e6a4ff", -a, 0, 0, { metal: 0.6 });
-        g.sphere(dx, 1.45 + Math.sin(clock * 4 + d) * 0.12, dz, 0.14, "#ffd84a", { emissive: 0.9 });
+        const dx = tx + Math.cos(a) * 2.45, dz = Math.sin(a) * 2.45;
+        const dy = 1.62 + Math.sin(clock * 4 + d) * 0.12;
+        if (g.modelReady && g.modelReady("drone_unit")) {
+          g.model("drone_unit", dx, dy, dz, 1.35, -a, 0, 0);
+        } else {
+          g.box(dx, dy, dz, 0.44, 0.14, 0.44, "#e6a4ff", -a, 0, 0, { metal: 0.6 });
+          g.sphere(dx, dy, dz, 0.14, "#ffd84a", { emissive: 0.9 });
+        }
       }
     }
     // Decorative diorama trees & rocks in background for depth
@@ -262,30 +313,30 @@ function drawDioramaWorld(g, sim, clock, cameraMode) {
     return;
   }
 
-  // 2. Biome Interactive Zones (Brush / Quicksand / Water / Ice / EM Gates)
-  // Raised cleanly above checkerboard top (y=0.04) to guarantee zero Z-fighting in all 6 biomes
+  // 2. Biome Interactive Zones — translucent rings & organic shrub clusters so hand-painted map art shines through!
   for (const z of sim.zones || []) {
     if (z.kind === "brush") {
       const x = wx(z.x), zz = wz(z.y), r = z.r * SCALE3D;
-      g.cylinder(x, 0.075, zz, r, 0.05, "#286b3a", 0, 0, 0, { noShadow: true });
-      for (let k = 0; k < 5; k++) {
-        const a = k * 1.25 + 0.4;
+      g.ring3d(x, 0.08, zz, r, 0.03, "#32c266bb", 0, 0, 0, { emissive: 0.45, noShadow: true });
+      for (let k = 0; k < 6; k++) {
+        const a = k * 1.05 + 0.3;
         const ox = x + Math.cos(a) * r * 0.48, oz = zz + Math.sin(a) * r * 0.48;
-        g.cone(ox, 0.40, oz, 0.36, 0.64, "#389c4e", a, Math.sin(clock * 2.4 + k) * 0.07, 0);
+        g.sphere(ox, 0.24 + (k % 2) * 0.08, oz, 0.36 + (k % 2) * 0.07, k % 2 === 0 ? "#287c42" : "#3ba456");
       }
+      g.sphere(x, 0.34, zz, 0.44, "#2f8f4c");
     } else if (z.kind === "quicksand") {
       const x = wx(z.x), zz = wz(z.y), r = z.r * SCALE3D;
-      g.cylinder(x, 0.075, zz, r, 0.05, "#9c632e", 0, 0, 0, { noShadow: true });
-      g.ring3d(x, 0.115, zz, r * 0.78, 0.025, "#e2a552", clock * 1.4, 0, 0, { noShadow: true });
-      g.ring3d(x, 0.120, zz, r * 0.42, 0.025, "#6d401c", -clock * 2.1, 0, 0, { noShadow: true });
+      g.ring3d(x, 0.085, zz, r, 0.035, "#e6a442dd", clock * 1.1, 0, 0, { emissive: 0.4, noShadow: true });
+      g.ring3d(x, 0.09, zz, r * 0.62, 0.03, "#a86824cc", -clock * 1.8, 0, 0, { noShadow: true });
+      g.ring3d(x, 0.095, zz, r * 0.30, 0.025, "#6d401ccc", clock * 2.4, 0, 0, { noShadow: true });
     } else if (z.kind === "water") {
       const x = wx(z.x), zz = wz(z.y), r = z.r * SCALE3D;
-      g.cylinder(x, 0.075, zz, r, 0.05, "#1d9ad0", 0, 0, 0, { metal: 0.65, noShadow: true });
-      g.ring3d(x, 0.115, zz, r * (0.65 + 0.12 * Math.sin(clock * 2.5)), 0.02, "#a8f2ff", 0, 0, 0, { emissive: 0.7, noShadow: true });
+      g.ring3d(x, 0.085, zz, r, 0.035, "#26c4ffdd", 0, 0, 0, { emissive: 0.65, noShadow: true });
+      g.ring3d(x, 0.09, zz, r * (0.62 + 0.14 * Math.sin(clock * 2.5)), 0.025, "#a8f2ffcc", 0, 0, 0, { emissive: 0.75, noShadow: true });
     } else if (z.kind === "ice") {
       const x = wx(z.x), zz = wz(z.y), r = z.r * SCALE3D;
-      g.cylinder(x, 0.075, zz, r, 0.05, "#d8f6ff", 0, 0, 0, { metal: 0.75, noShadow: true });
-      g.ring3d(x, 0.115, zz, r * 0.90, 0.022, "#78d8ff", 0, 0, 0, { emissive: 0.55, noShadow: true });
+      g.ring3d(x, 0.085, zz, r, 0.035, "#42d4ffdd", clock * 0.6, 0, 0, { emissive: 0.65, noShadow: true });
+      g.ring3d(x, 0.09, zz, r * 0.72, 0.025, "#c6f4ffbb", -clock * 0.9, 0, 0, { emissive: 0.5, noShadow: true });
     } else if (z.kind === "gate") {
       const x1 = wx(z.x1), z1 = wz(z.y1), x2 = wx(z.x2), z2 = wz(z.y2);
       g.cylinder(x1, 0.65, z1, 0.26, 1.30, "#2c3448", 0, 0, 0, { metal: 0.6 });
@@ -364,10 +415,14 @@ function drawDioramaWorld(g, sim, clock, cameraMode) {
     });
     for (const dr of sim.drones || []) {
       const dx = wx(dr.x), dz = wz(dr.y);
-      const dy = 1.28 + Math.sin(clock * 6 + dr.ang) * 0.10;
-      const dCol = dr.berserk ? "#ffd83b" : "#dd7aff";
-      g.box(dx, dy, dz, 0.38, 0.10, 0.38, dCol, -dr.ang, 0, 0, { emissive: 0.5, metal: 0.6 });
-      g.sphere(dx, dy + 0.06, dz, 0.11, "#ffffff", { emissive: 0.95, noShadow: true });
+      const dy = 1.32 + Math.sin(clock * 6 + dr.ang) * 0.10;
+      if (g.modelReady && g.modelReady("drone_unit")) {
+        g.model("drone_unit", dx, dy, dz, 1.12, -dr.ang, 0, 0, { gold: !!dr.berserk });
+      } else {
+        const dCol = dr.berserk ? "#ffd83b" : "#dd7aff";
+        g.box(dx, dy, dz, 0.38, 0.10, 0.38, dCol, -dr.ang, 0, 0, { emissive: 0.5, metal: 0.6 });
+        g.sphere(dx, dy + 0.06, dz, 0.11, "#ffffff", { emissive: 0.95, noShadow: true });
+      }
     }
   }
 
@@ -453,24 +508,39 @@ function drawDioramaWorld(g, sim, clock, cameraMode) {
 function drawObstacle3D(g, o, biome, clock) {
   const x = wx(o.x), z = wz(o.y), r = o.r * SCALE3D;
   const fl = (o.flash || 0) > 0;
+  const has = g.modelReady;
   if (o.kind === "pine") {
-    // 3-tier stylized miniature pine / biome spire
+    if (has && has("prop_pine")) {
+      const tint = biome.id === 4 ? "#bceeff" : biome.id === 2 ? "#e8b468" : biome.id === 5 || biome.id === 6 ? "#9ca0b8" : "#ffffff";
+      g.model("prop_pine", x, 0.04, z, r * 1.18, o.x * 0.13, 0, 0, { tint: tint + "ff" });
+      return;
+    }
     g.cylinder(x, 0.32, z, r * 0.24, 0.64, "#5c3d28", 0, 0, 0);
     g.cone(x, 0.85, z, r * 0.96, 1.05, biome.propCol, 0, 0, 0);
     g.cone(x, 1.38, z, r * 0.74, 0.88, biome.propCol, 0.5, 0, 0);
     g.cone(x, 1.82, z, r * 0.48, 0.68, biome.accent, 1.0, 0, 0);
   } else if (o.kind === "rock") {
+    if (has && has("prop_rock")) {
+      g.model("prop_rock", x, 0.04, z, r * 1.48, o.x * 0.21 + o.y * 0.11, 0, 0, { tint: biome.rockCol + "ff" });
+      return;
+    }
     g.box(x, r * 0.46, z, r * 1.65, r * 0.96, r * 1.50, biome.rockCol, o.x * 0.1, 0.14, 0.1);
     g.box(x + r * 0.22, r * 0.72, z - r * 0.18, r * 0.92, r * 0.62, r * 0.88, biome.rockCol, o.y * 0.1 + 0.6, -0.1, 0.15);
   } else if (o.kind === "crate") {
-    // Breakable 3-HP supply crate with wood ribs & hit wobble
     const wob = fl ? Math.sin(clock * 50) * 0.16 : 0;
+    if (has && has("prop_crate")) {
+      g.model("prop_crate", x, 0.04, z, r * 1.42, wob + (o.x % 4) * 0.18, 0, 0, { flash: fl });
+      return;
+    }
     const s = r * 1.62;
     g.box(x, s * 0.50, z, s, s * 0.92, s, fl ? "#ffffff" : "#b87a3d", wob, 0, 0);
     g.box(x, s * 0.97, z, s * 1.04, 0.10, s * 1.04, fl ? "#fff2a0" : "#875324", wob, 0, 0);
     g.box(x, s * 0.50, z, s * 1.05, 0.12, s * 0.24, "#ffd026", wob, 0, 0);
   } else if (o.kind === "barrel") {
-    // Explosive crimson oil drum with high-contrast white hazard stripe
+    if (has && has("prop_barrel")) {
+      g.model("prop_barrel", x, 0.04, z, r * 2.15, o.x * 0.3, 0, 0, { flash: fl });
+      return;
+    }
     const s = r * 1.02;
     g.cylinder(x, 0.52, z, s, 1.02, fl ? "#ffffff" : "#e62e38", 0, 0, 0, { metal: 0.45 });
     g.cylinder(x, 0.52, z, s * 1.04, 0.22, "#f8fafc", 0, 0, 0);
