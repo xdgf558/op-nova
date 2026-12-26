@@ -1,0 +1,64 @@
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+}
+html, body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #0d1220;
+  color: #f4f7ff;
+  font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", system-ui, -apple-system, sans-serif;
+  touch-action: none;
+}
+#stage-wrap {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(ellipse at 50% 42%, #1b243b 0%, #0b0f1b 100%);
+  overflow: hidden;
+}
+#stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  box-shadow: 0 22px 72px rgba(0, 0, 0, 0.55);
+}
+#gl-canvas, #hud-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+#gl-canvas {
+  z-index: 1;
+}
+#hud-canvas {
+  z-index: 2;
+  cursor: crosshair;
+}
+#err-box {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 20;
+  max-width: 560px;
+  padding: 20px 24px;
+  border-radius: 12px;
+  background: rgba(16, 22, 38, 0.96);
+  border: 2px solid #ff5c5c;
+  color: #ffe8e8;
+  font-size: 14px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.6);
+}

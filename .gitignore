@@ -12,6 +12,6 @@ __pycache__/
 *.py[cod]
 .forge/
 .forge.lock
-/Builds/
-/Exports/
-/Reviews/
+Builds/
+Exports/
+Reviews/

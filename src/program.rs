@@ -36,7 +36,7 @@ impl Program {
                 && self.systems.iter().all(|s| valid(s, 100)),
             "请简化操作说明、目标与系统描述"
         );
-        ensure!(!self.code.is_empty() && self.code.len() <= 96 * 1024, "脚本为空或过长");
+        ensure!(!self.code.is_empty() && self.code.len() <= 512 * 1024, "脚本为空或过长");
         Ok(())
     }
     pub fn dimension(&self) -> Result<&'static str> {
@@ -50,10 +50,9 @@ impl Program {
                 &run.motion.objects,
             )?;
         }
-        let objects = run
-            .commands
-            .iter()
-            .any(|c| matches!(c[0].as_str(), Some("box" | "sphere" | "model" | "actor")));
+        let objects = run.commands.iter().any(|c| {
+            matches!(c[0].as_str(), Some("box" | "sphere" | "cylinder" | "cone" | "ring3d" | "model" | "actor"))
+        });
         ensure!(camera == objects, "3D 场景的首帧需要同时设置相机和几何体");
         Ok(if camera { "3D" } else { "2D" })
     }
@@ -111,7 +110,7 @@ impl Machine {
     pub fn new(spec: &Program, art: &BTreeMap<String, String>) -> Result<Self> {
         spec.check()?;
         let runtime = Runtime::new().map_err(|e| anyhow::anyhow!("{e}"))?;
-        runtime.set_memory_limit(24 * 1024 * 1024);
+        runtime.set_memory_limit(48 * 1024 * 1024);
         runtime.set_max_stack_size(384 * 1024);
         let deadline = Rc::new(Cell::new(Instant::now() + Duration::from_millis(350)));
         let limit = deadline.clone();
@@ -161,15 +160,18 @@ impl Machine {
             let f: Function = cx.globals().get("__step").catch(&cx).map_err(js_err)?;
             f.call((dt, keys)).catch(&cx).map_err(js_err)
         })?;
-        ensure!(output.len() < 450000, "帧数据超过上限");
+        ensure!(output.len() < 2_400_000, "帧数据超过上限");
         let (commands, end): (Vec<Value>, Option<(bool, String)>) =
             serde_json::from_str(&output).context("游戏帧格式无效")?;
-        ensure!(commands.len() <= 4096, "绘制指令过多");
+        ensure!(commands.len() <= 16384, "绘制指令过多");
         for c in &commands {
             let Some(kind) = c.get(0).and_then(Value::as_str) else { bail!("绘制指令无效") };
             let valid = match kind {
-                "camera" | "box" | "sphere" | "model" | "light" | "actor" => true,
-                "rect" | "line" | "sprite" => c[1].is_number() || kind == "sprite" && c[1].is_string(),
+                "camera" | "box" | "sphere" | "cylinder" | "cone" | "ring3d" | "model" | "light"
+                | "actor" => true,
+                "rect" | "strokeRect" | "line" | "sprite" => {
+                    c[1].is_number() || kind == "sprite" && c[1].is_string()
+                }
                 "circle" | "ring" | "poly" | "text" | "gradient" | "glow" => true,
                 _ => false,
             };

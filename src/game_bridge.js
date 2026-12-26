@@ -6,7 +6,7 @@
     const output = [];
     let done = null;
     function emit(...parts) {
-        if (output.length >= 4096) throw new RangeError("Frame command budget exceeded");
+        if (output.length >= 16384) throw new RangeError("Frame command budget exceeded");
         output.push(parts);
     }
     const art = new Set(__NOVA_ASSETS__);
@@ -39,15 +39,28 @@
         const depth=dot(cam.f),scale=cam.lens/Math.max(.01,depth);
         return {x:W*.5+dot(cam.r)*scale,y:H*.5-dot(cam.u)*scale,depth,scale};
     }
+    function unprojectY(sx,sy,planeY=0){
+        if(!cam)return {x:0,z:0};
+        const rx=(sx-W*.5)/cam.lens,ry=(H*.5-sy)/cam.lens;
+        const dx=cam.f[0]+cam.r[0]*rx+cam.u[0]*ry,dy=cam.f[1]+cam.r[1]*rx+cam.u[1]*ry,dz=cam.f[2]+cam.r[2]*rx+cam.u[2]*ry;
+        if(Math.abs(dy)<1e-5)return {x:0,z:0};
+        const t=(planeY-cam.y)/dy;
+        return {x:cam.x+dx*t,z:cam.z+dz*t};
+    }
+    const memStore=Object.create(null);
     const gfx=Object.freeze({
-        width:W, height:H, has:role=>art.has(role), ray,
-        camera,project,
+        width:W, height:H, isWeb:false, has:role=>art.has(role), ray,
+        camera,project,unprojectY,
         actor:(id,x,y,z,opt={})=>emit("actor",String(id),x,y,z,opt.yaw??0,opt.height??1.82,opt.runSpeed??0,opt.weapon??"none",!!opt.fire,opt.color??"#556777"),
         light:(x,y,z,ambient=.45,fog="#8898B3",distance=0)=>emit("light",x,y,z,ambient,fog,distance),
         box:(x,y,z,w,h,d,color,yaw=0,pitch=0,roll=0)=>emit("box",x,y,z,w,h,d,color,yaw,pitch,roll),
         sphere:(x,y,z,r,color)=>emit("sphere",x,y,z,r,color),
+        cylinder:(x,y,z,r,h,color,yaw=0,pitch=0,roll=0)=>emit("cylinder",x,y,z,r,h,color,yaw,pitch,roll),
+        cone:(x,y,z,r,h,color,yaw=0,pitch=0,roll=0)=>emit("cone",x,y,z,r,h,color,yaw,pitch,roll),
+        ring3d:(x,y,z,r,h,color,yaw=0,pitch=0,roll=0)=>emit("ring3d",x,y,z,r,h,color,yaw,pitch,roll),
         model:(role,x,y,z,size,yaw=0,pitch=0,roll=0)=>emit("model",role,x,y,z,size,yaw,pitch,roll),
         rect:(x,y,w,h,color,r=0)=>emit("rect",x,y,w,h,color,r),
+        strokeRect:(x,y,w,h,color,r=0,lw=2)=>emit("strokeRect",x,y,w,h,color,r,lw),
         gradient:(x,y,w,h,a,b,angle=90,r=0)=>emit("gradient",x,y,w,h,a,b,angle,r),
         glow:(x,y,r,color)=>emit("glow",x,y,r,color),
         panel:(x,y,w,h,accent="#B8ABFF",r=9)=>{
@@ -61,6 +74,10 @@
         poly:(points,color)=>emit("poly",points.slice(0,128),color),
         text:(label,x,y,size=18,color="#ffffff",align="left")=>emit("text",String(label).slice(0,96),x,y,size,color,align),
         sprite:(role,x,y,w,h=w,angle=0)=>emit("sprite",String(role).slice(0,40),x,y,w,h,angle),
+        sfx:()=>{}, bgm:()=>{}, setVolumes:()=>{},
+        save:(k,v)=>{memStore[k]=typeof v==="string"?v:encode(v);return true;},
+        load:(k)=>memStore[k]??null,
+        copy:()=>false,
         finish:(won,message)=>{if(!done)done=[!!won,String(message).slice(0,50)];}
     });
     const step=(() => {

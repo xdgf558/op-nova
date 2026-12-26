@@ -30,7 +30,7 @@ fn document(lib: &Library) -> Result<Option<Value>> {
         return Ok(None);
     }
     let path = lib.path("plan.json")?;
-    ensure!(path.metadata()?.len() < 512 * 1024, "制作清单过大");
+    ensure!(path.metadata()?.len() < 2 * 1024 * 1024, "制作清单过大");
     let v: Value = serde_json::from_slice(&fs::read(path)?)?;
     Ok(design::matches_project(lib, &v, &design::brief(lib)?).then_some(v))
 }

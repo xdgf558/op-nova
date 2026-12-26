@@ -136,7 +136,23 @@ pub fn build_with_appid(
         && let Some(game) = &plan.game
     {
         if !matches!(game, crate::play::Game::Battle { .. }) {
-            ensure!(target == std::env::consts::OS, "该原型目前支持本机桌面打包");
+            if target == "web"
+                && let crate::play::Game::Script { program } = game
+            {
+                let title = name.unwrap_or(plan.title.as_str());
+                ensure!(
+                    title.len() <= 120 && !title.trim().is_empty() && !title.chars().any(char::is_control),
+                    tr("应用名无效", "Invalid app name")
+                );
+                let mut hash = DefaultHasher::new();
+                lib.0.hash(&mut hash);
+                title.hash(&mut hash);
+                let bundle = format!("studio.opforge.p{:x}", hash.finish());
+                let dir = lib.0.join("Builds").join(format!("web-{}", stamp()));
+                fs::create_dir_all(&dir)?;
+                return crate::portable::build_script_web(lib, &dir, title, &bundle, program);
+            }
+            ensure!(target == std::env::consts::OS, "该原型目前支持本机桌面打包或 Web 实时导出");
             let path = crate::star_pack::prototype(lib, plan)?;
             return Ok(json!({"path":path,"target":target,"prototype":true}));
         }

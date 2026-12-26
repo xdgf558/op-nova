@@ -291,3 +291,181 @@ fn javascript(scene: &Scene, dir: &Path, mini: bool, appid: Option<&str>) -> Res
     crate::platform::zip_tree(&folder, &zip)?;
     Ok((zip, folder))
 }
+
+/// Export a real-time OP Nova `Program` (2D or 3D) as a self-contained offline Web bundle + ZIP.
+/// Strictly uses relative paths and zero external URLs so it uploads cleanly to Bilibili Toy or any static host.
+pub fn build_script_web(
+    lib: &Library,
+    dir: &Path,
+    title: &str,
+    bundle: &str,
+    program: &crate::program::Program,
+) -> Result<Value> {
+    program.check()?;
+    let dim = program.dimension()?;
+    let folder = dir.join("Web");
+    fs::create_dir_all(&folder)?;
+
+    let safe_title = title
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;");
+    fs::write(
+        folder.join("index.html"),
+        include_str!("../native/browser/script_index.html").replace("__NOVA_TITLE__", &safe_title),
+    )?;
+    fs::write(folder.join("screen.css"), include_str!("../native/browser/script_screen.css"))?;
+    fs::write(folder.join("webgl_player.js"), include_str!("../native/browser/script_player.js"))?;
+
+    // Collect bound project art images (relative ./assets/...) and optional audio files (relative ./audio/...)
+    let mut images = serde_json::Map::new();
+    let mut audio = serde_json::Map::new();
+    let mut asset_count = 0usize;
+
+    let art_map = crate::project::art(lib).unwrap_or_default();
+    if !art_map.is_empty() {
+        let assets_dir = folder.join("assets");
+        fs::create_dir_all(&assets_dir)?;
+        for (role, file) in art_map {
+            if let Ok(src) = lib.path(&file)
+                && src.is_file()
+                && let Some(ext) = src.extension().and_then(|s| s.to_str())
+                && matches!(ext.to_ascii_lowercase().as_str(), "png" | "jpg" | "jpeg" | "webp")
+            {
+                let out_name = format!("{role}.{ext}");
+                fs::copy(&src, assets_dir.join(&out_name))?;
+                images.insert(role, json!(format!("./assets/{out_name}")));
+                asset_count += 1;
+            }
+        }
+    }
+
+    let audio_src = lib.0.join("audio");
+    if audio_src.is_dir() {
+        let audio_dst = folder.join("audio");
+        let mut created = false;
+        if let Ok(rd) = fs::read_dir(&audio_src) {
+            for entry in rd.flatten() {
+                let p = entry.path();
+                if !p.is_file() {
+                    continue;
+                }
+                let Some(ext) = p.extension().and_then(|s| s.to_str()) else { continue };
+                if !matches!(ext.to_ascii_lowercase().as_str(), "ogg" | "wav" | "mp3") {
+                    continue;
+                }
+                let Some(stem) = p.file_stem().and_then(|s| s.to_str()) else { continue };
+                let Some(fname) = p.file_name().and_then(|s| s.to_str()) else { continue };
+                if !created {
+                    fs::create_dir_all(&audio_dst)?;
+                    created = true;
+                }
+                fs::copy(&p, audio_dst.join(fname))?;
+                audio.insert(stem.to_owned(), json!(format!("./audio/{fname}")));
+                asset_count += 1;
+            }
+        }
+    }
+
+    let assets_js = format!(
+        "window.OP_SCRIPT_ASSETS = {};\n",
+        serde_json::to_string(&json!({"images": images, "audio": audio, "models": {}}))?
+            .replace('\u{2028}', "\\u2028")
+            .replace('\u{2029}', "\\u2029")
+    );
+    fs::write(folder.join("project_assets.js"), assets_js)?;
+
+    let (w, h) = program.size();
+    let cfg = json!({
+        "title": title,
+        "width": w,
+        "height": h,
+        "portrait": program.portrait,
+        "dimension": dim,
+    });
+    let game_js = format!(
+        "(function(){{\n\"use strict\";\nwindow.__OP_NOVA_BOOT__({}, function(g){{\n{}\nreturn frame;\n}});\n}})();\n",
+        serde_json::to_string(&cfg)?,
+        program.code
+    );
+    fs::write(folder.join("game.js"), game_js)?;
+
+    let zip = dir.join("Web.zip");
+    crate::platform::zip_tree(&folder, &zip)?;
+    let bytes = zip.metadata()?.len();
+    let info = json!({
+        "path": zip,
+        "folder": folder,
+        "name": title,
+        "target": "web",
+        "bundle": bundle,
+        "script": true,
+        "assets": asset_count,
+        "dimension": dim,
+        "signing": "none",
+        "bytes": bytes
+    });
+    fs::write(dir.join("build.json"), serde_json::to_vec_pretty(&info)?)?;
+    Ok(info)
+}
+
+#[cfg(test)]
+mod script_web_tests {
+    use super::*;
+    use crate::{design, play::Game, program::Program};
+
+    #[test]
+    fn script_web_export_produces_offline_bilibili_toy_zip() -> Result<()> {
+        let root = std::env::temp_dir().join(format!("op-nova-script-web-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let lib = Library::open(&root, true)?;
+        let idea = "3D stylized tank diorama test";
+        fs::write(root.join(design::BRIEF), idea)?;
+        let plan = design::Plan {
+            title: "Starfall 3D".into(),
+            pitch: "3D miniature tank battle".into(),
+            tasks: vec![design::Task {
+                role: "hero".into(),
+                kind: "model".into(),
+                name: "Scout Tank".into(),
+                brief: "Low-poly miniature scout tank".into(),
+            }],
+            game: Some(Game::Script {
+                program: Program {
+                    portrait: false,
+                    goal: "Destroy enemy tanks".into(),
+                    controls: "WASD move, Space fire".into(),
+                    systems: vec!["3D combat".into()],
+                    code: r##"
+function frame(dt, i, g) {
+  g.camera(0, 14, 16, 0, 0, 0, 48);
+  g.light(-0.4, 0.9, 0.4, 0.48, "#162033", 80);
+  g.box(0, -0.2, 0, 24, 0.4, 16, "#4d7c4f");
+  g.cylinder(0, 0.6, 0, 0.8, 0.8, "#f0c432", 0, 0, 0);
+  g.cone(4, 1.0, -3, 1.0, 2.0, "#2f6b3c", 0, 0, 0);
+  g.ring3d(-4, 0.08, 2, 1.8, 0.08, "#00c6ff", 0, 0, 0);
+  g.text("READY", 24, 28, 20, "#ffffff", "left");
+}
+"##
+                    .into(),
+                },
+            }),
+        };
+        design::publish(&lib, idea, &plan)?;
+        let res = crate::package::build(&lib, "web", Some("Starfall 3D"))?;
+        assert_eq!(res["script"], true);
+        assert_eq!(res["dimension"], "3D");
+        let zip_path = PathBuf::from(res["path"].as_str().unwrap());
+        assert!(zip_path.is_file());
+        let folder = PathBuf::from(res["folder"].as_str().unwrap());
+        let html = fs::read_to_string(folder.join("index.html"))?;
+        assert!(html.contains("./webgl_player.js") && html.contains("./game.js"));
+        assert!(!html.contains("http://") && !html.contains("https://"));
+        assert!(folder.join("webgl_player.js").is_file());
+        assert!(folder.join("game.js").is_file());
+        assert!(folder.join("project_assets.js").is_file());
+        let _ = fs::remove_dir_all(&root);
+        Ok(())
+    }
+}
