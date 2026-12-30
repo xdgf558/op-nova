@@ -436,6 +436,13 @@ pub fn build_script_web(
         let path = dir.join("Preview.html");
         m.write_preview(&folder, &path, &head, &assets)?;
         info["preview"] = json!(path);
+        if let Some(json) = cfg["web"]["contentJson"].as_str()
+            && let Some(html) = web::editor_html(json)?
+        {
+            let editor = dir.join("StationMap.html");
+            fs::write(&editor, html)?;
+            info["mapEditor"] = json!(editor);
+        }
     }
     fs::write(dir.join("build.json"), serde_json::to_vec_pretty(&info)?)?;
     Ok(info)

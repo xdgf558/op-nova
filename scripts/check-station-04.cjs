@@ -10,7 +10,8 @@ const {pathToFileURL} = require("node:url");
 const {execFileSync} = require("node:child_process");
 const {chromium, webkit} = require("playwright-core");
 const bin = path.resolve(process.argv[2] || "target/release/op-nova");
-const project = fs.mkdtempSync(path.join(os.tmpdir(),"op-nova-station04-"));
+const parent = fs.mkdtempSync(path.join(os.tmpdir(),"op-nova-station04-"));
+let project;
 const origin = "http://station.test/";
 const shots = process.env.STATION_SHOTS;
 const slot = "opnova.station04.signal";
@@ -23,8 +24,12 @@ function build() {
 }
 function sample() {
   const root = path.resolve(__dirname,"../examples/station-04");
-  for(const name of ["plan.json","web","web.json","game.md","dimension.txt","content"]) {
-    fs.cpSync(path.join(root,name),path.join(project,name),{recursive:true});
+  project = JSON.parse(execFileSync(bin,["--project",parent,"demo","station"],{
+    encoding:"utf8",env:{...process.env,OP_NOVA_HOME:path.join(parent,".home")},
+  })).project;
+  for(const name of ["plan.json","web/demo.js","web/scene.js","web.json","game.md","dimension.txt",
+                     "content/camp.json","content/bunker.json"]) {
+    assert.deepEqual(fs.readFileSync(path.join(project,name)),fs.readFileSync(path.join(root,name)));
   }
   const manifest=path.join(project,"web.json");
   const pack=JSON.parse(fs.readFileSync(manifest));
@@ -32,6 +37,8 @@ function sample() {
   assert.throws(build, error => error.stderr.includes("bunker4"));
   fs.writeFileSync(manifest,JSON.stringify(pack));
   const game=build();
+  assert(fs.existsSync(game.mapEditor));
+  assert(!fs.existsSync(path.join(game.folder,"StationMap.html")));
   const html=fs.readFileSync(path.join(game.folder,"index.html"),"utf8");
   assert(html.indexOf("station.js")>0 && html.indexOf("station.js")<html.indexOf("scene.js"));
   assert(!fs.readFileSync(game.preview,"utf8").includes("src=\"./"));
@@ -96,6 +103,9 @@ async function check(engine,{game,toy}) {
     const capture=async name=>{
       if(shots) await page.screenshot({path:path.join(shots,engine.name()+"-"+name+".png")});
     };
+    await page.goto(pathToFileURL(game.mapEditor).href);
+    assert.match(await page.textContent("#notice"),/通过/);
+    assert.deepEqual(errors,[]);
     await page.goto(origin);
     await wait("进入四号地堡");
     await capture("camp");
@@ -128,6 +138,11 @@ async function check(engine,{game,toy}) {
     await page.goto(pathToFileURL(game.preview).href);
     await wait("进入四号地堡"); await touch("四号地堡"); await wait("开启武器箱");
     await clean();
+    await page.route(origin+"station.js",route=>route.abort());
+    await page.goto(origin);
+    await page.waitForSelector("#err-box:not([hidden])",{timeout:5000});
+    assert.match(await page.locator("#err-box").textContent(),/station.js/);
+    await page.unroute(origin+"station.js");
     folder=toy.folder;
     await page.goto(origin+"index.html");
     await wait("进入四号地堡");
@@ -149,5 +164,5 @@ async function check(engine,{game,toy}) {
   try {
     const builds=sample();
     for(const engine of [chromium,webkit]) await check(engine,builds);
-  } finally { fs.rmSync(project,{recursive:true,force:true}); }
+  } finally { fs.rmSync(parent,{recursive:true,force:true}); }
 })().catch(e=>{console.error(e);process.exitCode=1;});

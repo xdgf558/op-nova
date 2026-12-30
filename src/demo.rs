@@ -10,6 +10,32 @@ use crate::{
 use anyhow::{Result, ensure};
 use std::{fs, path::Path, time::Instant};
 
+/// Extract the editable Web sample from an installed binary, without Node or a checkout.
+pub fn station(parent: &Path) -> Result<Library> {
+    fs::create_dir_all(parent)?;
+    let dir = parent.join(format!("Station-04-{}", library::stamp()));
+    fs::create_dir(&dir)?;
+    for name in ["content", "web"] {
+        fs::create_dir(dir.join(name))?;
+    }
+    macro_rules! sample {
+        ($($path:literal),+ $(,)?) => {
+            $(fs::write(dir.join($path), include_str!(concat!("../examples/station-04/", $path)))?;)+
+        };
+    }
+    sample!(
+        "game.md",
+        "dimension.txt",
+        "plan.json",
+        "web.json",
+        "content/camp.json",
+        "content/bunker.json",
+        "web/scene.js",
+        "web/demo.js"
+    );
+    Library::open(&dir, false)
+}
+
 pub fn create(parent: &Path, flat: bool) -> Result<Library> {
     fs::create_dir_all(parent)?;
     let mut index = 1;

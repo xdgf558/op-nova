@@ -70,14 +70,18 @@ fn main() -> Result<()> {
     }
     if matches!(command, "-h" | "--help" | "help") {
         println!(
-            "OP Nova {}\nUsage: op-nova [--project DIR] [gui | play | init | mcp | survival [--auto] | survival-export | demo [2D|3D] | COMMAND '[JSON object]']\n{}",
+            "OP Nova {}\nUsage: op-nova [--project DIR] [gui | play | init | mcp | survival [--auto] | survival-export | demo [2D|3D|station] | COMMAND '[JSON object]']\n{}",
             env!("CARGO_PKG_VERSION"),
             serde_json::to_string_pretty(&api::schema())?
         );
         return Ok(());
     }
     if command == "demo" {
-        let sample = demo::create(&root, args.iter().any(|s| s == "2D"))?;
+        let sample = if args.get(1).is_some_and(|s| s == "station") {
+            demo::station(&root)?
+        } else {
+            demo::create(&root, args.iter().any(|s| s == "2D"))?
+        };
         println!("{}", serde_json::json!({"project":sample.0}));
         return Ok(());
     }

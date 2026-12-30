@@ -47,6 +47,24 @@ impl Manifest {
     }
 }
 
+// Build the editor *outside* Web.zip from the same validated snapshot as the
+// game, including any dependencies without maps. Substitute user data last.
+pub(in crate::portable) fn editor_html(json: &str) -> Result<Option<String>> {
+    let mut packs: Vec<serde_json::Value> = serde_json::from_str(json)?;
+    let Some(i) = packs.iter().position(|p| p["maps"].as_array().is_some_and(|v| !v.is_empty())) else {
+        return Ok(None);
+    };
+    packs[..=i].rotate_right(1);
+    let data = serde_json::to_string(&packs)?.replace('<', "\\u003c");
+    Ok(Some(
+        include_str!("../../../tools/station-map/index.html")
+            .replace("@@style@@", include_str!("../../../tools/station-map/editor.css"))
+            .replace("@@catalog@@", include_str!("../../../native/browser/station/catalog.js"))
+            .replace("@@editor@@", include_str!("../../../tools/station-map/editor.js"))
+            .replace("@@sample@@", &data),
+    ))
+}
+
 // Use the exact same reference and geometry checks as the editor and browser.
 // Never execute scripts from the project to validate a content pack.
 fn validate(json: &str) -> Result<()> {
@@ -78,6 +96,18 @@ mod tests {
         let packs = config.content_json(&root)?.unwrap();
         assert!(packs.contains("四号地堡"));
         assert!(serde_json::to_value(&config)?.get("content").is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn editor_preserves_dependencies_and_cannot_terminate_its_data_tag() -> Result<()> {
+        assert!(editor_html(r#"[{"id":"guns","schema":1}]"#)?.is_none());
+        let html = editor_html(r#"[{"id":"guns"},{"id":"base","maps":[{"name":"</script>@@editor@@"}]}]"#)?
+            .unwrap();
+        let data = html.split_once(r#"id="sample" type="application/json">"#).unwrap().1;
+        let packs: serde_json::Value = serde_json::from_str(data.split_once("</script>").unwrap().0)?;
+        assert_eq!(packs[0]["maps"][0]["name"], "</script>@@editor@@");
+        assert_eq!(packs[1]["id"], "guns");
         Ok(())
     }
 

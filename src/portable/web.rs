@@ -1,4 +1,5 @@
 mod station;
+pub(super) use station::editor_html;
 
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};

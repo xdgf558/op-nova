@@ -1975,14 +1975,23 @@
       return { x: cam.x + dx * t, z: cam.z + dz * t };
     }
 
+    let station;
+    if (config.web?.contentJson) {
+      try {
+        if (!window.OPStation?.create) throw new Error("station.js 未加载");
+        station = window.OPStation.create(JSON.parse(config.web.contentJson), platform.api);
+      } catch (e) {
+        errBox.hidden = false;
+        errBox.textContent = "无法加载 Station 内容包 · " + (e?.message || String(e));
+        return;
+      }
+    }
     const gfx = Object.freeze({
       get width() { return W; },
       get height() { return H; },
       get viewport() { return viewport; },
       platform: platform.api, isWeb: true,
-      ...(config.web?.contentJson ? {
-        station: window.OPStation.create(JSON.parse(config.web.contentJson), platform.api),
-      } : {}),
+      ...(station ? {station} : {}),
       has: (role) => artSet.has(role),
       camera, project, unprojectY,
       light: (x, y, z, ambient = 0.46, fog = "#161e2e", distance = 0) => output.push(["light", x, y, z, ambient, fog, distance]),

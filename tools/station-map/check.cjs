@@ -2,7 +2,7 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const {chromium,webkit} = require("playwright-core");
-const html = require("./build.cjs")();
+const html = process.argv[2] ? fs.readFileSync(process.argv[2], "utf8") : require("./build.cjs")();
 const camp = require("../../examples/station-04/content/camp.json");
 async function check(engine,mobile) {
   const browser = await engine.launch(mobile ? {} : {channel:"chrome"});
