@@ -1,0 +1,28 @@
+{
+  "schema": 1, "id": "deep",
+  "weapons":[
+    {"id":"pulse","name":"脉冲步枪","damage":42,"cooldown":0.22,"range":330,"capacity":12,"ammo":"pulseCell"}
+  ],
+  "rewards":[
+    {"id":"cargo","name":"冷却舱武器箱","items":[{"id":"pulseCell","qty":12}],"weapon":"pulse"},
+    {"id":"parts","name":"守卫零件","items":[{"id":"scrap","qty":4}]}
+  ],
+  "enemies":[
+    {"id":"crawler","name":"潜伏者","hp":70,"speed":57,"range":40,"damage":9,"cooldown":1.3,"reward":"parts"}
+  ],
+  "maps":[{
+    "id":"bunker4","name":"四号地堡 · 冷却井","bounds":[0,0,960,640],"spawn":[166,396],
+    "blocks":[
+      {"id":"tanks","kind":"building","rect":[120,88,272,201]},
+      {"id":"pipe","kind":"wall","rect":[324,139,365,455]},
+      {"id":"pump","kind":"building","rect":[466,392,634,503]},
+      {"id":"coolant","kind":"building","rect":[468,99,636,211]},
+      {"id":"grate","kind":"wall","rect":[700,245,818,290]}
+    ],
+    "points":[
+      {"id":"return","kind":"portal","target":"camp","x":106,"y":503},
+      {"id":"sentinel","kind":"enemy","ref":"crawler","x":570,"y":318},
+      {"id":"crate","kind":"loot","ref":"cargo","x":805,"y":423}
+    ]
+  }]
+}

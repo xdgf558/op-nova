@@ -1,0 +1,28 @@
+{
+  "schema": 1, "id": "camp",
+  "weapons": [
+    {"id":"carbine","name":"巡逻卡宾枪","damage":24,"cooldown":0.32,"range":260,"capacity":20,"ammo":"rifle"}
+  ],
+  "rewards": [
+    {"id":"medical","name":"急救储备","items":[{"id":"bandage","qty":2}]}
+  ],
+  "npcs": [
+    {"id":"medic","name":"叶青","role":"medic","speed":66,"dialogue":["电梯恢复供电了。四号地堡还有人发信号。","让伤员先回营。"]}
+  ],
+  "maps": [{
+    "id":"camp","name":"17 号哨站","bounds":[0,0,960,640],"spawn":[404,398],
+    "blocks":[
+      {"id":"infirmary","kind":"building","rect":[98,100,320,232]},
+      {"id":"radio","kind":"building","rect":[600,92,780,186]},
+      {"id":"cover","kind":"wall","rect":[484,252,526,407]},
+      {"id":"barricade","kind":"wall","rect":[108,464,303,506]},
+      {"id":"supply","kind":"building","rect":[700,435,843,539]},
+      {"id":"rubble","kind":"rock","rect":[816,215,878,266]}
+    ],
+    "points":[
+      {"id":"aid","kind":"npc","ref":"medic","x":258,"y":310},
+      {"id":"locker","kind":"loot","ref":"medical","x":150,"y":370},
+      {"id":"lift","kind":"portal","target":"bunker4","x":742,"y":305}
+    ]
+  }]
+}
