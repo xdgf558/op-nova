@@ -16,6 +16,8 @@
   <a href="LICENSE"><img alt="MIT" src="https://img.shields.io/badge/license-MIT-29aa92"></a>
 </p>
 
+**站猫分支 0.3.0-stationcat.1** · [Web 游戏接入、离线预览与 Toy 适配](docs/station-web.md)。此分支的构建包含移动端自适应、支持遮挡的世界精灵和批量绘制。下方下载链接指向上游发行版。
+
 ![在引擎内试玩《星潮突围》](docs/screenshots/survival.jpg)
 
 **v0.2.1 可以从描述生成可玩的游戏。** 写下玩家要做的事、世界规则与胜负条件，Nova 会设计操作、交互和关卡逻辑。你可以直接按 F5 试玩，再让 AI 补齐场景和角色。现有回合制项目和内置示例仍可打开。
