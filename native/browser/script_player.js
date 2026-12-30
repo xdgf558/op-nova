@@ -1659,6 +1659,16 @@
       ["onPageClose", new Set()],
     ]);
     const current = () => enabled ? window.toy : null;
+    // Per-bridge identity without exposing the SDK or any account information.
+    let lastHost, token;
+    function identity() {
+      const host = current();
+      if (host !== lastHost) {
+        lastHost = host;
+        token = host ? Object.freeze({}) : null;
+      }
+      return token;
+    }
     function available(method) {
       const sdk = current();
       return !!sdk && (method === undefined || ((methods.has(method) || listeners.has(method)) && typeof sdk[method] === "function"));
@@ -1697,6 +1707,7 @@
       if (sdk !== connected) {
         if (connected) onState(null);
         connected = sdk;
+        identity();
         needInitialState = true;
         revision++;
       }
@@ -1731,7 +1742,7 @@
         }).catch(() => {});
       }
     }
-    return { api: Object.freeze({ available, call, subscribe }), sync };
+    return { api: Object.freeze({ available, call, subscribe, identity }), sync };
   }
 
   // Boot OP Nova Real-Time Script in the Browser
@@ -1969,6 +1980,9 @@
       get height() { return H; },
       get viewport() { return viewport; },
       platform: platform.api, isWeb: true,
+      ...(config.web?.contentJson ? {
+        station: window.OPStation.create(JSON.parse(config.web.contentJson), platform.api),
+      } : {}),
       has: (role) => artSet.has(role),
       camera, project, unprojectY,
       light: (x, y, z, ambient = 0.46, fog = "#161e2e", distance = 0) => output.push(["light", x, y, z, ambient, fog, distance]),

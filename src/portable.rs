@@ -306,6 +306,7 @@ pub fn build_script_web(
     program.check()?;
     let dim = program.dimension()?;
     let manifest = web::Manifest::load(&lib.0)?;
+    let content = manifest.as_ref().map(|m| m.content_json(&lib.0)).transpose()?.flatten();
     let folder = dir.join("Web");
     fs::create_dir_all(&folder)?;
 
@@ -403,6 +404,9 @@ pub fn build_script_web(
     });
     if let Some(m) = &manifest {
         cfg["web"] = serde_json::to_value(m)?;
+        if let Some(json) = content {
+            cfg["web"]["contentJson"] = Value::String(json);
+        }
     }
     let guard =
         if scripts.is_empty() { "" } else { "if (!document.getElementById('err-box').hidden) return;\n" };

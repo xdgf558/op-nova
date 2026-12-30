@@ -1,3 +1,5 @@
+mod station;
+
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -35,6 +37,8 @@ pub(super) struct Manifest {
     preload: Preload,
     #[serde(skip_serializing)]
     scripts: Vec<String>,
+    #[serde(skip_serializing)]
+    content: Vec<String>,
     #[serde(skip_serializing)]
     pub(super) preview: bool,
 }
@@ -129,6 +133,7 @@ impl Manifest {
         }
         writeln!(out, "}};</script>")?;
         let scripts = std::iter::once(folder.join("webgl_player.js"))
+            .chain((!self.content.is_empty()).then(|| folder.join("station.js")))
             .chain(self.scripts.iter().map(|s| folder.join("web").join(s)))
             .chain(std::iter::once(folder.join("game.js")));
         for script in scripts {
@@ -143,10 +148,14 @@ impl Manifest {
 
     pub(super) fn export_scripts(&self, root: &Path, folder: &Path) -> Result<String> {
         let mut tags = String::new();
+        if !self.content.is_empty() {
+            fs::write(folder.join("station.js"), station::SDK)?;
+            tags.push_str("<script src=\"./station.js\"></script>\n");
+        }
         let mut seen = HashSet::new();
         let mut remaining = 8 * 1024 * 1024;
         for path in &self.scripts {
-            ensure!(valid_path(path), "web.json 中的脚本路径无效: {path}");
+            ensure!(valid_path(path, ".js"), "web.json 中的脚本路径无效: {path}");
             ensure!(seen.insert(path.to_ascii_lowercase()), "web.json 脚本重复: {path}");
             let mut src = root.join("web");
             for part in path.split('/') {
@@ -168,9 +177,9 @@ impl Manifest {
     }
 }
 
-fn valid_path(path: &str) -> bool {
+fn valid_path(path: &str, suffix: &str) -> bool {
     path.len() <= 240
-        && path.ends_with(".js")
+        && path.ends_with(suffix)
         && path.split('/').all(|part| {
             !part.is_empty()
                 && !part.starts_with('.')
@@ -242,7 +251,7 @@ mod tests {
             "a.js/foo.html",
             "http://other/sim.js",
         ] {
-            assert!(!valid_path(path), "{path}");
+            assert!(!valid_path(path, ".js"), "{path}");
         }
         let root = std::env::temp_dir().join(format!("nova-scripts-{}", crate::library::stamp()));
         let dir = root.join("web");
