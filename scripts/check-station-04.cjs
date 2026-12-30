@@ -1,0 +1,153 @@
+"use strict";
+
+// End-to-end tests use genuine pointer input on the rendered labels. A fresh
+// browser context and a private origin keep public services and saves isolated.
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const os = require("node:os");
+const {pathToFileURL} = require("node:url");
+const {execFileSync} = require("node:child_process");
+const {chromium, webkit} = require("playwright-core");
+const bin = path.resolve(process.argv[2] || "target/release/op-nova");
+const project = fs.mkdtempSync(path.join(os.tmpdir(),"op-nova-station04-"));
+const origin = "http://station.test/";
+const shots = process.env.STATION_SHOTS;
+const slot = "opnova.station04.signal";
+
+function build() {
+  return JSON.parse(execFileSync(bin,["--project",project,"package",'{"target":"web"}'],{
+    encoding:"utf8",env:{...process.env,OP_NOVA_HOME:path.join(project,".home")},
+    stdio:["ignore","pipe","pipe"],
+  }));
+}
+function sample() {
+  const root = path.resolve(__dirname,"../examples/station-04");
+  for(const name of ["plan.json","web","web.json","game.md","dimension.txt","content"]) {
+    fs.cpSync(path.join(root,name),path.join(project,name),{recursive:true});
+  }
+  const manifest=path.join(project,"web.json");
+  const pack=JSON.parse(fs.readFileSync(manifest));
+  fs.writeFileSync(manifest,JSON.stringify({...pack,content:["camp.json"]}));
+  assert.throws(build, error => error.stderr.includes("bunker4"));
+  fs.writeFileSync(manifest,JSON.stringify(pack));
+  const game=build();
+  const html=fs.readFileSync(path.join(game.folder,"index.html"),"utf8");
+  assert(html.indexOf("station.js")>0 && html.indexOf("station.js")<html.indexOf("scene.js"));
+  assert(!fs.readFileSync(game.preview,"utf8").includes("src=\"./"));
+  fs.writeFileSync(manifest,JSON.stringify({...pack,platform:"toy",scripts:["host.js",...pack.scripts]}));
+  fs.writeFileSync(path.join(project,"web","host.js"),`
+    window.toy={isSupport:async name=>name==="getChargeUnlock",
+      getChargeUnlock:async ({minPrice})=>({status:"ok",data:{unlocked:minPrice<=600}})};
+    const boot=window.__OP_NOVA_BOOT__;
+    window.__OP_NOVA_BOOT__=(config,init)=>boot(config,g=>{window.api=g.station;return init(g);});`);
+  return {game,toy:build()};
+}
+async function check(engine,{game,toy}) {
+  const mobile=engine===webkit;
+  const browser=await engine.launch(mobile ? {} : {channel:"chrome",args:["--enable-unsafe-swiftshader"]});
+  try {
+    const page=await browser.newPage({hasTouch:mobile, viewport:mobile?{width:390,height:844}:{width:1120,height:720}});
+    const errors=[], external=[];
+    const data=()=>page.evaluate(key=>JSON.parse(localStorage.getItem(key))?.data,slot);
+    const clean=async()=>{
+      assert.deepEqual(errors,[]);
+      assert.deepEqual(external,[]);
+      assert.equal(await page.locator("#err-box").textContent(),"");
+    };
+    let folder=game.folder;
+    page.on("pageerror",e=>errors.push(e.message));
+    await page.route("**/*",route=>{
+      const url=route.request().url();
+      if(url.startsWith("file:") || url.startsWith("data:")) return route.continue();
+      if(!url.startsWith(origin)) { external.push(url); return route.abort(); }
+      const name=url.slice(origin.length) || "index.html";
+      return route.fulfill({path:path.join(folder,name)});
+    });
+    await page.addInitScript(()=>{
+      const proto=CanvasRenderingContext2D.prototype, clear=proto.clearRect, draw=proto.fillText;
+      window.labels={};
+      proto.clearRect=function(...args){
+        if(this.canvas.id==="hud-canvas") window.labels={};
+        return clear.apply(this,args);
+      };
+      proto.fillText=function(str,x,y,...args) {
+        if(this.canvas.id==="hud-canvas") {
+          const m=this.getTransform(), rect=this.canvas.getBoundingClientRect();
+          window.labels[str]=[rect.left+x*m.a*rect.width/this.canvas.width,rect.top+y*m.d*rect.height/this.canvas.height];
+        }
+        return draw.call(this,str,x,y,...args);
+      };
+    });
+    const wait=async label=>{
+      try { await page.waitForFunction(l=>window.labels[l],label,{timeout:12000}); }
+      catch(err) {
+        throw new Error("Expected "+label+": "+JSON.stringify(await page.evaluate(()=>[
+          Object.keys(window.labels),document.getElementById("err-box")?.textContent])),{cause:err});
+      }
+    };
+    const touch=async label=>{
+      await wait(label);
+      const [x,y]=await page.evaluate(l=>window.labels[l],label);
+      assert(x>=0 && x<page.viewportSize().width && y>=0 && y<page.viewportSize().height);
+      if(mobile) await page.touchscreen.tap(x,y);
+      else await page.mouse.click(x,y);
+    };
+    const capture=async name=>{
+      if(shots) await page.screenshot({path:path.join(shots,engine.name()+"-"+name+".png")});
+    };
+    await page.goto(origin);
+    await wait("进入四号地堡");
+    await capture("camp");
+    await touch("叶青 · 医疗");
+    await page.waitForFunction(()=>Object.keys(window.labels).some(l=>l.includes("电梯恢复供电")),null,{timeout:6000});
+    await touch("急救箱"); await wait("已开启");
+    assert.equal((await data()).items.bandage,2);
+    await touch("四号地堡"); await wait("开启武器箱");
+    await capture("bunker");
+    await touch("武器箱"); await wait("带回脉冲步枪");
+    const chest=await data();
+    assert.equal(chest.weapon,"pulse"); assert.equal(chest.items.pulseCell,12);
+    assert.equal(chest.items.scrap,4);
+    await touch("返回哨站"); await wait("回收成功"); await clean();
+    const result=await data();
+    assert.equal(result.site,"camp"); assert.equal(result.complete,true);
+    assert.equal(result.items.scrap,8); assert.equal(result.items.pulseCell,10);
+    await page.reload(); await wait("回收成功");
+    await touch("已开启"); await wait("这只箱子已开过");
+    assert.deepEqual(await data(),result);
+    await page.setViewportSize({width:390,height:350});
+    await page.waitForFunction(()=>innerWidth===390 && innerHeight===350);
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    await capture("half"); await clean();
+    const future=JSON.stringify({version:256,data:{}});
+    await page.evaluate(([k,v])=>localStorage.setItem(k,v),[slot,future]);
+    await page.reload(); await wait("进入四号地堡");
+    await touch("急救箱"); await wait("已开启");
+    assert.equal(await page.evaluate(k=>localStorage.getItem(k),slot),future);
+    await page.goto(pathToFileURL(game.preview).href);
+    await wait("进入四号地堡"); await touch("四号地堡"); await wait("开启武器箱");
+    await clean();
+    folder=toy.folder;
+    await page.goto(origin+"index.html");
+    await wait("进入四号地堡");
+    const statuses=await page.evaluate(async()=>{
+      const check=async n=>(await api.power.check(n)).status;
+      const s=[await check(600),await check(3000)];
+      window.toy.getChargeUnlock=()=>new Promise(resolve=>window.finish=resolve);
+      const pending=check(600);
+      while(!window.finish) await new Promise(r=>requestAnimationFrame(r));
+      window.toy={};window.finish({status:"ok",data:{unlocked:true}});
+      return [...s,await pending,await check(600)];
+    });
+    assert.deepEqual(statuses,["unlocked","locked","invalidated","unsupported"]);
+    await clean();
+    console.log(engine.name(),"PASS conversation, loot, pursuit, extraction, checkpoint, future save, offline preview, mock SDK replacement");
+  } finally { await browser.close(); }
+}
+(async()=>{
+  try {
+    const builds=sample();
+    for(const engine of [chromium,webkit]) await check(engine,builds);
+  } finally { fs.rmSync(project,{recursive:true,force:true}); }
+})().catch(e=>{console.error(e);process.exitCode=1;});

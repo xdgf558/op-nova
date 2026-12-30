@@ -1,0 +1,13 @@
+{
+  "layout": "responsive",
+  "platform": "none",
+  "preview": true,
+  "scripts": [
+    "scene.js",
+    "demo.js"
+  ],
+  "content": [
+    "camp.json",
+    "bunker.json"
+  ]
+}

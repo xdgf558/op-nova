@@ -1,0 +1,29 @@
+{
+  "source": "信号回收 · 穿过哨站，进入四号地堡，回收脉冲步枪后返回营地。",
+  "dimension": "3D",
+  "references": [],
+  "plan": {
+    "title": "信号回收 · 四号地堡",
+    "pitch": "信号回收 · 穿过哨站，进入四号地堡，回收脉冲步枪后返回营地。",
+    "game": {
+      "kind": "script",
+      "portrait": false,
+      "goal": "信号回收 · 穿过哨站，进入四号地堡，回收脉冲步枪后返回营地。",
+      "controls": "点击地面移动，点击目标交互，自动射击。",
+      "systems": [
+        "跨区通行",
+        "视线与追击",
+        "旧档迁移"
+      ],
+      "code": "function frame(dt,input,g) {\n  if (g.isWeb) stationDemo(dt,input,g);\n  else {\n    g.camera(0,8,10,0,0,0,45);\n    g.box(0,0,0,5,1,3,\"#314b57\");\n    g.text(\"请使用 Web 导出或离线预览试玩\",g.width/2,g.height/2,24,\"#ffc366\",\"center\");\n  }\n}"
+    },
+    "tasks": [
+      {
+        "kind": "image",
+        "role": "insignia",
+        "name": "哨站徽记",
+        "brief": "十七号哨站的琥珀色三道杠识别标记，可选替换素材"
+      }
+    ]
+  }
+}

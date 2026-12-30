@@ -22,6 +22,7 @@
     "points":[
       {"id":"return","kind":"portal","target":"camp","x":106,"y":503},
       {"id":"sentinel","kind":"enemy","ref":"crawler","x":570,"y":318},
+      {"id":"reinforcement","kind":"enemy","ref":"crawler","x":191,"y":368,"data":{"after":"crate"}},
       {"id":"crate","kind":"loot","ref":"cargo","x":805,"y":423}
     ]
   }]
