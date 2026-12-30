@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>OP Nova · 地图工坊</title>
+<style>@@style@@</style>
+</head>
+<body>
+<header>
+  <div class="logo"><svg width="34" height="34" viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 2l14 8v16l-14 8-14-8V10ZM4 10l14 8 14-8M18 18v16M11 6l14 8v8M11 14v8l7 4"/></svg>
+  <div>OP NOVA <small>0.4</small><strong>地图工坊</strong></div></div>
+  <nav><input id="upload" type="file" accept=".json,application/json" hidden><button id="open">导入</button><button id="json">JSON</button><button id="save" class="primary">导出地图包 ↓</button></nav>
+</header>
+<main>
+  <section class="tools">
+    <h2>部署工具 <span>01</span></h2>
+    <div id="palette"></div>
+    <label class="inline"><input type="checkbox" id="snap" checked>吸附网格</label>
+    <label class="inline"><input type="checkbox" id="labels" checked>显示编号</label>
+  </section>
+  <section class="chart">
+    <div class="bar">
+      <select id="maps" aria-label="当前地图"></select>
+      <button id="add">＋ 新图</button>
+      <button id="undo" title="撤销" aria-label="撤销">↶</button><button id="redo" title="重做" aria-label="重做">↷</button>
+    </div>
+    <div class="surface"><canvas id="field" aria-label="地图画布"></canvas></div>
+    <div class="readout"><span id="cursor"></span><span id="units"></span></div>
+    <p id="hint"></p>
+    <div id="notice" role="status"></div>
+  </section>
+  <section class="info">
+    <h2>属性检查 <span>02</span></h2>
+    <label>当前内容包<select id="packs"></select></label><label>当前对象<select id="objects"></select></label>
+    <form id="details" autocomplete="off">
+      <div id="params"></div>
+      <div class="bar"><button type="button" id="remove">删除</button><button class="primary">应用修改</button></div>
+    </form>
+    <p id="issue" role="alert" hidden></p>
+    <div id="meta"></div>
+  </section>
+</main>
+<dialog id="modal">
+  <h2>内容包 JSON <button id="dismiss">关闭</button></h2>
+  <textarea id="source" spellcheck="false" aria-label="内容包 JSON"></textarea>
+  <p id="problem" role="alert"></p>
+  <button class="primary" id="apply">载入此内容包</button>
+</dialog>
+<script id="sample" type="application/json">@@sample@@</script>
+<script>
+(function(){
+@@catalog@@
+globalThis.OPStation = {catalog:makeCatalog};
+})();
+</script>
+<script>@@editor@@</script>
+</body></html>

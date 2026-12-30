@@ -1,0 +1,74 @@
+:root{color-scheme:dark;--gold:#ffc36b;--mint:#8ee6cc;--line:#354747;--bg:#162324;--dim:#9fb6b1}
+*{box-sizing:border-box}
+body{margin:0;background:#0c1617;color:#e6efeb;font:14px/1.45 system-ui,sans-serif}
+header,main{max-width:1920px;margin:auto;padding:16px clamp(12px,2vw,34px)}
+header,nav,.logo,h2,.bar,.readout,.inline{display:flex;align-items:center;gap:8px}
+header,h2,.readout{justify-content:space-between}
+header{border-bottom:1px solid var(--line)}
+.logo{font:800 14px/1.3 monospace;letter-spacing:.04em;color:var(--mint)}
+strong{display:block;color:white;font:700 18px system-ui}
+small{color:var(--dim)}
+main{display:grid;gap:14px;grid-template-columns:148px minmax(0,1fr) 276px}
+section,dialog{min-width:0;border:1px solid var(--line);background:var(--bg);padding:14px;border-radius:8px}
+button,input,textarea,select{min-width:0;color:inherit;background:#101c1e;border:1px solid #3b5050;border-radius:5px;font:inherit;padding:8px 10px}
+button,select,input{min-height:39px}
+button,select{cursor:pointer;font-weight:600}
+button:hover:enabled,select:hover{border-color:var(--mint)}
+button:disabled{opacity:.4;cursor:default}
+button.primary{color:#172224;background:var(--gold);border-color:transparent}
+#remove:enabled,#problem,#issue{color:#ff9e8d}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--mint)}
+select,input{width:100%}
+label{display:block;color:var(--dim);font-size:13px;min-width:0;margin:10px 0}
+label input,label select{display:block;color:#ecf1f0;font:14px/1.4 system-ui;margin-top:4px}
+input[type=checkbox]{width:16px;height:16px;min-height:0;accent-color:var(--mint);margin:0}
+h2{font-size:15px;letter-spacing:.06em;margin:0 0 15px;border-bottom:1px solid var(--line);padding-bottom:10px}
+h2 span,.readout{font:12px monospace;color:var(--dim)}
+#palette{display:grid;grid-template-columns:1fr;gap:5px;margin-bottom:20px}
+#palette button{text-align:left;line-height:1.2;background:none;border-color:transparent;color:#d4dedb}
+#palette button[aria-pressed=true]{background:#283f3e;color:white;border-color:#527973}
+#palette button:hover{background:#1c3132}
+#palette i{display:inline-block;width:24px;font:700 16px monospace;text-align:center;margin-right:6px}
+#maps{flex:1;min-width:0;font-size:15px}
+#undo,#redo{font-size:21px;line-height:1}
+.surface{position:relative;background:#0c1617;border:1px solid var(--line);margin:12px 0 8px;height:clamp(425px,calc(100dvh - 284px),1000px)}
+canvas{display:block;position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair}
+#hint,#meta,p{color:var(--dim);line-height:1.6;font-size:13px;overflow-wrap:anywhere}
+#notice{padding:10px 12px;color:var(--mint);background:#102020;border-left:3px solid currentColor;border-radius:2px;overflow-wrap:anywhere}
+#notice.warn{color:var(--gold)}
+#notice.error{color:#ffa993}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
+.pair label{margin:2px 0 8px}
+form .bar{margin-top:16px}
+form .primary{flex:1}
+#meta{margin-top:20px;white-space:pre-line;border-top:1px solid var(--line);padding-top:14px}
+dialog{width:min(94vw,760px);padding:20px}
+dialog::backdrop{background:#061112d9}
+textarea{width:100%;height:55dvh;font:14px/1.5 monospace;resize:vertical}
+@media(max-width:1040px){
+  main{grid-template-columns:minmax(0,1fr) 240px}
+  .tools{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px 20px;padding:10px 12px}
+  .tools h2{display:none}
+  #palette{grid-template-columns:repeat(10,minmax(0,1fr));width:100%;margin:0}
+  #palette button{padding:5px 0;text-align:center}
+  #palette i{display:block;margin:0 auto 4px}
+  .inline{margin:0}
+  .surface{height:clamp(400px,calc(100dvh - 422px),900px)}
+}
+@media(max-width:760px){
+  main{display:flex;flex-direction:column;gap:8px;padding:8px}
+  header{padding:10px}
+  .logo{font-size:11px}
+  .logo svg{width:23px}
+  strong{font-size:15px}
+  button,select{padding:6px 8px}
+  nav,.bar{gap:4px}
+  section{padding:10px}
+  #palette{grid-template-columns:repeat(5,minmax(0,1fr));gap:1px}
+  #palette i{display:inline;width:auto;margin:0 3px 0 0;font-size:13px}
+  #palette button,header button{font-size:13px}
+  .surface{height:clamp(242px,42dvh,560px)}
+  #hint{margin:8px 0}
+  label input,label select{font-size:16px}
+}
+@media(max-width:365px){.logo svg{display:none}header button{padding:6px}.tools{padding:7px}#palette button{font-size:12px}}
