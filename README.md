@@ -16,7 +16,7 @@
   <a href="LICENSE"><img alt="MIT" src="https://img.shields.io/badge/license-MIT-29aa92"></a>
 </p>
 
-**站猫分支 0.3.0-stationcat.1** · [Web 游戏接入、离线预览与 Toy 适配](docs/station-web.md)。此分支的构建包含移动端自适应、支持遮挡的世界精灵和批量绘制。下方下载链接指向上游发行版。
+**站猫分支 0.4.0-stationcat.1** · [试玩四号地堡，编辑地图和接入存档迁移](docs/station-04.md) · [Web 渲染、离线预览与 Toy 适配](docs/station-web.md)。新版支持可组合的配置包、角色行为和地图工坊。下方下载链接指向上游发行版。
 
 ![在引擎内试玩《星潮突围》](docs/screenshots/survival.jpg)
 

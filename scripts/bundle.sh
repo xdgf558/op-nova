@@ -8,13 +8,26 @@ export MACOSX_DEPLOYMENT_TARGET=14.0
 test "$(uname -m)" = arm64 || { echo "Apple silicon is required." >&2; exit 1; }
 cargo build --release --locked
 binary=target/release/op-nova
-app="out/OP Nova.app"
-mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" out/Nova.iconset
+output=out
+name="OP Nova"
+identifier=studio.opforge.editor
+build=4
+archive="OP-Nova-macOS-arm64.zip"
+if [[ "${OP_NOVA_STATIONCAT:-0}" == 1 ]]; then
+    version="${version%%-*}"
+    output="out/stationcat-$version"
+    name="OP Nova 站猫版"
+    identifier=studio.opforge.stationcat
+    build=5
+    archive="OP-Nova-StationCat-$version-macOS-arm64.zip"
+fi
+app="$output/$name.app"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$output/Nova.iconset"
 for size in 16 32 128 256 512; do
-    sips -z "$size" "$size" assets/nova.png --out "out/Nova.iconset/icon_${size}x${size}.png" >/dev/null
-    sips -z "$((size*2))" "$((size*2))" assets/nova.png --out "out/Nova.iconset/icon_${size}x${size}@2x.png" >/dev/null
+    sips -z "$size" "$size" assets/nova.png --out "$output/Nova.iconset/icon_${size}x${size}.png" >/dev/null
+    sips -z "$((size*2))" "$((size*2))" assets/nova.png --out "$output/Nova.iconset/icon_${size}x${size}@2x.png" >/dev/null
 done
-iconutil -c icns out/Nova.iconset -o "$app/Contents/Resources/Nova.icns"
+iconutil -c icns "$output/Nova.iconset" -o "$app/Contents/Resources/Nova.icns"
 cp "$binary" "$app/Contents/MacOS/op-nova.tmp"
 mv "$app/Contents/MacOS/op-nova.tmp" "$app/Contents/MacOS/op-nova"
 ln -sfn op-nova "$app/Contents/MacOS/op-forge"
@@ -24,11 +37,11 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <plist version="1.0"><dict>
 <key>CFBundleExecutable</key><string>op-nova</string>
 <key>CFBundleIconFile</key><string>Nova.icns</string>
-<key>CFBundleName</key><string>OP Nova</string>
+<key>CFBundleName</key><string>${name}</string>
 <key>CFBundleDevelopmentRegion</key><string>en</string>
 <key>CFBundleLocalizations</key><array><string>en</string><string>zh-Hans</string></array>
-<key>CFBundleIdentifier</key><string>studio.opforge.editor</string>
-<key>CFBundleVersion</key><string>4</string>
+<key>CFBundleIdentifier</key><string>${identifier}</string>
+<key>CFBundleVersion</key><string>${build}</string>
 <key>CFBundleShortVersionString</key><string>${version}</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
@@ -53,4 +66,4 @@ else
 fi
 codesign --force --sign - "$app"
 codesign --verify --strict "$app"
-ditto -c -k --norsrc --noextattr --keepParent "$app" out/OP-Nova-macOS-arm64.zip
+ditto -c -k --norsrc --noextattr --keepParent "$app" "$output/$archive"
