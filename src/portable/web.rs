@@ -35,6 +35,8 @@ pub(super) struct Manifest {
     preload: Preload,
     #[serde(skip_serializing)]
     scripts: Vec<String>,
+    #[serde(skip_serializing)]
+    pub(super) preview: bool,
 }
 
 impl Manifest {
@@ -66,6 +68,76 @@ impl Manifest {
                 ensure!(assets.contains_key(key), "web.json preload.{kind} 找不到资源 {key}");
             }
         }
+        Ok(())
+    }
+
+    pub(super) fn write_preview(
+        &self,
+        folder: &Path,
+        dest: &Path,
+        head: &str,
+        assets: &Value,
+    ) -> Result<()> {
+        use base64::{engine::general_purpose::STANDARD, write::EncoderWriter};
+        use std::io::{self, Write};
+
+        fn encode(file: std::path::PathBuf, out: &mut impl Write) -> io::Result<()> {
+            let mut encoder = EncoderWriter::new(out, &STANDARD);
+            io::copy(&mut fs::File::open(file)?, &mut encoder)?;
+            encoder.finish()?;
+            Ok(())
+        }
+        let mut out = io::BufWriter::new(fs::File::create(dest)?);
+        let (body, _) = head.split_once(r#"<script src="./project_assets.js">"#).context("Web template")?;
+        let css = include_str!("../../native/browser/script_screen.css");
+        write!(
+            out,
+            "{}<script>window.OP_SCRIPT_ASSETS={{",
+            body.replace(
+                r#"<link rel="stylesheet" href="./screen.css">"#,
+                &format!("<style>{css}</style>")
+            )
+        )?;
+        for (i, kind) in ["images", "models", "audio"].iter().enumerate() {
+            if i != 0 {
+                write!(out, ",")?;
+            }
+            write!(out, "{kind}:{{")?;
+            for (j, (role, url)) in assets[*kind].as_object().context("Web asset map")?.iter().enumerate() {
+                if j != 0 {
+                    write!(out, ",")?;
+                }
+                let file = url.as_str().and_then(|s| s.strip_prefix("./")).context("Web asset URL")?;
+                let ext = file.rsplit('.').next().unwrap_or_default().to_ascii_lowercase();
+                let mime = match ext.as_str() {
+                    "jpg" | "jpeg" => "image/jpeg",
+                    "webp" => "image/webp",
+                    "png" => "image/png",
+                    "glb" => "model/gltf-binary",
+                    "m4a" => "audio/mp4",
+                    "mp3" => "audio/mpeg",
+                    "ogg" => "audio/ogg",
+                    "wav" => "audio/wav",
+                    _ => anyhow::bail!("无法预览 {file}"),
+                };
+                let key = serde_json::to_string(role)?.replace('<', "\\u003c");
+                write!(out, r#"[{key}]:"data:{mime};base64,"#)?;
+                encode(folder.join(file), &mut out)?;
+                write!(out, "\"")?;
+            }
+            write!(out, "}}")?;
+        }
+        writeln!(out, "}};</script>")?;
+        let scripts = std::iter::once(folder.join("webgl_player.js"))
+            .chain(self.scripts.iter().map(|s| folder.join("web").join(s)))
+            .chain(std::iter::once(folder.join("game.js")));
+        for script in scripts {
+            write!(out, r#"<script src="data:text/javascript;charset=utf-8;base64,"#)?;
+            encode(script, &mut out)?;
+            writeln!(out, r#""></script>"#)?;
+        }
+        writeln!(out, "</body></html>")?;
+        out.flush()?;
         Ok(())
     }
 

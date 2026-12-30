@@ -383,11 +383,10 @@ pub fn build_script_web(
     if let Some(m) = &manifest {
         m.check_preload(&images, &models)?;
     }
+    let assets = json!({"images": images, "audio": audio, "models": models});
     let mut assets_js = format!(
         "window.OP_SCRIPT_ASSETS = {};\n",
-        serde_json::to_string(&json!({"images": images, "audio": audio, "models": models}))?
-            .replace('\u{2028}', "\\u2028")
-            .replace('\u{2029}', "\\u2029")
+        serde_json::to_string(&assets)?.replace('\u{2028}', "\\u2028").replace('\u{2029}', "\\u2029")
     );
     if !scripts.is_empty() {
         assets_js.push_str(web::SCRIPT_ERRORS);
@@ -402,7 +401,7 @@ pub fn build_script_web(
         "portrait": program.portrait,
         "dimension": dim,
     });
-    if let Some(m) = manifest {
+    if let Some(m) = &manifest {
         cfg["web"] = serde_json::to_value(m)?;
     }
     let guard =
@@ -417,7 +416,7 @@ pub fn build_script_web(
     let zip = dir.join("Web.zip");
     crate::platform::zip_tree(&folder, &zip)?;
     let bytes = zip.metadata()?.len();
-    let info = json!({
+    let mut info = json!({
         "path": zip,
         "folder": folder,
         "name": title,
@@ -429,6 +428,11 @@ pub fn build_script_web(
         "signing": "none",
         "bytes": bytes
     });
+    if let Some(m) = manifest.filter(|m| m.preview) {
+        let path = dir.join("Preview.html");
+        m.write_preview(&folder, &path, &head, &assets)?;
+        info["preview"] = json!(path);
+    }
     fs::write(dir.join("build.json"), serde_json::to_vec_pretty(&info)?)?;
     Ok(info)
 }
@@ -523,7 +527,7 @@ function frame(dt, i, g) {
             fs::write(root.join(file), b"stub")?;
         }
         let mut cfg = json!({
-            "layout":"responsive", "platform":"toy", "lazyAssets":true,
+            "layout":"responsive", "platform":"toy", "lazyAssets":true, "preview":true,
             "scripts":["sim.a1.js", "game/ui.js"], "preload":{"images":["camp"],"models":["wall"]}
         });
         fs::write(root.join("web.json"), cfg.to_string())?;
@@ -550,6 +554,9 @@ function frame(dt, i, g) {
         assert!(zip.by_name("web/game/ui.js").is_ok());
         assert!(zip.by_name("web/unused.js").is_err());
         assert!(zip.by_name("audio/bgm.m4a").is_ok());
+        assert!(zip.by_name("Preview.html").is_err());
+        let preview = fs::read_to_string(result["preview"].as_str().unwrap())?;
+        assert!(preview.contains("data:audio/mp4;base64,") && !preview.contains("src=\"./"));
         drop(zip);
         let collision = root.join("textures/camp.webp");
         fs::write(&collision, b"stub")?;

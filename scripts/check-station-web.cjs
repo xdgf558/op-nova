@@ -30,7 +30,7 @@ function build(atlas) {
     ],
   }}));
   put("web.json", JSON.stringify({
-    layout: "responsive", platform: "toy", lazyAssets: true, preload: { images: ["atlas"] },
+    layout: "responsive", platform: "toy", preview:true, lazyAssets: true, preload: { images: ["atlas"] },
     scripts: ["sim.js", "test.js"],
   }));
   put("web/sim.js", "const fromSim = 36;\n//" + "x".repeat(604 * 1024));
@@ -293,6 +293,25 @@ async function run(engine, folder) {
       console.log(engine.name(), gl1 ? "WebGL1" : "WebGL2", "PASS", boxes);
       await page.close();
     }
+    const preview = await browser.newPage();
+    const requests = [];
+    preview.on("request", r => { if (!r.url().startsWith("data:")) requests.push(r.url()); });
+    const file = require("node:url").pathToFileURL(path.join(folder, "../Preview.html")).href;
+    await preview.goto(file);
+    await preview.waitForFunction(() => !!window.gfx, null, {timeout:3000});
+    await preview.evaluate(async () => {
+      await gfx.assets.preload({images:["atlas"],models:["prop_crate"]});
+      window.draw = g => g.sprite3d("atlas",0,-.35,0,1,1,{uv:[0,0,.5,1]});
+    });
+    await preview.waitForFunction(() => {
+      const gl = document.getElementById("gl-canvas").getContext("webgl2");
+      const buf = new Uint8Array(4);
+      gl.readPixels(gl.canvas.width/2,gl.canvas.height/2,1,1,gl.RGBA,gl.UNSIGNED_BYTE,buf);
+      return buf[1] === 255 && gl.getError() === 0;
+    }, null, {timeout:3000});
+    assert.equal(await preview.locator("#err-box").textContent(), "");
+    assert.deepEqual(requests, [file]);
+    await preview.close();
     const {page} = await start(browser,folder,false,true);
     assert.match(await page.locator("#err-box").innerText(), /web\/test\.js/);
     assert.equal(await page.evaluate(() => typeof window.gfx), "undefined");

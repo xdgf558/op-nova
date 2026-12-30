@@ -630,7 +630,15 @@
       const texture = gl.createTexture();
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, texture);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
+      try {
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
+      } catch (error) {
+        gl.deleteTexture(texture);
+        if (location.protocol === "file:" && error.name === "SecurityError") {
+          throw new Error('浏览器限制本地贴图。请在 web.json 启用 "preview":true，重新导出并打开 Preview.html，或通过 HTTP 预览 Web 目录。');
+        }
+        throw error;
+      }
       const powerOf2 = n => (n & (n - 1)) === 0;
       const mip = isGL2 || (powerOf2(image.width) && powerOf2(image.height));
       if (mip) gl.generateMipmap(gl.TEXTURE_2D);
@@ -2020,7 +2028,8 @@
         r2d.render(output, W, H, window.devicePixelRatio || 1);
       } catch (e) {
         errBox.hidden = false;
-        errBox.textContent = "运行异常：\n" + (e && e.stack ? e.stack : String(e));
+        errBox.textContent = "运行异常：\n" + (e?.message || String(e));
+        console.error(e);
         return;
       }
       for (const k of Object.keys(input.hit)) delete input.hit[k];
