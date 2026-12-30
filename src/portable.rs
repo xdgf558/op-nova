@@ -14,6 +14,8 @@ use std::{
     path::{Path, PathBuf},
 };
 
+mod web;
+
 pub enum Content {
     Picture(Vec<u8>),
     Model(Vec<Object3d>),
@@ -303,22 +305,24 @@ pub fn build_script_web(
 ) -> Result<Value> {
     program.check()?;
     let dim = program.dimension()?;
+    let manifest = web::Manifest::load(&lib.0)?;
     let folder = dir.join("Web");
     fs::create_dir_all(&folder)?;
 
-    let safe_title = title
-        .replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-        .replace('"', "&quot;");
-    fs::write(
-        folder.join("index.html"),
-        include_str!("../native/browser/script_index.html").replace("__NOVA_TITLE__", &safe_title),
-    )?;
+    let scripts = match &manifest {
+        Some(m) => m.export_scripts(&lib.0, &folder)?,
+        None => String::new(),
+    };
+    let safe_title =
+        title.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;");
+    let (head, tail) = include_str!("../native/browser/script_index.html")
+        .split_once("<!-- NOVA_WEB_SCRIPTS -->")
+        .expect("script template insertion point");
+    let head = head.replace("__NOVA_TITLE__", &safe_title);
+    fs::write(folder.join("index.html"), format!("{head}{scripts}{tail}"))?;
     fs::write(folder.join("screen.css"), include_str!("../native/browser/script_screen.css"))?;
     fs::write(folder.join("webgl_player.js"), include_str!("../native/browser/script_player.js"))?;
 
-    // Collect bound project art images (relative ./assets/...) and optional audio files (relative ./audio/...)
     let mut images = serde_json::Map::new();
     let mut audio = serde_json::Map::new();
     let mut asset_count = 0usize;
@@ -334,6 +338,7 @@ pub fn build_script_web(
                 && matches!(ext.to_ascii_lowercase().as_str(), "png" | "jpg" | "jpeg" | "webp")
             {
                 let out_name = format!("{role}.{ext}");
+                crate::library::check(&out_name)?;
                 fs::copy(&src, assets_dir.join(&out_name))?;
                 images.insert(role, json!(format!("./assets/{out_name}")));
                 asset_count += 1;
@@ -341,106 +346,69 @@ pub fn build_script_web(
         }
     }
 
-    let audio_src = lib.0.join("audio");
-    if audio_src.is_dir() {
-        let audio_dst = folder.join("audio");
-        let mut created = false;
-        if let Ok(rd) = fs::read_dir(&audio_src) {
-            for entry in rd.flatten() {
-                let p = entry.path();
-                if !p.is_file() {
-                    continue;
-                }
-                let Some(ext) = p.extension().and_then(|s| s.to_str()) else { continue };
-                if !matches!(ext.to_ascii_lowercase().as_str(), "ogg" | "wav" | "mp3") {
-                    continue;
-                }
-                let Some(stem) = p.file_stem().and_then(|s| s.to_str()) else { continue };
-                let Some(fname) = p.file_name().and_then(|s| s.to_str()) else { continue };
-                if !created {
-                    fs::create_dir_all(&audio_dst)?;
-                    created = true;
-                }
-                fs::copy(&p, audio_dst.join(fname))?;
-                audio.insert(stem.to_owned(), json!(format!("./audio/{fname}")));
-                asset_count += 1;
-            }
-        }
-    }
-
     let mut models = serde_json::Map::new();
-    let models_src = lib.0.join("models");
-    if models_src.is_dir() {
-        let models_dst = folder.join("models");
-        let mut created = false;
-        if let Ok(rd) = fs::read_dir(&models_src) {
-            for entry in rd.flatten() {
-                let p = entry.path();
-                if !p.is_file() {
-                    continue;
-                }
-                let Some(ext) = p.extension().and_then(|s| s.to_str()) else { continue };
-                if !ext.eq_ignore_ascii_case("glb") {
-                    continue;
-                }
-                let Some(stem) = p.file_stem().and_then(|s| s.to_str()) else { continue };
-                let Some(fname) = p.file_name().and_then(|s| s.to_str()) else { continue };
-                if !created {
-                    fs::create_dir_all(&models_dst)?;
-                    created = true;
-                }
-                fs::copy(&p, models_dst.join(fname))?;
-                models.insert(stem.to_owned(), json!(format!("./models/{fname}")));
-                asset_count += 1;
+    for (dir, extensions, entries) in [
+        ("audio", &["ogg", "wav", "mp3", "m4a"][..], &mut audio),
+        ("models", &["glb"][..], &mut models),
+        ("textures", &["jpg", "jpeg", "png", "webp"][..], &mut images),
+    ] {
+        let source = lib.0.join(dir);
+        if source.is_symlink() || !source.is_dir() {
+            continue;
+        }
+        let dest = folder.join(dir);
+        for entry in fs::read_dir(source)? {
+            let entry = entry?;
+            let path = entry.path();
+            let Some(name) = path.file_name().and_then(|s| s.to_str()) else { continue };
+            if name.starts_with('.') || !entry.file_type()?.is_file() {
+                continue;
             }
+            let Some((stem, ext)) = name.rsplit_once('.') else { continue };
+            if !extensions.iter().any(|expected| ext.eq_ignore_ascii_case(expected)) {
+                continue;
+            }
+            if manifest.is_some()
+                && let Some(previous) = entries.get(stem)
+            {
+                anyhow::bail!("资源名 {stem} 重复，{previous} 和 ./{dir}/{name} 不能共用同一标识");
+            }
+            fs::create_dir_all(&dest)?;
+            fs::copy(&path, dest.join(name))?;
+            entries.insert(stem.to_owned(), json!(format!("./{dir}/{name}")));
+            asset_count += 1;
         }
     }
 
-    let tex_src = lib.0.join("textures");
-    if tex_src.is_dir() {
-        let tex_dst = folder.join("textures");
-        let mut created = false;
-        if let Ok(rd) = fs::read_dir(&tex_src) {
-            for entry in rd.flatten() {
-                let p = entry.path();
-                if !p.is_file() {
-                    continue;
-                }
-                let Some(ext) = p.extension().and_then(|s| s.to_str()) else { continue };
-                if !matches!(ext.to_ascii_lowercase().as_str(), "jpg" | "jpeg" | "png" | "webp") {
-                    continue;
-                }
-                let Some(stem) = p.file_stem().and_then(|s| s.to_str()) else { continue };
-                let Some(fname) = p.file_name().and_then(|s| s.to_str()) else { continue };
-                if !created {
-                    fs::create_dir_all(&tex_dst)?;
-                    created = true;
-                }
-                fs::copy(&p, tex_dst.join(fname))?;
-                images.insert(stem.to_owned(), json!(format!("./textures/{fname}")));
-                asset_count += 1;
-            }
-        }
+    if let Some(m) = &manifest {
+        m.check_preload(&images, &models)?;
     }
-
-    let assets_js = format!(
+    let mut assets_js = format!(
         "window.OP_SCRIPT_ASSETS = {};\n",
         serde_json::to_string(&json!({"images": images, "audio": audio, "models": models}))?
             .replace('\u{2028}', "\\u2028")
             .replace('\u{2029}', "\\u2029")
     );
+    if !scripts.is_empty() {
+        assets_js.push_str(web::SCRIPT_ERRORS);
+    }
     fs::write(folder.join("project_assets.js"), assets_js)?;
 
     let (w, h) = program.size();
-    let cfg = json!({
+    let mut cfg = json!({
         "title": title,
         "width": w,
         "height": h,
         "portrait": program.portrait,
         "dimension": dim,
     });
+    if let Some(m) = manifest {
+        cfg["web"] = serde_json::to_value(m)?;
+    }
+    let guard =
+        if scripts.is_empty() { "" } else { "if (!document.getElementById('err-box').hidden) return;\n" };
     let game_js = format!(
-        "(function(){{\n\"use strict\";\nwindow.__OP_NOVA_BOOT__({}, function(g){{\n{}\nreturn frame;\n}});\n}})();\n",
+        "(function(){{\n\"use strict\";\n{guard}window.__OP_NOVA_BOOT__({}, function(g){{\n{}\nreturn frame;\n}});\n}})();\n",
         serde_json::to_string(&cfg)?,
         program.code
     );
@@ -516,11 +484,83 @@ function frame(dt, i, g) {
         let folder = PathBuf::from(res["folder"].as_str().unwrap());
         let html = fs::read_to_string(folder.join("index.html"))?;
         assert!(html.contains("./webgl_player.js") && html.contains("./game.js"));
+        assert!(!html.contains("./web/"));
+        assert!(!fs::read_to_string(folder.join("game.js"))?.contains("\"web\":"));
         assert!(!html.contains("http://") && !html.contains("https://"));
         assert!(folder.join("webgl_player.js").is_file());
         assert!(folder.join("game.js").is_file());
         assert!(folder.join("project_assets.js").is_file());
         let _ = fs::remove_dir_all(&root);
+        Ok(())
+    }
+
+    #[test]
+    fn web_project_keeps_ordered_scripts_separate_from_quickjs() -> Result<()> {
+        let root = std::env::temp_dir().join(format!("nova-web-{}", crate::library::stamp()));
+        let lib = Library::open(&root, false)?;
+        let program = Program {
+            portrait: true,
+            goal: "Defend camp".into(),
+            controls: "Tap".into(),
+            systems: vec!["Waves".into()],
+            code: "function frame(dt, i, g) { if (g.isWeb) fight(); else g.rect(0,0,1,1,'#aaa'); }".into(),
+        };
+        for dir in ["web/game", "audio", "textures", "models"] {
+            fs::create_dir_all(root.join(dir))?;
+        }
+        let large = format!("//{}\nfunction fight(){{}}", "x".repeat(604 * 1024));
+        fs::write(root.join("web/sim.a1.js"), &large)?;
+        fs::write(root.join("web/game/ui.js"), "fight();")?;
+        fs::write(root.join("web/unused.js"), "unused")?;
+        for file in [
+            "audio/bgm.m4a",
+            "textures/camp.png",
+            "models/wall.glb",
+            "audio/._bgm.m4a",
+            "textures/._camp.png",
+            "models/._wall.glb",
+        ] {
+            fs::write(root.join(file), b"stub")?;
+        }
+        let mut cfg = json!({
+            "layout":"responsive", "platform":"toy", "lazyAssets":true,
+            "scripts":["sim.a1.js", "game/ui.js"], "preload":{"images":["camp"],"models":["wall"]}
+        });
+        fs::write(root.join("web.json"), cfg.to_string())?;
+        let dir = root.join("build");
+        let result = build_script_web(&lib, &dir, "Camp", "test", &program)?;
+        let folder = dir.join("Web");
+        let html = fs::read_to_string(folder.join("index.html"))?;
+        let mut tags = html.split("<script ");
+        for src in
+            ["./project_assets.js", "./webgl_player.js", "./web/sim.a1.js", "./web/game/ui.js", "./game.js"]
+        {
+            assert!(
+                tags.by_ref().any(|tag| tag.starts_with(&format!("src=\"{src}\""))),
+                "Missing or out of order: {src}"
+            );
+        }
+        assert_eq!(fs::read_to_string(folder.join("web/sim.a1.js"))?, large);
+        let boot = fs::read_to_string(folder.join("game.js"))?;
+        assert!(boot.contains(r#""layout":"responsive""#) && boot.contains(r#""platform":"toy""#));
+        assert!(boot.contains(r#""lazyAssets":true"#) && boot.contains(r#""images":["camp"]"#));
+        assert!(!boot.contains("sim.a1.js") && boot.len() < 4096);
+        assert_eq!(result["assets"], 3);
+        let mut zip = zip::ZipArchive::new(fs::File::open(dir.join("Web.zip"))?)?;
+        assert!(zip.by_name("web/game/ui.js").is_ok());
+        assert!(zip.by_name("web/unused.js").is_err());
+        assert!(zip.by_name("audio/bgm.m4a").is_ok());
+        drop(zip);
+        let collision = root.join("textures/camp.webp");
+        fs::write(&collision, b"stub")?;
+        let err = build_script_web(&lib, &root.join("collision"), "Camp", "test", &program).unwrap_err();
+        assert!(err.to_string().contains("camp.png") && err.to_string().contains("camp.webp"));
+        fs::remove_file(collision)?;
+        cfg["preload"]["images"] = json!(["missing"]);
+        fs::write(root.join("web.json"), cfg.to_string())?;
+        let err = build_script_web(&lib, &root.join("bad"), "Camp", "test", &program).unwrap_err();
+        assert!(err.to_string().contains("missing"));
+        fs::remove_dir_all(root)?;
         Ok(())
     }
 }

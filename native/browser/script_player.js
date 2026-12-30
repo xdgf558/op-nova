@@ -255,7 +255,49 @@
   }
 
   // Stylized 3D Miniature WebGL2 / WebGL1 Renderer with real-time directional shadow map!
-  function createRenderer3D(canvas, assets) {
+  function assetCache(files, load) {
+    const entries = new Map();
+    const exists = key => Object.prototype.hasOwnProperty.call(files, key);
+    function request(key, retry = false) {
+      const entry = entries.get(key);
+      if (entry && !(retry && entry.state === "error")) return entry;
+      if (!exists(key)) return null;
+      const item = { state: "loading", value: null };
+      entries.set(key, item);
+      item.pending = load(files[key]).then(value => {
+        item.value = value;
+        item.state = "ready";
+      }).catch(error => {
+        item.state = "error";
+        item.error = error;
+        console.warn("OP Nova asset", key, error);
+      });
+      return item;
+    }
+    return {
+      get: key => request(key)?.value,
+      status: key => entries.get(key)?.state ?? (exists(key) ? "idle" : "missing"),
+      async preload(keys) {
+        await Promise.all(keys.map(async key => {
+          const entry = request(key, true);
+          if (!entry) throw new Error("Missing asset: " + key);
+          await entry.pending;
+          if (entry.error) throw entry.error;
+        }));
+      },
+    };
+  }
+
+  function loadImage(url) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error("Cannot load " + url));
+      img.src = url;
+    });
+  }
+
+  function createRenderer3D(canvas, assets, images) {
     const gl = canvas.getContext("webgl2", { antialias: true, alpha: false, powerPreference: "high-performance" })
             || canvas.getContext("webgl", { antialias: true, alpha: false });
     if (!gl) throw new Error("此浏览器不支持 WebGL 3D 渲染");
@@ -281,6 +323,16 @@
       return prog;
     }
 
+    // 24 instances × (4 + 3 + 1 + 1) vectors plus two view matrices fit WebGL2's 256-vector minimum.
+    const batchSize = isGL2 ? 24 : 1;
+    const instanceUniforms = `
+      uniform mat4 uModel[${batchSize}];
+      uniform mat3 uNormMat[${batchSize}];
+      uniform vec4 uColor[${batchSize}];
+      uniform vec2 uSurface[${batchSize}];
+      flat out vec4 vColor;
+      flat out vec2 vSurface;`;
+
     // Shadow depth shader (WebGL2 only for clean depth texture!)
     let shadowProg = null, shadowFBO = null, shadowTex = null;
     const SHADOW_SIZE = 2048;
@@ -289,8 +341,8 @@
         `#version 300 es
         layout(location=0) in vec3 aPos;
         uniform mat4 uLightVP;
-        uniform mat4 uModel;
-        void main() { gl_Position = uLightVP * uModel * vec4(aPos, 1.0); }`,
+        uniform mat4 uModel[${batchSize}];
+        void main() { gl_Position = uLightVP * uModel[gl_InstanceID] * vec4(aPos, 1.0); }`,
         `#version 300 es
         precision mediump float;
         void main() {}`
@@ -320,8 +372,7 @@
       layout(location=2) in vec3 aCol;
       layout(location=3) in vec2 aMat;
       uniform mat4 uVP;
-      uniform mat4 uModel;
-      uniform mat3 uNormMat;
+      ${instanceUniforms}
       uniform mat4 uLightVP;
       out vec3 vWorldPos;
       out vec3 vNorm;
@@ -329,9 +380,11 @@
       out vec2 vMat;
       out vec4 vLightSpace;
       void main() {
-        vec4 wp = uModel * vec4(aPos, 1.0);
+        vColor = uColor[gl_InstanceID];
+        vSurface = uSurface[gl_InstanceID];
+        vec4 wp = uModel[gl_InstanceID] * vec4(aPos, 1.0);
         vWorldPos = wp.xyz;
-        vNorm = normalize(uNormMat * aNorm);
+        vNorm = normalize(uNormMat[gl_InstanceID] * aNorm);
         vCol = aCol;
         vMat = aMat;
         vLightSpace = uLightVP * wp;
@@ -364,9 +417,8 @@
       in vec3 vCol;
       in vec2 vMat;
       in vec4 vLightSpace;
-      uniform vec4 uTint;
-      uniform float uFlash;
-      uniform float uGold;
+      flat in vec4 vColor;
+      flat in vec2 vSurface;
       uniform vec3 uEyePos;
       uniform vec3 uLightDir;
       uniform float uAmbient;
@@ -398,10 +450,10 @@
         vec3 V = normalize(uEyePos - vWorldPos);
         vec3 H = normalize(L + V);
 
-        float metal = clamp(vMat.x + uGold * 0.55, 0.0, 1.0);
+        float metal = clamp(vMat.x + vSurface.y * 0.55, 0.0, 1.0);
         float em = clamp(vMat.y, 0.0, 1.0);
-        vec3 base = vCol * uTint.rgb;
-        if (uGold > 0.5 && em < 0.4) {
+        vec3 base = vCol * vColor.rgb;
+        if (vSurface.y > 0.5 && em < 0.4) {
           float lum = dot(base, vec3(0.30, 0.59, 0.11));
           vec3 goldPal = mix(vec3(0.20, 0.16, 0.10), vec3(1.0, 0.80, 0.28), smoothstep(0.14, 0.72, lum));
           base = mix(base, goldPal, 0.82);
@@ -433,7 +485,7 @@
         lit *= (1.0 - ink);
 
         vec3 col = mix(lit, base * 1.28, em);
-        col = mix(col, vec3(1.0, 0.98, 0.92), clamp(uFlash, 0.0, 1.0));
+        col = mix(col, vec3(1.0, 0.98, 0.92), clamp(vSurface.x, 0.0, 1.0));
 
         if (uFogDist > 1.0) {
           float dist = length(uEyePos - vWorldPos);
@@ -442,7 +494,7 @@
         }
         vec3 hi = max(col - vec3(0.86), vec3(0.0));
         col = min(col, vec3(0.86)) + hi / (vec3(1.0) + hi * 2.2) * 0.28;
-        fragColor = vec4(clamp(col, 0.0, 1.0), uTint.a);
+        fragColor = vec4(clamp(col, 0.0, 1.0), vColor.a);
       }` : `
       precision mediump float;
       varying vec3 vWorldPos;
@@ -548,7 +600,7 @@
 
     const glbProg = link(glbVS, glbFS);
     const gLoc = {};
-    for (const name of ["uVP","uModel","uNormMat","uLightVP","uTint","uFlash","uGold","uEyePos","uLightDir","uAmbient","uFogColor","uFogDist","uUseShadow","uShadowMap"]) {
+    for (const name of ["uVP","uModel","uNormMat","uLightVP","uColor","uSurface","uTint","uFlash","uGold","uEyePos","uLightDir","uAmbient","uFogColor","uFogDist","uUseShadow","uShadowMap"]) {
       gLoc[name] = gl.getUniformLocation(glbProg, name);
     }
     const texProg = link(texVS, texFS);
@@ -570,30 +622,99 @@
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, quadIBuf);
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array([0, 2, 1, 0, 3, 2]), gl.STATIC_DRAW);
 
-    // Async WebGL Texture Cache for Hand-Painted Biome Maps
-    const glTextures = Object.create(null);
+    const glTextures = new Map();
     function getGlTex(key) {
-      if (glTextures[key]) return glTextures[key].ready ? glTextures[key].tex : null;
-      const url = assets.images && assets.images[key];
-      if (!url) return null;
-      const entry = { tex: gl.createTexture(), ready: false };
-      glTextures[key] = entry;
-      const img = new Image();
-      img.onload = () => {
-        gl.bindTexture(gl.TEXTURE_2D, entry.tex);
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
-        gl.generateMipmap(gl.TEXTURE_2D);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-        entry.ready = true;
-      };
-      img.src = url;
-      return null;
+      if (glTextures.has(key)) return glTextures.get(key);
+      const image = images.get(key);
+      if (!image) return null;
+      const texture = gl.createTexture();
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, texture);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
+      const powerOf2 = n => (n & (n - 1)) === 0;
+      const mip = isGL2 || (powerOf2(image.width) && powerOf2(image.height));
+      if (mip) gl.generateMipmap(gl.TEXTURE_2D);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, mip ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      glTextures.set(key, texture);
+      return texture;
     }
 
-    // Binary glTF 2.0 (.glb) Parser + Single-VBO GPU Baker (1 draw call per model!)
+    function createWorldSprites() {
+      const program = link(`
+        attribute vec3 aFoot;
+        attribute vec2 aOffset;
+        attribute vec2 aUV;
+        uniform mat4 uView;
+        uniform mat4 uProjection;
+        varying vec2 vUV;
+        void main() {
+          vec4 p = uView * vec4(aFoot, 1.0);
+          p.xy += aOffset;
+          gl_Position = uProjection * p;
+          vUV = aUV;
+        }`, `
+        precision mediump float;
+        uniform sampler2D uAtlas;
+        varying vec2 vUV;
+        void main() {
+          vec4 c = texture2D(uAtlas, vUV);
+          if (c.a < 0.5) discard;
+          gl_FragColor = vec4(c.rgb, 1.0);
+        }`);
+      const view = gl.getUniformLocation(program, "uView");
+      const projection = gl.getUniformLocation(program, "uProjection");
+      const atlas = gl.getUniformLocation(program, "uAtlas");
+      const attrs = ["aFoot","aOffset","aUV"].map(name => gl.getAttribLocation(program, name));
+      const buffer = gl.createBuffer();
+      const stride = 7;
+      const data = new Float32Array(256 * 6 * stride);
+      const corners = [[0,0],[1,0],[0,1],[0,1],[1,0],[1,1]];
+      const fullImage = [0,0,1,1];
+      let size = 0, texture;
+      function flush() {
+        if (!size) return;
+        gl.bindTexture(gl.TEXTURE_2D, texture);
+        gl.bufferData(gl.ARRAY_BUFFER, data.subarray(0, size), gl.DYNAMIC_DRAW);
+        gl.drawArrays(gl.TRIANGLES, 0, size / stride);
+        size = 0;
+      }
+      return function draw(list) {
+        gl.useProgram(program);
+        gl.uniformMatrix4fv(view, false, matV);
+        gl.uniformMatrix4fv(projection, false, matP);
+        gl.uniform1i(atlas, 0);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+        for (let i = 0; i < attrs.length; i++) {
+          gl.enableVertexAttribArray(attrs[i]);
+          gl.vertexAttribPointer(attrs[i], i === 0 ? 3 : 2, gl.FLOAT, false, stride * 4, [0,12,20][i]);
+        }
+        for (const [,role,x,y,z,w,h,opt] of list) {
+          if (!(w > 0 && h > 0) || !sphereVisible(viewPlanes, x, y, z, Math.hypot(w / 2, h))) continue;
+          const next = getGlTex(role);
+          if (!next) continue;
+          if (texture !== next || size === data.length) flush();
+          texture = next;
+          const [u,v,du,dv] = opt?.uv || fullImage;
+          for (const [cx, cy] of corners) {
+            data[size++] = x;
+            data[size++] = y;
+            data[size++] = z;
+            data[size++] = (cx - 0.5) * w;
+            data[size++] = cy * h;
+            data[size++] = u + (opt?.flipX ? 1-cx : cx) * du;
+            data[size++] = v + (1-cy) * dv;
+          }
+        }
+        flush();
+        for (const i of attrs) gl.disableVertexAttribArray(i);
+      };
+    }
+    let drawWorldSprites;
+
     function trsToMat4(t, r, s) {
       const m = M4.ident();
       const x = r[0], y = r[1], z = r[2], w = r[3];
@@ -645,7 +766,7 @@
 
       const verts = [];
       const indices = [];
-      let vCursor = 0;
+      let vCursor = 0, radiusSquared = 0;
       const mats = gltf.materials || [];
       const nodes = gltf.nodes || [];
       const childSet = new Set();
@@ -700,6 +821,7 @@
                 cg *= Math.pow(colA.data[i * cc + 1], 0.48);
                 cb *= Math.pow(colA.data[i * cc + 2], 0.48);
               }
+              radiusSquared = Math.max(radiusSquared, wx * wx + wy * wy + wz * wz);
               verts.push(wx, wy, wz, nx, ny, nz, cr, cg, cb, metal, em);
             }
             if (prim.indices != null) {
@@ -722,43 +844,33 @@
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, iBuf);
       const useU32 = isGL2 && vCursor > 65535;
       gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, useU32 ? new Uint32Array(indices) : new Uint16Array(indices), gl.STATIC_DRAW);
-      return { vBuf, iBuf, count: indices.length, type: useU32 ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, stride: 44 };
+      return {
+        vBuf, iBuf, count: indices.length, type: useU32 ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT,
+        stride: 44, radius: Math.sqrt(radiusSquared)
+      };
     }
 
-    const glbModels = Object.create(null);
-    function preloadModels() {
-      const map = assets.models || {};
-      for (const [role, url] of Object.entries(map)) {
-        glbModels[role] = { ready: false, gpu: null };
-        fetch(url)
-          .then((r) => r.arrayBuffer())
-          .then((ab) => {
-            glbModels[role].gpu = parseGLBToGPU(ab);
-            glbModels[role].ready = true;
-          })
-          .catch((err) => console.warn("GLB load failed:", role, err));
-      }
-      // Pre-warm biome ground textures too
-      for (const key of Object.keys(assets.images || {})) {
-        if (key.startsWith("map_")) getGlTex(key);
-      }
-    }
-    preloadModels();
+    const models = assetCache(assets.models || {}, async url => {
+      const response = await fetch(url);
+      if (!response.ok) throw new Error(url + " HTTP " + response.status);
+      return parseGLBToGPU(await response.arrayBuffer());
+    });
 
     const mainVS = isGL2 ? `#version 300 es
       layout(location=0) in vec3 aPos;
       layout(location=1) in vec3 aNorm;
       uniform mat4 uVP;
-      uniform mat4 uModel;
-      uniform mat3 uNormMat;
+      ${instanceUniforms}
       uniform mat4 uLightVP;
       out vec3 vWorldPos;
       out vec3 vNorm;
       out vec4 vLightSpace;
       void main() {
-        vec4 wp = uModel * vec4(aPos, 1.0);
+        vColor = uColor[gl_InstanceID];
+        vSurface = uSurface[gl_InstanceID];
+        vec4 wp = uModel[gl_InstanceID] * vec4(aPos, 1.0);
         vWorldPos = wp.xyz;
-        vNorm = normalize(uNormMat * aNorm);
+        vNorm = normalize(uNormMat[gl_InstanceID] * aNorm);
         vLightSpace = uLightVP * wp;
         gl_Position = uVP * wp;
       }` : `
@@ -781,14 +893,13 @@
       in vec3 vWorldPos;
       in vec3 vNorm;
       in vec4 vLightSpace;
-      uniform vec4 uColor;
+      flat in vec4 vColor;
       uniform vec3 uEyePos;
       uniform vec3 uLightDir;
       uniform float uAmbient;
       uniform vec3 uFogColor;
       uniform float uFogDist;
-      uniform float uEmissive;
-      uniform float uMetal;
+      flat in vec2 vSurface;
       uniform float uUseShadow;
       uniform sampler2D uShadowMap;
       out vec4 fragColor;
@@ -827,19 +938,19 @@
         vec3 amb = mix(gndCol, skyCol, hemi) * (uAmbient * 0.84);
 
         vec3 sunCol = vec3(1.08, 1.01, 0.90);
-        float specPow = mix(26.0, 72.0, uMetal);
-        float specStr = mix(0.12, 0.62, uMetal);
+        float specPow = mix(26.0, 72.0, vSurface.y);
+        float specStr = mix(0.12, 0.62, vSurface.y);
         float spec = pow(max(dot(N, H), 0.0), specPow) * specStr * (1.0 - sh);
-        float rim = pow(1.0 - max(dot(N, V), 0.0), 3.4) * mix(0.11, 0.32, uMetal);
+        float rim = pow(1.0 - max(dot(N, V), 0.0), 3.4) * mix(0.11, 0.32, vSurface.y);
 
-        vec3 base = uColor.rgb;
+        vec3 base = vColor.rgb;
         // Tint shadowed regions slightly cool-navy for rich miniature model depth
         vec3 shadowTint = mix(vec3(1.0), vec3(0.84, 0.88, 1.0), sh);
         vec3 lit = base * (amb * shadowTint + sunCol * diff * (1.0 - sh))
-                 + mix(sunCol, base + vec3(0.32), uMetal) * spec
+                 + mix(sunCol, base + vec3(0.32), vSurface.y) * spec
                  + vec3(0.72, 0.86, 1.0) * rim * (0.4 + 0.6 * hemi);
 
-        vec3 col = mix(lit, base * 1.15, clamp(uEmissive, 0.0, 1.0));
+        vec3 col = mix(lit, base * 1.15, clamp(vSurface.x, 0.0, 1.0));
 
         if (uFogDist > 1.0) {
           float dist = length(uEyePos - vWorldPos);
@@ -849,7 +960,7 @@
         // Saturation-preserving soft highlight shoulder (keeps rich enamel miniature colors!)
         vec3 hi = max(col - vec3(0.82), vec3(0.0));
         col = min(col, vec3(0.82)) + hi / (vec3(1.0) + hi * 2.2) * 0.32;
-        fragColor = vec4(clamp(col, 0.0, 1.0), uColor.a);
+        fragColor = vec4(clamp(col, 0.0, 1.0), vColor.a);
       }` : `
       precision mediump float;
       varying vec3 vWorldPos;
@@ -881,7 +992,7 @@
 
     const mainProg = link(mainVS, mainFS);
     const uLoc = {};
-    for (const name of ["uVP","uModel","uNormMat","uLightVP","uColor","uEyePos","uLightDir","uAmbient","uFogColor","uFogDist","uEmissive","uMetal","uUseShadow","uShadowMap"]) {
+    for (const name of ["uVP","uModel","uNormMat","uLightVP","uColor","uSurface","uEyePos","uLightDir","uAmbient","uFogColor","uFogDist","uEmissive","uMetal","uUseShadow","uShadowMap"]) {
       uLoc[name] = gl.getUniformLocation(mainProg, name);
     }
     const shLoc = shadowProg ? {
@@ -911,6 +1022,21 @@
     };
 
     function bindMesh(m, needNorm) {
+      if (m.vBuf) {
+        gl.bindBuffer(gl.ARRAY_BUFFER, m.vBuf);
+        gl.enableVertexAttribArray(0);
+        gl.vertexAttribPointer(0, 3, gl.FLOAT, false, m.stride, 0);
+        if (needNorm) {
+          gl.enableVertexAttribArray(1);
+          gl.vertexAttribPointer(1, 3, gl.FLOAT, false, m.stride, 12);
+          gl.enableVertexAttribArray(2);
+          gl.vertexAttribPointer(2, 3, gl.FLOAT, false, m.stride, 24);
+          gl.enableVertexAttribArray(3);
+          gl.vertexAttribPointer(3, 2, gl.FLOAT, false, m.stride, 36);
+        }
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, m.iBuf);
+        return;
+      }
       gl.bindBuffer(gl.ARRAY_BUFFER, m.posBuf);
       gl.enableVertexAttribArray(0);
       gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
@@ -926,7 +1052,85 @@
 
     const matV = M4.ident(), matP = M4.ident(), matVP = M4.ident();
     const matLV = M4.ident(), matLP = M4.ident(), matLVP = M4.ident();
-    const matM = M4.ident(), matN = new Float32Array(9);
+    const matM = M4.ident();
+    const viewPlanes = new Float64Array(24), lightPlanes = new Float64Array(24);
+    function extractPlanes(planes, vp) {
+      for (let i = 0; i < 6; i++) {
+        const k = i * 4, row = i >> 1, sign = (i & 1) ? -1 : 1;
+        for (let j = 0; j < 4; j++) planes[k+j] = vp[4*j+3] + sign * vp[4*j+row];
+        const len = Math.hypot(planes[k], planes[k+1], planes[k+2]);
+        if (len > 0) for (let j = 0; j < 4; j++) planes[k+j] /= len;
+      }
+    }
+
+    function sphereVisible(planes, x, y, z, radius) {
+      const margin = radius + 1e-5 * (1 + Math.abs(x) + Math.abs(y) + Math.abs(z) + radius);
+      for (let k = 0; k < 24; k += 4) {
+        if (planes[k]*x + planes[k+1]*y + planes[k+2]*z + planes[k+3] < -margin) return false;
+      }
+      return true;
+    }
+
+    const transforms = new Float32Array(batchSize * 16);
+    const normals = new Float32Array(batchSize * 9);
+    const colors = new Float32Array(batchSize * 4);
+    const surfaces = new Float32Array(batchSize * 2);
+    const modelAt = Array.from({length: batchSize}, (_, i) => transforms.subarray(i * 16, i * 16 + 16));
+    const normalAt = Array.from({length: batchSize}, (_, i) => normals.subarray(i * 9, i * 9 + 9));
+
+    function flushBatch(mesh, loc, count, shadow) {
+      if (isGL2) {
+        gl.uniformMatrix4fv(loc.uModel, false, transforms, 0, count * 16);
+        if (!shadow) {
+          gl.uniformMatrix3fv(loc.uNormMat, false, normals, 0, count * 9);
+          gl.uniform4fv(loc.uColor, colors, 0, count * 4);
+          gl.uniform2fv(loc.uSurface, surfaces, 0, count * 2);
+        }
+        if (count > 1) {
+          gl.drawElementsInstanced(gl.TRIANGLES, mesh.count, mesh.type, 0, count);
+          return;
+        }
+      } else {
+        gl.uniformMatrix4fv(loc.uModel, false, transforms);
+        gl.uniformMatrix3fv(loc.uNormMat, false, normals);
+        if (mesh.vBuf) {
+          gl.uniform4fv(loc.uTint, colors);
+          gl.uniform1f(loc.uFlash, surfaces[0]);
+          gl.uniform1f(loc.uGold, surfaces[1]);
+        } else {
+          gl.uniform4fv(loc.uColor, colors);
+          gl.uniform1f(loc.uEmissive, surfaces[0]);
+          gl.uniform1f(loc.uMetal, surfaces[1]);
+        }
+      }
+      gl.drawElements(gl.TRIANGLES, mesh.count, mesh.type, 0);
+    }
+
+    function drawMeshes(list, loc, limit = batchSize) {
+      const shadow = loc === shLoc;
+      const planes = shadow ? lightPlanes : viewPlanes;
+      let bound = null, count = 0;
+      for (let i = 0; i < list.length; i++) {
+        const it = list[i];
+        if (shadow && it.noShadow) continue;
+        if (!sphereVisible(planes, it.x, it.y, it.z, it.radius)) continue;
+        if (it.gpu !== bound || count === limit) {
+          if (count) flushBatch(bound, loc, count, shadow);
+          count = 0;
+          if (it.gpu !== bound) bindMesh(bound = it.gpu, !shadow);
+        }
+        const model = modelAt[count];
+        M4.compose(model, it.x, it.y, it.z, it.sx, it.sy, it.sz, it.yaw, it.pitch, it.roll);
+        if (!shadow) {
+          M4.normalMat3(normalAt[count], model);
+          colors.set(it.rgba, count * 4);
+          surfaces[2 * count] = it.gpu.vBuf ? it.flash : it.emissive;
+          surfaces[2 * count + 1] = it.gpu.vBuf ? it.gold : it.metal;
+        }
+        count++;
+      }
+      if (count) flushBatch(bound, loc, count, shadow);
+    }
 
     function render(commands, width, height) {
       let hasCamera = false;
@@ -937,6 +1141,7 @@
       const translucent = [];
       const modelsList = [];
       const grounds = [];
+      const worldSprites = [];
 
       for (let i = 0; i < commands.length; i++) {
         const c = commands[i];
@@ -954,17 +1159,21 @@
           const fc = parseHexRGBA(c[5] || "#161e2e");
           fogCol = [fc[0], fc[1], fc[2]];
           fogDist = c[6] || 0;
+        } else if (k === "sprite3d") {
+          worldSprites.push(c);
         } else if (k === "groundTex") {
           grounds.push({ role: c[1], x: c[2], y: c[3], z: c[4], w: c[5], d: c[6] });
         } else if (k === "model") {
-          const entry = glbModels[c[1]];
-          if (entry && entry.ready && entry.gpu) {
+          const gpu = models.get(c[1]);
+          if (gpu) {
             const opt = c[9] || null;
             const tint = opt && opt.tint ? parseHexRGBA(opt.tint) : [1, 1, 1, 1];
+            const sc = c[5] || 1;
             modelsList.push({
-              gpu: entry.gpu, x: c[2], y: c[3], z: c[4], sc: c[5] || 1,
+              gpu, x: c[2], y: c[3], z: c[4], sx: sc, sy: sc, sz: sc,
+              radius: gpu.radius * Math.abs(sc),
               yaw: c[6] || 0, pitch: c[7] || 0, roll: c[8] || 0,
-              tint, flash: opt && opt.flash ? 1 : 0, gold: opt && opt.gold ? 1 : 0,
+              rgba: tint, flash: opt && opt.flash ? 1 : 0, gold: opt && opt.gold ? 1 : 0,
               noShadow: !!(opt && opt.noShadow),
             });
           }
@@ -987,11 +1196,12 @@
           }
           if (sx <= 0 || sy <= 0 || sz <= 0) continue;
           const rgba = parseHexRGBA(colStr);
+          const emissive = opt && opt.emissive ? opt.emissive : 0;
+          const radius = k === "sphere" ? sx : k === "ring3d" ? Math.hypot(sx, sy / 2) : Math.hypot(sx, sy, sz) / 2;
           const item = {
-            kind: k, x, y, z, sx, sy, sz, yaw, pitch, roll, rgba,
-            emissive: opt && opt.emissive ? opt.emissive : 0,
+            gpu: meshes[k], x, y, z, sx, sy, sz, yaw, pitch, roll, rgba, radius, emissive,
             metal: opt && opt.metal ? opt.metal : 0,
-            noShadow: !!(opt && opt.noShadow),
+            noShadow: !!(opt && opt.noShadow) || emissive > 0.65,
           };
           if (rgba[3] < 0.99) translucent.push(item);
           else opaque.push(item);
@@ -1001,7 +1211,7 @@
       gl.viewport(0, 0, width, height);
       gl.clearColor(fogCol[0], fogCol[1], fogCol[2], 1.0);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-      if (!hasCamera || (opaque.length === 0 && translucent.length === 0 && modelsList.length === 0 && grounds.length === 0)) return;
+      if (!hasCamera || (opaque.length === 0 && translucent.length === 0 && modelsList.length === 0 && grounds.length === 0 && !worldSprites.length)) return;
 
       const aspect = width / Math.max(1, height);
       const dx = target[0] - eye[0], dy = target[1] - eye[1], dz = target[2] - eye[2];
@@ -1010,6 +1220,7 @@
       M4.lookAt(matV, eye[0], eye[1], eye[2], target[0], target[1], target[2], up[0], up[1], up[2]);
       M4.perspective(matP, (fov * Math.PI) / 180, aspect, 0.1, 1200);
       M4.mul(matVP, matP, matV);
+      extractPlanes(viewPlanes, matVP);
 
       // Shadow pass
       const useShadow = !!(isGL2 && shadowFBO && shadowProg);
@@ -1021,6 +1232,7 @@
         const span = Math.max(12, Math.min(26, dl * 0.96));
         M4.ortho(matLP, -span, span, -span, span, 4, 110);
         M4.mul(matLVP, matLP, matLV);
+        extractPlanes(lightPlanes, matLVP);
 
         gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFBO);
         gl.viewport(0, 0, SHADOW_SIZE, SHADOW_SIZE);
@@ -1033,30 +1245,8 @@
         gl.disableVertexAttribArray(1);
         gl.disableVertexAttribArray(2);
         gl.disableVertexAttribArray(3);
-        let boundKind = null;
-        for (let i = 0; i < opaque.length; i++) {
-          const it = opaque[i];
-          if (it.noShadow || it.emissive > 0.65) continue;
-          if (boundKind !== it.kind) { boundKind = it.kind; bindMesh(meshes[boundKind], false); }
-          M4.compose(matM, it.x, it.y, it.z, it.sx, it.sy, it.sz, it.yaw, it.pitch, it.roll);
-          gl.uniformMatrix4fv(shLoc.uModel, false, matM);
-          gl.drawElements(gl.TRIANGLES, meshes[boundKind].count, gl.UNSIGNED_SHORT, 0);
-        }
-        let boundGpu = null;
-        for (let i = 0; i < modelsList.length; i++) {
-          const m = modelsList[i];
-          if (m.noShadow) continue;
-          if (boundGpu !== m.gpu) {
-            boundGpu = m.gpu;
-            gl.bindBuffer(gl.ARRAY_BUFFER, m.gpu.vBuf);
-            gl.enableVertexAttribArray(0);
-            gl.vertexAttribPointer(0, 3, gl.FLOAT, false, m.gpu.stride, 0);
-            gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, m.gpu.iBuf);
-          }
-          M4.compose(matM, m.x, m.y, m.z, m.sc, m.sc, m.sc, m.yaw, m.pitch, m.roll);
-          gl.uniformMatrix4fv(shLoc.uModel, false, matM);
-          gl.drawElements(gl.TRIANGLES, m.gpu.count, m.gpu.type, 0);
-        }
+        drawMeshes(opaque, shLoc);
+        drawMeshes(modelsList, shLoc);
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       }
 
@@ -1089,6 +1279,7 @@
         gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, quadIBuf);
         for (let i = 0; i < grounds.length; i++) {
           const gr = grounds[i];
+          if (!sphereVisible(viewPlanes, gr.x, gr.y, gr.z, Math.hypot(gr.w, gr.d) / 2)) continue;
           const tex = getGlTex(gr.role);
           if (!tex) continue;
           gl.activeTexture(gl.TEXTURE0);
@@ -1100,7 +1291,6 @@
         }
       }
 
-      // Main color pass — Sculpted Blender GLB Models (1 draw call each!)
       if (modelsList.length > 0) {
         gl.useProgram(glbProg);
         gl.uniformMatrix4fv(gLoc.uVP, false, matVP);
@@ -1116,31 +1306,7 @@
           gl.bindTexture(gl.TEXTURE_2D, shadowTex);
           gl.uniform1i(gLoc.uShadowMap, 0);
         }
-        let boundGpu = null;
-        for (let i = 0; i < modelsList.length; i++) {
-          const m = modelsList[i];
-          if (boundGpu !== m.gpu) {
-            boundGpu = m.gpu;
-            gl.bindBuffer(gl.ARRAY_BUFFER, m.gpu.vBuf);
-            gl.enableVertexAttribArray(0);
-            gl.vertexAttribPointer(0, 3, gl.FLOAT, false, m.gpu.stride, 0);
-            gl.enableVertexAttribArray(1);
-            gl.vertexAttribPointer(1, 3, gl.FLOAT, false, m.gpu.stride, 12);
-            gl.enableVertexAttribArray(2);
-            gl.vertexAttribPointer(2, 3, gl.FLOAT, false, m.gpu.stride, 24);
-            gl.enableVertexAttribArray(3);
-            gl.vertexAttribPointer(3, 2, gl.FLOAT, false, m.gpu.stride, 36);
-            gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, m.gpu.iBuf);
-          }
-          M4.compose(matM, m.x, m.y, m.z, m.sc, m.sc, m.sc, m.yaw, m.pitch, m.roll);
-          M4.normalMat3(matN, matM);
-          gl.uniformMatrix4fv(gLoc.uModel, false, matM);
-          gl.uniformMatrix3fv(gLoc.uNormMat, false, matN);
-          gl.uniform4f(gLoc.uTint, m.tint[0], m.tint[1], m.tint[2], m.tint[3]);
-          gl.uniform1f(gLoc.uFlash, m.flash);
-          gl.uniform1f(gLoc.uGold, m.gold);
-          gl.drawElements(gl.TRIANGLES, m.gpu.count, m.gpu.type, 0);
-        }
+        drawMeshes(modelsList, gLoc);
       }
 
       // Main color pass — Procedural Primitives & VFX
@@ -1161,39 +1327,29 @@
         gl.uniform1i(uLoc.uShadowMap, 0);
       }
 
-      function drawBatch(list) {
-        let boundKind = null;
-        for (let i = 0; i < list.length; i++) {
-          const it = list[i];
-          if (boundKind !== it.kind) { boundKind = it.kind; bindMesh(meshes[boundKind], true); }
-          M4.compose(matM, it.x, it.y, it.z, it.sx, it.sy, it.sz, it.yaw, it.pitch, it.roll);
-          M4.normalMat3(matN, matM);
-          gl.uniformMatrix4fv(uLoc.uModel, false, matM);
-          gl.uniformMatrix3fv(uLoc.uNormMat, false, matN);
-          gl.uniform4f(uLoc.uColor, it.rgba[0], it.rgba[1], it.rgba[2], it.rgba[3]);
-          gl.uniform1f(uLoc.uEmissive, it.emissive);
-          gl.uniform1f(uLoc.uMetal, it.metal);
-          gl.drawElements(gl.TRIANGLES, meshes[boundKind].count, gl.UNSIGNED_SHORT, 0);
-        }
+      drawMeshes(opaque, uLoc);
+      if (worldSprites.length) {
+        if (!drawWorldSprites) drawWorldSprites = createWorldSprites();
+        drawWorldSprites(worldSprites);
+        gl.useProgram(mainProg);
+        if (useShadow) gl.bindTexture(gl.TEXTURE_2D, shadowTex);
       }
-
-      drawBatch(opaque);
 
       if (translucent.length > 0) {
         gl.enable(gl.BLEND);
         gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
         gl.depthMask(false);
-        drawBatch(translucent);
+        drawMeshes(translucent, uLoc, 1);
         gl.depthMask(true);
         gl.disable(gl.BLEND);
       }
     }
 
-    return { render, hasModel: (role) => !!(glbModels[role] && glbModels[role].ready) };
+    return { render, models };
   }
 
   // Crisp HiDPI 2D Overlay HUD Renderer
-  function createRenderer2D(canvas, imageMap) {
+  function createRenderer2D(canvas, images) {
     const ctx = canvas.getContext("2d");
     function roundPath(x, y, w, h, r) {
       const rr = Math.max(0, Math.min(r || 0, Math.min(w, h) * 0.5));
@@ -1291,8 +1447,8 @@
           ctx.fillStyle = hexToCss(c[5] || "#ffffff");
           ctx.fillText(txt, c[2], c[3]);
         } else if (k === "sprite") {
-          const img = imageMap[c[1]];
-          if (!img || !img.complete || !img.naturalWidth) continue;
+          const img = images.get(c[1]);
+          if (!img) continue;
           const x = c[2], y = c[3], w = c[4], h = c[5], ang = c[6] || 0;
           ctx.save();
           ctx.translate(x, y);
@@ -1302,7 +1458,7 @@
         }
       }
     }
-    return { render, hasModel: (role) => !!(glbModels[role] && glbModels[role].ready) };
+    return { render };
   }
 
   // Offline Web Audio Synth + Bundled BGM/SFX Audio Engine
@@ -1480,6 +1636,96 @@
     } catch (_) { return false; }
   }
 
+  function createPlatform(enabled, onState) {
+    const methods = new Set([
+      "isSupport", "getContainerState", "getCloudStorage", "setCloudStorage", "getRankList",
+      "submitScore", "getAuthorRelation", "getChargeUnlock", "openChargePanel", "navigate",
+    ]);
+    const listeners = new Map([
+      ["onContainerChange", new Set([state => {
+        needInitialState = false;
+        revision++;
+        onState(state);
+      }])],
+      ["onChargeUnlockChange", new Set()],
+      ["onPageClose", new Set()],
+    ]);
+    const current = () => enabled ? window.toy : null;
+    function available(method) {
+      const sdk = current();
+      return !!sdk && (method === undefined || ((methods.has(method) || listeners.has(method)) && typeof sdk[method] === "function"));
+    }
+    async function call(method, payload) {
+      const sdk = current();
+      if (!methods.has(method) || typeof sdk?.[method] !== "function") {
+        throw new Error("Toy method unavailable: " + method);
+      }
+      let timer;
+      const deadline = new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error("Toy request timed out: " + method)), 8000);
+      });
+      try {
+        const result = payload === undefined ? sdk[method]() : sdk[method](payload);
+        return await Promise.race([result, deadline]);
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    const observed = new WeakMap();
+    let connected, revision = 0, needInitialState = false;
+    function subscribe(method, fn) {
+      const group = listeners.get(method);
+      if (!enabled || !group || typeof fn !== "function") {
+        throw new TypeError("Unsupported Toy subscription: " + method);
+      }
+      group.add(fn);
+      sync();
+      return () => group.delete(fn);
+    }
+    function sync() {
+      if (!enabled) return;
+      const sdk = current();
+      if (sdk !== connected) {
+        if (connected) onState(null);
+        connected = sdk;
+        needInitialState = true;
+        revision++;
+      }
+      if (!sdk || (typeof sdk !== "object" && typeof sdk !== "function")) return;
+      if (!observed.has(sdk)) observed.set(sdk, new Map());
+      const registrations = observed.get(sdk);
+      for (const [method, group] of listeners) {
+        if (!group.size || typeof sdk[method] !== "function") continue;
+        const previous = registrations.get(method);
+        if (previous && (previous.retryAt === Infinity || previous.retryAt > performance.now())) continue;
+        const ticket = {retryAt: Infinity};
+        registrations.set(method, ticket);
+        const failed = error => {
+          ticket.retryAt = performance.now() + 3000;
+          console.warn("Toy", method, error);
+        };
+        try {
+          const result = sdk[method]((...args) => {
+            if (current() !== sdk || registrations.get(method) !== ticket) return;
+            for (const fn of group) {
+              try { fn(...args); } catch (err) { console.error("Toy", method, err); }
+            }
+          });
+          Promise.resolve(result).catch(failed);
+        } catch (e) { failed(e); }
+      }
+      if (needInitialState && available("getContainerState")) {
+        needInitialState = false;
+        const initial = revision;
+        call("getContainerState").then(state => {
+          if (initial === revision && sdk === current()) onState(state);
+        }).catch(() => {});
+      }
+    }
+    return { api: Object.freeze({ available, call, subscribe }), sync };
+  }
+
   // Boot OP Nova Real-Time Script in the Browser
   window.__OP_NOVA_BOOT__ = function (config, initProgram) {
     const stageWrap = document.getElementById("stage-wrap");
@@ -1489,48 +1735,92 @@
     const errBox = document.getElementById("err-box");
     const assets = window.OP_SCRIPT_ASSETS || { images: {}, audio: {}, models: {} };
 
-    const W = config.width || 1280;
-    const H = config.height || 720;
+    const designW = config.width || 1280, designH = config.height || 720;
+    const responsive = config.web?.layout === "responsive";
+    let W = designW, H = designH, viewport;
     if (config.title) document.title = config.title;
 
-    const imageMap = {};
-    for (const [k, url] of Object.entries(assets.images || {})) {
-      const img = new Image();
-      img.src = url;
-      imageMap[k] = img;
-    }
-
+    const images = assetCache(assets.images || {}, loadImage);
     let r3d, r2d;
     try {
-      r3d = createRenderer3D(glCanvas, assets);
-      r2d = createRenderer2D(hudCanvas, imageMap);
+      r3d = createRenderer3D(glCanvas, assets, images);
+      r2d = createRenderer2D(hudCanvas, images);
     } catch (e) {
       errBox.hidden = false;
       errBox.textContent = "渲染初始化失败：\n" + (e && e.message ? e.message : String(e));
       return;
     }
 
+    const { models } = r3d;
+    const resources = Object.freeze({
+      status(type, role) {
+        if (type === "images") return images.status(role);
+        if (type === "models") return models.status(role);
+        throw new TypeError("Expected images or models");
+      },
+      async preload(group = {}) {
+        await Promise.all([images.preload(group.images || []), models.preload(group.models || [])]);
+      },
+    });
+    if (config.web?.lazyAssets) {
+      resources.preload(config.web.preload).catch(error => console.warn("OP Nova preload", error));
+    } else {
+      Object.keys(assets.images || {}).forEach(key => images.get(key));
+      Object.keys(assets.models || {}).forEach(key => models.get(key));
+    }
+
     const audio = createAudio(assets.audio || {});
 
+    const sides = ["top", "right", "bottom", "left"];
+    for (const side of sides) {
+      stageWrap.style.setProperty("--nova-" + side, "env(safe-area-inset-" + side + ", 0px)");
+    }
+    let sdkHalf, insets;
+    const platform = createPlatform(config.web?.platform === "toy", state => {
+      if (!state) sdkHalf = insets = undefined;
+      if (state?.safeArea) insets = state.safeArea;
+      const mode = state?.isHalfScreen ?? state?.halfScreen ?? state?.mode ?? state?.displayMode;
+      if (typeof mode === "boolean") sdkHalf = mode;
+      if (typeof mode === "string") sdkHalf = mode.toLowerCase().includes("half");
+      resize();
+    });
     function resize() {
-      const vw = Math.min(window.innerWidth || W, stageWrap.clientWidth || window.innerWidth || W);
-      const vh = Math.min(window.innerHeight || H, stageWrap.clientHeight || window.innerHeight || H);
-      const scale = Math.min(vw / W, vh / H);
-      const sw = Math.max(1, Math.floor(W * scale));
-      const sh = Math.max(1, Math.floor(H * scale));
+      const vw = Math.min(window.innerWidth || designW, stageWrap.clientWidth || window.innerWidth || designW);
+      const vh = Math.min(window.innerHeight || designH, stageWrap.clientHeight || window.innerHeight || designH);
+      const scale = Math.min(vw / designW, vh / designH);
+      const sw = responsive ? vw : Math.max(1, Math.floor(designW * scale));
+      const sh = responsive ? vh : Math.max(1, Math.floor(designH * scale));
+      if (responsive) {
+        const short = Math.min(designW, designH);
+        W = sw * short / Math.min(sw, sh);
+        H = sh * short / Math.min(sw, sh);
+      }
       stage.style.width = sw + "px";
       stage.style.height = sh + "px";
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      glCanvas.width = Math.max(1, Math.floor(sw * dpr));
-      glCanvas.height = Math.max(1, Math.floor(sh * dpr));
-      hudCanvas.width = glCanvas.width;
-      hudCanvas.height = glCanvas.height;
+      const width = Math.max(1, Math.floor(sw * dpr)), height = Math.max(1, Math.floor(sh * dpr));
+      for (const canvas of [glCanvas, hudCanvas]) {
+        if (canvas.width !== width) canvas.width = width;
+        if (canvas.height !== height) canvas.height = height;
+      }
+      const css = getComputedStyle(stageWrap);
+      const safeArea = {};
+      for (const side of sides) {
+        const horizontal = side === "left" || side === "right";
+        const margin = horizontal ? (vw - sw) / 2 : (vh - sh) / 2;
+        const pixels = Math.max(parseFloat(css.getPropertyValue("--nova-" + side)) || 0,
+          parseFloat(css.getPropertyValue("--toy-" + side)) || 0, Number(insets?.[side]) || 0);
+        safeArea[side] = Math.max(0, pixels - margin) * (horizontal ? W / sw : H / sh);
+      }
+      const halfScreen = sdkHalf ?? (vw <= 520 && vh >= 250 && vh <= 490 && vh / vw < 1.38);
+      if (!viewport || viewport.cssWidth !== sw || viewport.cssHeight !== sh || viewport.halfScreen !== halfScreen) {
+        resetInput();
+        input.mx = W / 2;
+        input.my = H / 2;
+      }
+      viewport = Object.freeze({width: W, height: H, cssWidth: sw, cssHeight: sh, halfScreen, dpr,
+        safeArea: Object.freeze(safeArea)});
     }
-    window.addEventListener("resize", resize);
-    if (typeof ResizeObserver !== "undefined") {
-      new ResizeObserver(resize).observe(stageWrap);
-    }
-    resize();
 
     // Unified Keyboard + Mouse + Touch input
     const input = {
@@ -1566,11 +1856,23 @@
       delete input.down[k];
       if (k === "space" && !input.down.mouse) input.fire = false;
     });
-    window.addEventListener("blur", () => {
+    function resetInput() {
       for (const k of Object.keys(input.down)) delete input.down[k];
-      input.fire = false;
-      input.touch = [];
+      for (const k of Object.keys(input.hit)) delete input.hit[k];
+      input.fire = input.click = false;
+      input.dx = input.dy = 0;
+      input.touch.length = 0;
+    }
+    window.addEventListener("blur", resetInput);
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) resetInput();
     });
+    window.addEventListener("resize", resize);
+    if (typeof ResizeObserver !== "undefined") {
+      new ResizeObserver(resize).observe(stageWrap);
+    }
+    resize();
+    platform.sync();
 
     function toLogical(clientX, clientY) {
       const rect = hudCanvas.getBoundingClientRect();
@@ -1604,20 +1906,21 @@
         }
       }
     });
-    window.addEventListener("pointerup", (e) => {
+    function releasePointer(e) {
       for (let i = input.touch.length - 1; i >= 0; i--) {
         if (input.touch[i].id === e.pointerId) input.touch.splice(i, 1);
       }
       if (input.touch.length === 0) {
         delete input.down.mouse;
         if (!input.down.space) input.fire = false;
+        if (e.type === "pointercancel") input.click = false;
+      } else {
+        const last = input.touch[input.touch.length - 1];
+        input.mx = last.x; input.my = last.y;
       }
-    });
-    window.addEventListener("pointercancel", () => {
-      input.touch = [];
-      delete input.down.mouse;
-      if (!input.down.space) input.fire = false;
-    });
+    }
+    window.addEventListener("pointerup", releasePointer);
+    window.addEventListener("pointercancel", releasePointer);
 
     // OP Nova immediate-mode graphics surface (matching game_bridge.js + 3D/Audio/Save extensions)
     const output = [];
@@ -1631,20 +1934,20 @@
       const r = cross(f, Math.abs(f[1]) > 0.999 ? [0, 0, -1] : [0, 1, 0]);
       cam = {
         x, y, z, f, r, u: cross(r, f),
-        lens: (H * 0.5) / Math.tan((Math.max(18, Math.min(110, fov)) * Math.PI) / 360),
+        focal: 0.5 / Math.tan((Math.max(18, Math.min(110, fov)) * Math.PI) / 360),
       };
     }
     function project(x, y, z) {
       if (!cam) return { x: W * 0.5, y: H * 0.5, depth: 1, scale: 1 };
       const dot = (v) => (x - cam.x) * v[0] + (y - cam.y) * v[1] + (z - cam.z) * v[2];
       const depth = dot(cam.f);
-      const scale = cam.lens / Math.max(0.05, depth);
+      const scale = H * cam.focal / Math.max(0.05, depth);
       return { x: W * 0.5 + dot(cam.r) * scale, y: H * 0.5 - dot(cam.u) * scale, depth, scale };
     }
     function unprojectY(sx, sy, planeY = 0) {
       if (!cam) return { x: 0, z: 0 };
-      const rx = (sx - W * 0.5) / cam.lens;
-      const ry = (H * 0.5 - sy) / cam.lens;
+      const rx = (sx - W * 0.5) / (H * cam.focal);
+      const ry = (H * 0.5 - sy) / (H * cam.focal);
       const dx = cam.f[0] + cam.r[0] * rx + cam.u[0] * ry;
       const dy = cam.f[1] + cam.r[1] * rx + cam.u[1] * ry;
       const dz = cam.f[2] + cam.r[2] * rx + cam.u[2] * ry;
@@ -1654,7 +1957,10 @@
     }
 
     const gfx = Object.freeze({
-      width: W, height: H, isWeb: true,
+      get width() { return W; },
+      get height() { return H; },
+      get viewport() { return viewport; },
+      platform: platform.api, isWeb: true,
       has: (role) => artSet.has(role),
       camera, project, unprojectY,
       light: (x, y, z, ambient = 0.46, fog = "#161e2e", distance = 0) => output.push(["light", x, y, z, ambient, fog, distance]),
@@ -1664,7 +1970,9 @@
       cone: (x, y, z, r, h, color, yaw = 0, pitch = 0, roll = 0, opt = null) => output.push(["cone", x, y, z, r, h, color, yaw, pitch, roll, opt]),
       ring3d: (x, y, z, r, h, color, yaw = 0, pitch = 0, roll = 0, opt = null) => output.push(["ring3d", x, y, z, r, h, color, yaw, pitch, roll, opt]),
       model: (role, x, y, z, size, yaw = 0, pitch = 0, roll = 0, opt = null) => output.push(["model", role, x, y, z, size, yaw, pitch, roll, opt]),
-      modelReady: (role) => r3d.hasModel(role),
+      assets: resources,
+      modelReady: role => !!models.get(role),
+      imageReady: role => !!images.get(role),
       groundTex: (role, x, y, z, w, d) => output.push(["groundTex", role, x, y, z, w, d]),
       rect: (x, y, w, h, color, r = 0) => output.push(["rect", x, y, w, h, color, r]),
       strokeRect: (x, y, w, h, color, r = 0, lw = 2) => output.push(["strokeRect", x, y, w, h, color, r, lw]),
@@ -1680,6 +1988,7 @@
       line: (x, y, u, v, color, w = 2) => output.push(["line", x, y, u, v, color, w]),
       poly: (points, color) => output.push(["poly", points, color]),
       text: (label, x, y, size = 18, color = "#ffffff", align = "left", weight = 700, stroke = null, strokeW = 0) => output.push(["text", String(label), x, y, size, color, align, weight, stroke, strokeW]),
+      sprite3d: (role, x, y, z, w, h = w, options) => output.push(["sprite3d", role, x, y, z, w, h, options]),
       sprite: (role, x, y, w, h = w, angle = 0) => output.push(["sprite", String(role), x, y, w, h, angle]),
       sfx: (name, vol, pitch) => audio.playSfx(name, vol, pitch),
       bgm: (track, vol) => audio.playBgm(track, vol),
@@ -1705,6 +2014,7 @@
       last = now;
       output.length = 0;
       try {
+        platform.sync();
         frameFn(dt, input, gfx);
         r3d.render(output, glCanvas.width, glCanvas.height);
         r2d.render(output, W, H, window.devicePixelRatio || 1);
