@@ -199,7 +199,7 @@ impl Nova {
                 ]),
                 None,
             ),
-            Menu::CLI => (
+            Menu::Cli => (
                 tr("命令行", "Command line"),
                 labels(&[
                     tr("复制列出素材的命令", "Copy list assets command"),
@@ -290,7 +290,7 @@ impl Nova {
                 self.load_actors()?;
             }
             Menu::Developer => match i {
-                0 => self.open_menu(Menu::CLI),
+                0 => self.open_menu(Menu::Cli),
                 1 => self.open_menu(Menu::Mcp),
                 2 => self.open_menu(Menu::Acp),
                 _ => self.choose_option(Menu::Settings, 3)?,
@@ -400,7 +400,7 @@ impl Nova {
                     show(&logs)?
                 }
             },
-            Menu::CLI => {
+            Menu::Cli => {
                 if i == 3 {
                     return show(exe.parent().unwrap());
                 }

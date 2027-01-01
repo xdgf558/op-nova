@@ -241,10 +241,10 @@ impl Arena {
             }
         };
         for j in 0..3 {
-            if self.perks[opts[j]] >= 3 {
-                if let Some(next) = (0..6).find(|i| self.perks[*i] < 3 && !opts.contains(i)) {
-                    opts[j] = next;
-                }
+            if self.perks[opts[j]] >= 3
+                && let Some(next) = (0..6).find(|i| self.perks[*i] < 3 && !opts.contains(i))
+            {
+                opts[j] = next;
             }
         }
         opts
@@ -636,66 +636,6 @@ impl Arena {
         }
     }
 }
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn beam_director_and_manual() {
-        let mut g = Arena::new(Config::default(), true);
-        let mut last = 1;
-        for i in 0..5400 {
-            g.step();
-            if last != g.level || g.ended != 0 || i % 300 == 0 {
-                println!(
-                    "{i}: t {:.2} hp {} kills {} lv {} {:?} result {}",
-                    g.now, g.hp, g.kills, g.level, g.perks, g.ended
-                );
-                last = g.level;
-            }
-            if g.ended != 0 {
-                break;
-            }
-        }
-        assert_eq!(g.ended, 1);
-        let mut hand = Arena::new(Config::default(), false);
-        hand.input[0] = true;
-        for _ in 0..8 {
-            hand.step();
-        }
-        assert!(hand.hero.x < 720.);
-        let speed = hand.velocity.length();
-        assert!(speed <= hand.cfg.speed + 0.01);
-        let before = hand.hero;
-        hand.input = [false; 4];
-        for _ in 0..8 {
-            hand.step();
-        }
-        assert!(hand.hero.distance(before) < 3.5);
-        hand.input[3] = true;
-        hand.boost();
-        assert!(hand.direction.y > 0.99);
-        assert!(hand.recharge > 2.);
-        hand.xp = 100;
-        hand.step();
-        let tick = hand.step_count;
-        hand.step();
-        assert_eq!(tick, hand.step_count);
-        hand.select(0);
-        assert_eq!(hand.perks[0], 1);
-        hand = Arena::new(Config::default(), true);
-        hand.auto = false;
-        for _ in 0..7500 {
-            if hand.choices.is_some() {
-                hand.select(2);
-            }
-            hand.step();
-            if hand.ended != 0 {
-                break;
-            }
-        }
-        assert_eq!(hand.ended, -1);
-    }
-}
 
 impl crate::studio::Nova {
     pub(crate) fn survival_build_result(&mut self, result: anyhow::Result<()>) {
@@ -850,4 +790,77 @@ pub fn frames(lib: crate::library::Library) -> anyhow::Result<()> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn offers_replace_upgraded_perks_without_duplicates() {
+        let mut g = Arena::new(Config::default(), true);
+        g.level = 2;
+        assert_eq!(g.offered(), [0, 1, 2]);
+        g.perks = [3, 3, 0, 3, 0, 0];
+        assert_eq!(g.offered(), [4, 5, 2]);
+        g.perks = [3; 6];
+        assert_eq!(g.offered(), [0, 1, 2]);
+    }
+
+    #[test]
+    fn beam_director_and_manual() {
+        let mut g = Arena::new(Config::default(), true);
+        let mut last = 1;
+        for i in 0..5400 {
+            g.step();
+            if last != g.level || g.ended != 0 || i % 300 == 0 {
+                println!(
+                    "{i}: t {:.2} hp {} kills {} lv {} {:?} result {}",
+                    g.now, g.hp, g.kills, g.level, g.perks, g.ended
+                );
+                last = g.level;
+            }
+            if g.ended != 0 {
+                break;
+            }
+        }
+        assert_eq!(g.ended, 1);
+        let mut hand = Arena::new(Config::default(), false);
+        hand.input[0] = true;
+        for _ in 0..8 {
+            hand.step();
+        }
+        assert!(hand.hero.x < 720.);
+        let speed = hand.velocity.length();
+        assert!(speed <= hand.cfg.speed + 0.01);
+        let before = hand.hero;
+        hand.input = [false; 4];
+        for _ in 0..8 {
+            hand.step();
+        }
+        assert!(hand.hero.distance(before) < 3.5);
+        hand.input[3] = true;
+        hand.boost();
+        assert!(hand.direction.y > 0.99);
+        assert!(hand.recharge > 2.);
+        hand.xp = 100;
+        hand.step();
+        let tick = hand.step_count;
+        hand.step();
+        assert_eq!(tick, hand.step_count);
+        hand.select(0);
+        assert_eq!(hand.perks[0], 1);
+        hand = Arena::new(Config::default(), true);
+        hand.auto = false;
+        for _ in 0..7500 {
+            if hand.choices.is_some() {
+                hand.select(2);
+            }
+            hand.step();
+            if hand.ended != 0 {
+                break;
+            }
+        }
+        assert_eq!(hand.ended, -1);
+    }
 }

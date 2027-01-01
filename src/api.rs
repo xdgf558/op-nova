@@ -185,9 +185,18 @@ fn handle(lib: &Library, msg: Value) -> Option<Value> {
     let id = msg.get("id")?.clone();
     let p = &msg["params"];
     let output = match msg["method"].as_str()? {
-        "initialize" => json!({"protocolVersion":match p["protocolVersion"].as_str(){
-            Some(v @ ("2024-11-05"|"2025-03-26"|"2025-06-18"|"2025-11-25"))=>v,_=>"2025-06-18"
-        },"capabilities":{"tools":{}},"serverInfo":{"name":"op-nova","version":env!("CARGO_PKG_VERSION")}}),
+        "initialize" => {
+            const DEFAULT: &str = "2025-06-18";
+            let version = p["protocolVersion"]
+                .as_str()
+                .filter(|v| ["2024-11-05", "2025-03-26", DEFAULT, "2025-11-25"].contains(v))
+                .unwrap_or(DEFAULT);
+            json!({
+                "protocolVersion":version,
+                "capabilities":{"tools":{}},
+                "serverInfo":{"name":"op-nova","version":env!("CARGO_PKG_VERSION")}
+            })
+        }
         "ping" => json!({}),
         "tools/list" => json!({"tools":schema()}),
         "tools/call" => match call(lib, p["name"].as_str().unwrap_or(""), &p["arguments"]) {
@@ -217,4 +226,19 @@ pub fn serve(lib: &Library) -> Result<()> {
         }
     }
     Ok(())
+}
+
+#[test]
+fn mcp_initialize_negotiates_only_known_versions() {
+    let lib = Library::at(std::env::temp_dir().join(crate::library::stamp()));
+    let negotiated = |params: Value| {
+        let request = json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":params});
+        handle(&lib, request).unwrap()["result"]["protocolVersion"].clone()
+    };
+    for version in ["2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25"] {
+        assert_eq!(negotiated(json!({"protocolVersion":version})), version);
+    }
+    for params in [json!({}), json!({"protocolVersion":1}), json!({"protocolVersion":"unknown"})] {
+        assert_eq!(negotiated(params), "2025-06-18");
+    }
 }
