@@ -1,6 +1,6 @@
 //! One outstanding decoder job per game. Stream long tracks from bounded
 //! compressed bytes. Short effects are cached as shared, ready-to-mix PCM.
-use super::Bank;
+use super::{Bank, FixedRate};
 use anyhow::{Result, ensure};
 use rodio::{Decoder, Source, buffer::SamplesBuffer};
 use std::{io::Cursor, sync::mpsc, thread};
@@ -16,7 +16,7 @@ pub(super) enum Job {
     Effect(String),
 }
 impl Job {
-    fn run(&self, bank: &Bank) -> Result<Sound> {
+    fn run(&self, bank: &Bank, output_rate: u32) -> Result<Sound> {
         let key = match self {
             Self::Music(k) | Self::Effect(k) => k,
         };
@@ -26,14 +26,15 @@ impl Job {
             return Ok(Sound::Effect(effect(key)));
         }
         let bytes = bank.read(key)?;
+        let decoder = Decoder::builder().with_byte_len(bytes.len() as u64).with_data(Cursor::new(bytes));
         match self {
             Self::Music(_) => {
-                let source = Decoder::new_looped(Cursor::new(bytes))?;
+                let source = decoder.build_looped()?;
                 check_format(&source)?;
-                Ok(Sound::Music(Box::new(source)))
+                Ok(Sound::Music(Box::new(FixedRate::new(source, output_rate, 1.))))
             }
             Self::Effect(_) => {
-                let source = Decoder::new(Cursor::new(bytes))?;
+                let source = decoder.build()?;
                 check_format(&source)?;
                 let rate = source.sample_rate();
                 let channels = source.channels();
@@ -105,12 +106,12 @@ pub(super) struct Loader {
     busy: bool,
 }
 impl Loader {
-    pub fn start(bank: Bank) -> Result<Self> {
+    pub fn start(bank: Bank, rate: u32) -> Result<Self> {
         let (requests, inbox) = mpsc::sync_channel::<Job>(1);
         let (out, completed) = mpsc::sync_channel(1);
         thread::Builder::new().name("nova-audio".into()).spawn(move || {
             while let Ok(job) = inbox.recv() {
-                let result = std::panic::catch_unwind(|| job.run(&bank))
+                let result = std::panic::catch_unwind(|| job.run(&bank, rate))
                     .unwrap_or_else(|_| Err(anyhow::anyhow!("Audio decoder failed")));
                 if out.send((job, result)).is_err() {
                     break;

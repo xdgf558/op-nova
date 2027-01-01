@@ -15,7 +15,7 @@ const MAX_BANK: u64 = 256 * 1024 * 1024;
 pub struct Bank {
     lib: Library,
     directory: Option<String>,
-    pub files: BTreeMap<String, String>,
+    pub files: BTreeMap<String, (String, u64)>,
 }
 impl Bank {
     pub fn discover(lib: &Library) -> Result<Self> {
@@ -51,24 +51,42 @@ impl Bank {
                 "Audio budget exceeded at audio/{name}"
             );
             remaining -= size;
-            bank.files.insert(key.into(), name.into());
+            bank.files.insert(key.into(), (name.into(), size));
         }
         Ok(bank)
     }
-    pub fn path(&self, key: &str) -> Result<PathBuf> {
-        let file = self.files.get(key).context("Unknown audio key")?;
+    fn path(&self, file: &str, size: u64) -> Result<PathBuf> {
         self.lib.verify_opened()?;
         let dir = self.lib.0.join("audio");
         ensure!(Some(workfile::directory_id(&dir)?) == self.directory, "Audio folder changed");
         let path = dir.join(file);
         let info = path.symlink_metadata()?;
-        ensure!(info.is_file() && info.len() <= MAX_FILE, "Invalid audio source");
+        ensure!(info.is_file() && info.len() == size, "Audio source changed: {file}");
         Ok(path)
     }
-    pub(super) fn read(&self, key: &str) -> Result<Vec<u8>> {
-        let mut bytes = vec![];
-        fs::File::open(self.path(key)?)?.take(MAX_FILE + 1).read_to_end(&mut bytes)?;
-        ensure!(bytes.len() as u64 <= MAX_FILE, "Audio source too large");
+    // Pin each file to its share of the checked bank budget, including when
+    // reading directly from the project into an embedded HTML preview.
+    pub fn read(&self, key: &str) -> Result<Vec<u8>> {
+        let (name, size) = self.files.get(key).context("Unknown audio key")?;
+        let mut options = fs::OpenOptions::new();
+        options.read(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+        }
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::OpenOptionsExt;
+            options.custom_flags(windows_sys::Win32::Storage::FileSystem::FILE_FLAG_OPEN_REPARSE_POINT);
+        }
+        let file = options.open(self.path(name, *size)?)?;
+        let info = file.metadata()?;
+        ensure!(info.is_file() && info.len() == *size, "Audio source changed: {name}");
+        let mut bytes = Vec::with_capacity(*size as usize + 1);
+        file.take(size + 1).read_to_end(&mut bytes)?;
+        ensure!(bytes.len() as u64 == *size, "Audio source changed: {name}");
+        self.path(name, *size)?;
         Ok(bytes)
     }
     pub fn copy_to(&self, resources: &Path) -> Result<()> {
@@ -78,7 +96,7 @@ impl Bank {
         let dest = resources.join("audio");
         fs::create_dir(&dest)?;
         let mut remaining = MAX_BANK;
-        for (key, name) in &self.files {
+        for (key, (name, _)) in &self.files {
             let bytes = self.read(key)?;
             ensure!(bytes.len() as u64 <= remaining, "Audio budget exceeded");
             remaining -= bytes.len() as u64;

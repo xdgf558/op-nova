@@ -30,7 +30,7 @@ impl Fixture {
     }
     fn offline(&self) -> Result<(Player, MixerSource)> {
         let (mixer, out) = mixer(1, 24_000);
-        Ok((Player::connect(self.bank()?, mixer, None)?, out))
+        Ok((Player::connect(self.bank()?, mixer, 24_000, None)?, out))
     }
 }
 
@@ -190,4 +190,72 @@ fn quickjs_signals_and_finish_release_the_mixer() -> Result<()> {
     assert!(m.end.is_some());
     assert_eq!(sample(&mut out), 0.);
     Ok(())
+}
+
+#[test]
+fn vorbis_goes_through_the_real_resampling_mixer() -> Result<()> {
+    let tmp = Fixture::new()?;
+    // Existing example, consumed by the offline mixer only. Vorbis decoders
+    // can expose an empty initial span before the first nonempty packet.
+    fs::copy("examples/starfall-trail-3d/audio/bgm_lobby.ogg", tmp.0.join("audio/lobby.ogg"))?;
+    let (mut player, mut out) = tmp.offline()?;
+    player.update(vec![bgm("lobby")]);
+    settle(&mut player);
+    assert!(out.by_ref().take(48_000).any(|s| s.abs() > 0.00001), "silent Vorbis");
+    Ok(())
+}
+
+#[test]
+fn seekable_aac_supports_trailing_index_and_loops() -> Result<()> {
+    let tmp = Fixture::new()?;
+    // 100 ms mono test pulse (44100 Hz PCM, amplitude 0.25 for frames
+    // 801..1700) encoded to AAC-LC, with the moov index after mdat.
+    fs::write(tmp.0.join("audio/pulse.m4a"), include_bytes!("pulse.m4a"))?;
+    let (mut player, mut out) = tmp.offline()?;
+    player.update(vec![bgm("pulse")]);
+    settle(&mut player);
+    for _ in 0..3 {
+        let samples = out.by_ref().take(7200).collect::<Vec<_>>();
+        assert!(samples.iter().any(|s| s.abs() > 0.001), "silent AAC music");
+    }
+    player.update(vec![bgm(""), sfx("pulse")]);
+    settle(&mut player);
+    out.by_ref().take(300).for_each(drop);
+    assert!(out.by_ref().take(6000).any(|s| s.abs() > 0.001), "silent AAC effect");
+    Ok(())
+}
+
+#[test]
+fn fractional_pitch_does_not_overflow_sample_positions() -> Result<()> {
+    let tmp = Fixture::new()?;
+    let mut data = wave(8192, 132300);
+    data[24..28].copy_from_slice(&44100u32.to_le_bytes());
+    data[28..32].copy_from_slice(&88200u32.to_le_bytes());
+    fs::write(tmp.0.join("audio/long.wav"), data)?;
+    let (mixer, mut out) = mixer(1, 48000);
+    let mut player = Player::connect(tmp.bank()?, mixer, 48000, None)?;
+    player.update(vec![Command::Sfx { name: "long".into(), volume: 1., pitch: 2.137 }]);
+    settle(&mut player);
+    let audible = out.by_ref().take(80000).filter(|s| s.abs() > 0.01).count();
+    let expected = (3.0f64 * 48000. / 2.137).round() as usize;
+    assert!(audible.abs_diff(expected) <= 2, "{audible} frames vs {expected}");
+    Ok(())
+}
+
+#[test]
+fn resampling_preserves_channel_order_and_exact_duration() {
+    for src in [8000, 44_100, 96_000, 192_000] {
+        for dest in [8000, 48_000, 96_001] {
+            for pitch in [0.25f32, 1., 2.137, 4.] {
+                let frames = 1027;
+                let stereo = [0.125f32, -0.75].repeat(frames);
+                let input = SamplesBuffer::new(2, src, stereo);
+                let expected = (frames as f64 * dest as f64 / (src as f64 * pitch as f64)).ceil() as usize;
+                let output = FixedRate::new(input, dest, pitch).take(2 * expected + 8).collect::<Vec<_>>();
+                assert!(output.len().is_multiple_of(2));
+                assert!((output.len() / 2).abs_diff(expected) <= 1);
+                assert!(output.chunks_exact(2).all(|s| s == [0.125, -0.75]));
+            }
+        }
+    }
 }

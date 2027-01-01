@@ -129,7 +129,13 @@ impl super::ScriptPage {
                 };
                 let key = serde_json::to_string(role)?.replace('<', "\\u003c");
                 write!(out, r#"[{key}]:"data:{mime};base64,"#)?;
-                encode(fs::File::open(self.files.get(file).context("Web asset source")?)?, &mut out)?;
+                if *kind == "audio"
+                    && let Some(bank) = &self.audio_bank
+                {
+                    encode(bank.read(role)?.as_slice(), &mut out)?;
+                } else {
+                    encode(fs::File::open(self.files.get(file).context("Web asset source")?)?, &mut out)?;
+                }
                 write!(out, "\"")?;
             }
             write!(out, "}}")?;

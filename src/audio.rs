@@ -2,6 +2,7 @@
 //! the editor, to a probe, or to the next game after a restart.
 mod assets;
 mod decode;
+mod rate;
 #[cfg(test)]
 mod tests;
 
@@ -10,6 +11,7 @@ use anyhow::Result;
 pub use assets::Bank;
 pub use decode::builtin;
 use decode::{Job, Loader, Sound};
+use rate::FixedRate;
 use rodio::Source;
 use rodio::{OutputStream, OutputStreamBuilder, buffer::SamplesBuffer, mixer::Mixer};
 use serde::Deserialize;
@@ -80,6 +82,7 @@ pub struct Player {
     names: HashSet<String>,
     loader: Loader,
     mixer: Mixer,
+    rate: u32,
     music: f32,
     effects: f32,
     track: Option<String>,
@@ -97,14 +100,15 @@ impl Player {
         let bank = Bank::discover(lib)?;
         let Ok(mut stream) = OutputStreamBuilder::open_default_stream() else { return Ok(None) };
         stream.log_on_drop(false);
-        Self::connect(bank, stream.mixer().clone(), Some(stream)).map(Some)
+        Self::connect(bank, stream.mixer().clone(), stream.config().sample_rate(), Some(stream)).map(Some)
     }
-    fn connect(bank: Bank, mixer: Mixer, stream: Option<OutputStream>) -> Result<Self> {
+    fn connect(bank: Bank, mixer: Mixer, rate: u32, stream: Option<OutputStream>) -> Result<Self> {
         let names = bank.files.keys().cloned().collect();
         Ok(Self {
             names,
-            loader: Loader::start(bank)?,
+            loader: Loader::start(bank, rate)?,
             mixer,
+            rate,
             music: 0.52,
             effects: 0.72,
             track: None,
@@ -208,8 +212,8 @@ impl Player {
             if self.voices.len() >= MAX_VOICES {
                 self.voices.pop_front();
             }
-            let voice =
-                Voice::start(&self.mixer, clip.clone().speed(cue.pitch), cue.volume * self.effects, false);
+            let source = FixedRate::new(clip.clone(), self.rate, cue.pitch);
+            let voice = Voice::start(&self.mixer, source, cue.volume * self.effects, false);
             self.voices.push_back((cue.volume, voice));
             false
         });

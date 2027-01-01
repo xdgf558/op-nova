@@ -267,9 +267,19 @@ impl crate::studio::Nova {
         if let Some(s) = &mut self.session
             && let crate::play::Game::Script { program } = &s.game
         {
-            let profile = s.machine.as_ref().context("Script runtime unavailable")?.profile.clone();
+            let previous = s.machine.as_mut().context("Script runtime unavailable")?;
+            let profile = previous.profile.clone();
             self.lib.verify_opened()?;
-            s.machine = Some(Machine::play(program, &s.art, profile, Some(&self.lib))?);
+            // An exclusive output device cannot be reopened until the
+            // previous stream has been released.
+            previous.audio = None;
+            match Machine::play(program, &s.art, profile, Some(&self.lib)) {
+                Ok(next) => *previous = next,
+                Err(e) => {
+                    previous.end = Some((false, e.to_string()));
+                    return Err(e);
+                }
+            }
         }
         Ok(())
     }

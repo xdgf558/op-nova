@@ -303,6 +303,7 @@ struct ScriptPage {
     tail: &'static str,
     scripts: Vec<(String, String)>,
     files: std::collections::BTreeMap<String, PathBuf>,
+    audio_bank: Option<crate::audio::Bank>,
     assets: Value,
     boot: Value,
     code: String,
@@ -345,10 +346,9 @@ fn script_page(lib: &Library, title: &str, program: &crate::program::Program) ->
 
     let mut models = serde_json::Map::new();
     let workbench = crate::workfile::manifest(lib)?;
-    if workbench.is_some() {
-        let bank = crate::audio::Bank::discover(lib)?;
-        for (role, name) in &bank.files {
-            files.insert(format!("audio/{name}"), bank.path(role)?);
+    let audio_bank = workbench.as_ref().map(|_| crate::audio::Bank::discover(lib)).transpose()?;
+    if let Some(bank) = &audio_bank {
+        for (role, (name, _)) in &bank.files {
             audio.insert(role.clone(), json!(format!("./audio/{name}")));
         }
     }
@@ -411,6 +411,7 @@ fn script_page(lib: &Library, title: &str, program: &crate::program::Program) ->
         tail,
         scripts,
         files,
+        audio_bank,
         assets,
         boot: cfg,
         code: program.code.clone(),
@@ -508,6 +509,12 @@ pub fn build_script_web(
         // The optional release preview must match the bytes in the package.
         *src = dest;
     }
+    if let Some(bank) = &mut page.audio_bank {
+        bank.copy_to(&folder)?;
+        let shipped = crate::audio::Bank::discover(&Library::at(folder.clone()))?;
+        ensure!(shipped.files == bank.files, "Packaged audio changed");
+        *bank = shipped;
+    }
     let assets = &page.assets;
     let scripts = &page.scripts;
     // Audio stems such as "__proto__" must become own properties, just like
@@ -533,7 +540,7 @@ pub fn build_script_web(
         "target": "web",
         "bundle": bundle,
         "script": true,
-        "assets": page.files.len(),
+        "assets": page.files.len()+page.audio_bank.as_ref().map_or(0,|bank|bank.files.len()),
         "dimension": page.dimension,
         "signing": "none",
         "bytes": bytes
@@ -558,6 +565,36 @@ pub fn build_script_web(
 mod script_web_tests {
     use super::*;
     use crate::{design, play::Game, program::Program};
+
+    #[test]
+    fn changing_audio_after_scan_refuses_release_and_keeps_previous_preview() -> Result<()> {
+        let root = std::env::temp_dir().join(format!("nova-audio-page-{}", crate::library::stamp()));
+        crate::workfile::manage::create(&root, "station", None)?;
+        let lib = Library::at(root.clone());
+        let audio = root.join("audio");
+        fs::create_dir_all(&audio)?;
+        let source = audio.join("voice.wav");
+        fs::write(&source, b"old")?;
+        let design = design::Design::for_playback(&lib)?;
+        let Some(Game::Script { program }) = &design.playable().unwrap().game else { unreachable!() };
+        let page = script_page(&lib, "Test", program)?;
+        let preview = root.join(".forge/Preview.html");
+        fs::write(&preview, b"previous")?;
+        fs::write(&source, b"changed length")?;
+        assert!(crate::library::atomic_write(&preview, |out| page.write_preview(out)).is_err());
+        assert_eq!(fs::read(&preview)?, b"previous");
+        let dest = root.join("output");
+        fs::create_dir(&dest)?;
+        assert!(page.audio_bank.as_ref().unwrap().copy_to(&dest).is_err());
+        assert!(!dest.join("audio/voice.wav").exists());
+        fs::rename(&audio, root.join("other"))?;
+        fs::create_dir(&audio)?;
+        fs::write(&source, b"new")?;
+        assert!(crate::library::atomic_write(&preview, |out| page.write_preview(out)).is_err());
+        assert_eq!(fs::read(&preview)?, b"previous");
+        fs::remove_dir_all(&root)?;
+        Ok(())
+    }
 
     #[test]
     fn script_web_export_produces_offline_bilibili_toy_zip() -> Result<()> {
