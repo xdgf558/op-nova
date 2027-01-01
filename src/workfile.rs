@@ -340,8 +340,8 @@ pub fn command(path: &Path, args: &Value) -> Result<Value> {
         "inspect" => inspect(&lib),
         "upgrade" => {
             let dest = Path::new(args["destination"].as_str().context("Missing destination")?);
-            let upgraded = transfer::upgrade(&lib, dest)?;
-            inspect(&upgraded)
+            let (_, report) = transfer::upgrade(&lib, dest)?;
+            Ok(report)
         }
         _ => bail!("Unknown project operation"),
     }

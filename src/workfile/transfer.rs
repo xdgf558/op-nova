@@ -25,23 +25,24 @@ pub(super) fn legacy(lib: &Library) -> Result<Legacy> {
         })
         .transpose()?;
     let stale = has_plan && doc.is_none();
-    let mut game = plan.as_ref().and_then(|p| p.game.clone());
+    let game = plan.as_ref().and_then(|p| p.game.clone());
     let mut superseded = BTreeMap::new();
     for (i, file) in [battle::DRAFT, battle::LIVE].into_iter().enumerate() {
         if present(&lib.0.join(file))? && project::superseded(lib, doc.as_ref(), i)? {
             superseded.insert(file.into(), digest(&read(lib, file, 100000)?));
         }
     }
-    if game.is_none()
-        && let Some(rules) = project::authored(lib)?
-    {
-        game = Some(Game::Battle { rules: Box::new(rules) });
-    }
+    // A standalone battle is authored by the lab. Embedding its rules would
+    // enable plan-based art substitution and change intentionally empty slots.
+    let standalone = if game.is_none() { project::authored(lib)? } else { None };
     let survival = game.is_none()
+        && standalone.is_none()
         && plan.is_none()
         && design::brief(lib)?.trim().is_empty()
         && present(&lib.0.join("survival.json"))?;
-    let kind = if survival {
+    let kind = if standalone.is_some() {
+        "battle"
+    } else if survival {
         "survival"
     } else if game.is_none() && !lib.list()?.is_empty() {
         "gallery"
@@ -51,13 +52,11 @@ pub(super) fn legacy(lib: &Library) -> Result<Legacy> {
     let title = plan
         .as_ref()
         .map(|p| p.title.clone())
-        .or_else(|| match &game {
-            Some(Game::Battle { rules }) => Some(rules.title.clone()),
-            _ => None,
-        })
+        .or_else(|| standalone.as_ref().map(|r| r.title.clone()))
         .unwrap_or_else(|| lib.0.file_name().unwrap_or_default().to_string_lossy().to_string());
     let recognized = has_plan
         || game.is_some()
+        || standalone.is_some()
         || survival
         || lib.0.join(".forge").is_dir()
         || lib.0.join(design::BRIEF).is_file()
@@ -246,7 +245,7 @@ pub(crate) fn copy_sources(
     src: &Library,
     dest: &Path,
     finish: impl FnOnce(&Library) -> Result<()>,
-) -> Result<Library> {
+) -> Result<(Library, Value)> {
     check_root(src)?;
     let path = destination(dest)?;
     ensure!(!path.starts_with(&src.0), "Choose a destination outside the source project");
@@ -255,7 +254,7 @@ pub(crate) fn copy_sources(
     let parent = path.parent().context("Missing destination parent")?;
     let stage = Library(parent.join(format!(".nova-stage-{}", library::stamp())));
     fs::create_dir(&stage.0)?;
-    let result = (|| -> Result<()> {
+    let result = (|| -> Result<Value> {
         for name in before.keys() {
             let source = src.0.join(name);
             ensure!(source.symlink_metadata()?.is_file(), "Source changed");
@@ -266,21 +265,31 @@ pub(crate) fn copy_sources(
         ensure!(sources(&stage)? == before, "Copy verification failed");
         fs::create_dir_all(stage.0.join(".forge"))?;
         finish(&stage)?;
-        active(&stage)?.context("Missing nova.json")?;
+        let active = active(&stage)?.context("Missing nova.json")?;
         crate::references::paths(&stage)?;
+        crate::references::previews(&stage)?;
+        if matches!(active.plan.game, None | Some(Game::Battle { .. })) {
+            active.battle(&stage, battle::LIVE)?;
+        }
+        // A successful publish is the final fallible operation. Inspect the
+        // effective game (including the draft) before it becomes visible.
+        let mut report = inspect(&stage)?;
+        report["project"] = serde_json::to_value(&path)?;
         ensure!(
             sources(src)? == before && project::revisions(src) == revisions,
             "Source changed during copy"
         );
         ensure!(!present(&path)?, "Destination already exists");
         publish_new(&stage.0, &path)?;
-        Ok(())
+        Ok(report)
     })();
-    if let Err(e) = result {
-        let _ = fs::remove_dir_all(&stage.0);
-        return Err(e);
+    match result {
+        Ok(report) => Ok((Library(path), report)),
+        Err(e) => {
+            let _ = fs::remove_dir_all(&stage.0);
+            Err(e)
+        }
     }
-    Ok(Library(path))
 }
 
 fn write_new(lib: &Library, file: &str, data: &[u8]) -> Result<()> {
@@ -352,7 +361,7 @@ pub(super) fn initialize(lib: &Library, old: Legacy, dimension: &str) -> Result<
     Ok(())
 }
 
-pub(super) fn upgrade(lib: &Library, dest: &Path) -> Result<Library> {
+pub(super) fn upgrade(lib: &Library, dest: &Path) -> Result<(Library, Value)> {
     ensure!(manifest(lib)?.is_none(), "Already a workbench project");
     copy_sources(lib, dest, |copy| {
         let old = legacy(lib)?;

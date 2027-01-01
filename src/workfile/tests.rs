@@ -5,6 +5,27 @@ use crate::{project, references, studio::Nova};
 struct Temp(PathBuf);
 
 #[test]
+fn standalone_battle_keeps_builtin_sprite_despite_plan_art() -> Result<()> {
+    let d = Temp::new()?;
+    let lib = crate::demo::create(&d.0, true)?;
+    let mut rules = battle::applied(&lib)?.unwrap();
+    let path = lib.0.join("plan.json");
+    let mut data: Value = serde_json::from_slice(&fs::read(&path)?)?;
+    data["art"]["hero"] = json!(rules.sprite);
+    fs::write(path, data.to_string())?;
+    rules.sprite.clear();
+    battle::save(&lib, battle::LIVE, &rules, None)?;
+    assert_eq!(project::authored(&lib)?.as_ref(), Some(&rules));
+    let copy = upgrade(&lib, &d)?;
+    assert_eq!(inspect(&copy)?["kind"], "battle");
+    assert_eq!(battle::applied(&copy)?.as_ref(), Some(&rules));
+    assert_eq!(project::authored(&copy)?.as_ref(), Some(&rules));
+    assert_eq!(crate::api::call(&copy, "game", &json!({}))?["active"]["rules"], json!(rules));
+    assert_eq!(crate::package::build(&copy, "web", None)?["battle"], true);
+    Ok(())
+}
+
+#[test]
 fn publish_never_replaces_an_existing_empty_directory() -> Result<()> {
     let d = Temp::new()?;
     let a = d.0.join("stage");
@@ -67,7 +88,9 @@ impl Drop for Temp {
     }
 }
 fn upgrade(source: &Library, dir: &Temp) -> Result<Library> {
-    transfer::upgrade(source, &dir.0.join("新版 05"))
+    let (copy, report) = transfer::upgrade(source, &dir.0.join("新版 05"))?;
+    assert_eq!(report, inspect(&copy)?);
+    Ok(copy)
 }
 
 #[test]
@@ -240,5 +263,25 @@ fn upgrades_cannot_overwrite_or_redirect_files() -> Result<()> {
     body["game"]["script"] = json!("../web/demo.js");
     fs::write(copy.0.join(ENTRY), body.to_string())?;
     assert!(inspect(&copy).is_err());
+    Ok(())
+}
+
+#[test]
+fn damaged_battle_cannot_leave_a_published_directory() -> Result<()> {
+    let d = Temp::new()?;
+    let lib = Library::open(&d.0.join("old"), false)?;
+    let mut studio = Nova::new(lib.clone())?;
+    studio.design.replace(&lib, "test".into(), false)?;
+    studio.local_plan(3)?;
+    fs::write(lib.0.join(battle::DRAFT), "{")?;
+    let dest = d.0.join("upgraded");
+    let request = json!({"op":"upgrade","destination":dest});
+    assert!(command(&lib.0, &request).is_err());
+    assert!(!dest.exists());
+    assert_eq!(fs::read_dir(&d.0)?.count(), 1);
+    fs::remove_file(lib.0.join(battle::DRAFT))?;
+    let result = command(&lib.0, &request)?;
+    assert_eq!(result["project"], json!(dest));
+    assert_eq!(result["kind"], "battle");
     Ok(())
 }
