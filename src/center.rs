@@ -181,7 +181,7 @@ impl Nova {
         if center.home {
             return self.switch_project(Library::open(&library::default_dir(), true)?);
         }
-        workfile::verify_identity(&self.lib, &self.opened_directory, self.opened_project_id.as_deref())?;
+        workfile::verify_identity(&self.lib, &self.opened_directory, self.lib.project_id())?;
         self.center = None;
         Ok(())
     }
@@ -274,7 +274,7 @@ impl Nova {
                 {
                     active.meta = serde_json::from_value(info["manifest"].clone())?;
                 }
-                c.items = recent::record(&Library(path.to_owned()))?;
+                c.items = recent::record(&Library::at(path.to_owned()))?;
                 c.selected = c.items.iter().position(|r| r.path == path).unwrap_or(0);
                 self.note(tr("显示名称已更新，文件夹位置不变", "Display name updated. Folder unchanged."));
             }

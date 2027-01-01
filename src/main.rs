@@ -56,7 +56,7 @@ fn main() -> Result<()> {
     }
     if let Some(dir) = star_pack::game_resources(&std::env::current_exe()?) {
         i18n::init();
-        return desktop::standalone(Library(dir), args.iter().any(|v| v == "--smoke-test"));
+        return desktop::standalone(Library::at(dir), args.iter().any(|v| v == "--smoke-test"));
     }
     let mut root = default_dir();
     let explicit = args.first().is_some_and(|a| a == "--project");

@@ -698,7 +698,15 @@ mod tests {
 }
 
 impl crate::studio::Nova {
+    pub fn save_survival(&mut self) -> anyhow::Result<()> {
+        let _lock = self.lib.lock()?;
+        let Some(g) = &mut self.arena else { anyhow::bail!("Survival is not running") };
+        crate::library::atomic(&self.lib.0.join("survival.json"), &serde_json::to_vec_pretty(&g.cfg)?)?;
+        g.restart(false);
+        Ok(())
+    }
     pub fn start_survival(&mut self, auto: bool) -> anyhow::Result<()> {
+        self.lib.verify_opened()?;
         anyhow::ensure!(
             self.busy.is_none(),
             tr("请等待当前任务结束", "Wait for the current task to finish")
@@ -719,7 +727,8 @@ impl crate::studio::Nova {
             if g.editing {
                 g.editing = false;
             } else {
-                self.arena = None;
+                let result = self.stop_game();
+                self.report(result);
             }
             return;
         }

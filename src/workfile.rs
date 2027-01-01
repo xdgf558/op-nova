@@ -344,7 +344,7 @@ pub fn command(path: &Path, args: &Value) -> Result<Value> {
     if args["op"] == "create" {
         return manage::create(path, args["template"].as_str().unwrap_or("blank"), args["name"].as_str());
     }
-    let lib = Library(canonical(path)?);
+    let lib = Library::at(canonical(path)?);
     ensure!(lib.0.is_dir(), "Expected a project folder");
     match args["op"].as_str().unwrap_or("inspect") {
         "inspect" => inspect(&lib),

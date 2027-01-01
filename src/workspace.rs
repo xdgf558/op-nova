@@ -53,13 +53,12 @@ impl Workspace {
     pub fn scanning(&self) -> bool {
         self.pending.is_some()
     }
-    fn start(&mut self, lib: Library, folder: String, id: String) {
+    fn start(&mut self, lib: Library) {
         let (tx, rx) = mpsc::channel();
         self.failed = None;
         self.pending = Some(rx);
         std::thread::spawn(crate::i18n::inherit(move || {
-            let result =
-                workfile::verify_identity(&lib, &folder, Some(&id)).and_then(|_| catalog::scan(&lib));
+            let result = lib.verify_opened().and_then(|_| catalog::scan(&lib));
             let _ = tx.send(result);
         }));
     }
@@ -151,8 +150,8 @@ impl Nova {
             && self.arena.is_none()
     }
     pub fn check_workspace(&self) -> Result<()> {
-        let id = self.opened_project_id.as_deref().context("Workbench project required")?;
-        workfile::verify_identity(&self.lib, &self.opened_directory, Some(id))
+        self.lib.project_id().context("Workbench project required")?;
+        self.lib.verify_opened()
     }
     pub fn show_workspace(&mut self) -> Result<()> {
         ensure!(
@@ -174,11 +173,7 @@ impl Nova {
         self.status.clear();
         let mut ws = self.workspace.take().unwrap_or_default();
         if !ws.scanning() {
-            ws.start(
-                self.lib.clone(),
-                self.opened_directory.clone(),
-                self.opened_project_id.clone().context("Workbench project required")?,
-            );
+            ws.start(self.lib.clone());
         }
         self.workspace = Some(ws);
         Ok(())
@@ -202,7 +197,7 @@ impl Nova {
                 self.design = fresh;
             }
         }
-        let preview = self.workspace.as_mut().unwrap().update_preview(&self.lib, &self.opened_directory);
+        let preview = self.workspace.as_mut().unwrap().update_preview(&self.lib);
         Ok(changed || preview)
     }
     pub fn workspace(&mut self) -> Result<&mut Workspace> {
@@ -212,16 +207,12 @@ impl Nova {
         self.check_workspace()?;
         ensure!(!self.workspace()?.scanning(), tr("正在索引，请稍候", "Indexing. Try again shortly."));
         ensure!(self.busy.is_none(), tr("请等待当前任务结束", "Wait for the current task to finish"));
-        let folder = self.opened_directory.clone();
-        let id = self.opened_project_id.clone().context("Workbench project required")?;
         let path = path.to_owned();
         let lib = self.lib.clone();
         let (tx, rx) = mpsc::channel();
         self.busy = Some((rx, std::time::Instant::now()));
         std::thread::spawn(crate::i18n::inherit(move || {
-            let result = lib
-                .import_checked(&path, None, Some((&folder, &id)))
-                .map(|name| serde_json::json!({"workspaceImport":name}));
+            let result = lib.import(&path, None).map(|name| serde_json::json!({"workspaceImport":name}));
             let _ = tx.send(result);
         }));
         Ok(())
@@ -368,7 +359,7 @@ fn resolve(lib: &Library, name: &str) -> Result<PathBuf> {
 impl Workspace {
     // One decode at a time. Retain only the selected revision. Rapid key
     // repeats may skip intermediate files and never show a stale preview.
-    fn update_preview(&mut self, lib: &Library, folder: &str) -> bool {
+    fn update_preview(&mut self, lib: &Library) -> bool {
         let mut changed = false;
         if let Some(rx) = &self.preview_job {
             match rx.try_recv() {
@@ -394,15 +385,13 @@ impl Workspace {
             return changed;
         }
         let (name, revision, kind) = (file.path.clone(), file.revision.clone(), file.kind);
-        let id = self.index.as_ref().unwrap().project_id.clone();
-        let folder = folder.to_owned();
         let lib = lib.clone();
         let (tx, rx) = mpsc::channel();
         self.preview_job = Some(rx);
         std::thread::spawn(move || {
             let load = || {
                 use std::io::Read;
-                workfile::verify_identity(&lib, &folder, Some(&id))?;
+                lib.verify_opened()?;
                 let mut data = vec![];
                 std::fs::File::open(resolve(&lib, &name)?)?
                     .take(64 * 1024 * 1024 + 1)

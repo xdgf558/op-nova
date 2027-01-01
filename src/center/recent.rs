@@ -26,7 +26,7 @@ pub struct Recent {
 }
 impl Recent {
     pub fn resolve(&self) -> Result<Library> {
-        let lib = Library(self.path.clone());
+        let lib = Library::at(self.path.clone());
         workfile::verify_identity(&lib, &self.directory, self.id.as_deref())?;
         Ok(lib)
     }

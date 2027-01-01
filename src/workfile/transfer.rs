@@ -264,7 +264,7 @@ pub(crate) fn copy_sources(
     let revisions = project::revisions(src);
     let before = sources(src)?;
     let parent = path.parent().context("Missing destination parent")?;
-    let stage = Library(parent.join(format!(".nova-stage-{}", library::stamp())));
+    let stage = Library::at(parent.join(format!(".nova-stage-{}", library::stamp())));
     fs::create_dir(&stage.0)?;
     let result = (|| -> Result<Value> {
         for name in before.keys() {
@@ -319,7 +319,7 @@ pub(crate) fn copy_sources(
         Ok(report)
     })();
     match result {
-        Ok(report) => Ok((Library(path), report)),
+        Ok(report) => Ok((Library::at(path), report)),
         Err(e) => {
             let _ = fs::remove_dir_all(&stage.0);
             Err(e)

@@ -98,6 +98,7 @@ pub fn dimension(lib: &Library) -> &'static str {
 }
 pub fn change_dimension(lib: &Library, value: &str) -> Result<()> {
     ensure!(matches!(value, "auto" | "2D" | "3D"), tr("请选择 2D 或 3D", "Choose 2D or 3D"));
+    let _lock = lib.lock()?;
     atomic(&lib.0.join("dimension.txt"), value.as_bytes())
 }
 pub const BRIEF: &str = "game.md";

@@ -40,7 +40,6 @@ pub struct Nova {
     pub workspace: Option<crate::workspace::Workspace>,
     pub track_recent: bool,
     pub opened_directory: String,
-    pub opened_project_id: Option<String>,
     pub lib: Library,
     pub default_project: bool,
     pub updater: crate::update::Updater,
@@ -100,13 +99,13 @@ impl Nova {
             s.opened_directory = crate::workfile::directory_id(&s.lib.0)?;
         }
         s.design = crate::design::Design::load(&s.lib)?;
-        if !player_only {
-            s.opened_project_id = s.design.active.as_ref().map(|a| a.meta.project_id.clone());
+        if !player_only && let Some(a) = &s.design.active {
+            s.lib.bind(&s.opened_directory, &a.meta.project_id)?;
         }
         s.load_project(player_only)
     }
     pub fn landing() -> Result<Self> {
-        let mut s = Self::shell(Library(crate::library::default_dir()), true)?;
+        let mut s = Self::shell(Library::at(crate::library::default_dir()), true)?;
         s.player_only = false;
         s.show_center(true)?;
         Ok(s)
@@ -117,7 +116,6 @@ impl Nova {
             workspace: None,
             track_recent: false,
             opened_directory: String::new(),
-            opened_project_id: None,
             updater: Default::default(),
             design: Default::default(),
             session: None,
@@ -499,11 +497,7 @@ impl Nova {
         self.select(file)
     }
     pub fn import(&mut self, path: &Path) -> Result<()> {
-        let file = self.lib.import_checked(
-            path,
-            None,
-            self.opened_project_id.as_deref().map(|id| (self.opened_directory.as_str(), id)),
-        )?;
+        let file = self.lib.import(path, None)?;
         if let Some(index) = self.task_index
             && let Some(plan) = self.design.plan.as_ref()
         {
@@ -616,9 +610,7 @@ impl Nova {
     }
     pub fn run_build(&mut self, action: crate::package::Action) -> Result<()> {
         use crate::package::Action;
-        if self.opened_project_id.is_some() {
-            self.check_workspace()?;
-        }
+        self.lib.verify_opened()?;
         if self.mode == 3 && !self.nonbattle() {
             ensure!(
                 self.lab.applied,
@@ -626,28 +618,19 @@ impl Nova {
             );
         }
         ensure!(self.busy.is_none(), tr("请等待当前任务结束", "Wait for the current task to finish"));
-        let opened = self.opened_project_id.clone();
-        let folder = self.opened_directory.clone();
         let lib = self.lib.clone();
         let (tx, rx) = mpsc::channel();
         self.busy = Some((rx, Instant::now()));
         self.status.clear();
         std::thread::spawn(crate::i18n::inherit(move || {
             let result = (|| {
-                if let Some(id) = &opened {
-                    crate::workfile::verify_identity(&lib, &folder, Some(id))?;
-                }
+                lib.verify_opened()?;
                 match action {
                     Action::Desktop => crate::package::build(&lib, std::env::consts::OS, None),
                     Action::Export(target) => crate::package::build(&lib, target, None),
                     Action::PlayWeb | Action::EditMaps => {
                         let map = action == Action::EditMaps;
-                        crate::portable::preview_checked(
-                            &lib,
-                            map,
-                            opened.as_deref().map(|id| (folder.as_str(), id)),
-                        )
-                        .map(|page| json!({"playPage":page,"map":map}))
+                        crate::portable::preview(&lib, map).map(|page| json!({"playPage":page,"map":map}))
                     }
                 }
             })();
@@ -765,7 +748,7 @@ impl Nova {
                 self.refresh_dispatch();
             }
             let v = result?;
-            if self.opened_project_id.is_some() {
+            if self.lib.project_id().is_some() {
                 // A build or preview can finish after its folder is replaced.
                 self.check_workspace()?;
             }
@@ -856,7 +839,7 @@ impl Nova {
         if self.workspace.is_some() {
             dirty |= self.busy.is_some();
         } else if self.last_scan.elapsed().as_millis() > 900 {
-            if self.opened_project_id.is_some() {
+            if self.lib.project_id().is_some() {
                 self.last_scan = Instant::now();
                 self.check_workspace()?;
             }

@@ -209,9 +209,7 @@ impl Nova {
     fn start_project(&mut self, editor: bool) -> Result<()> {
         ensure!(self.busy.is_none(), "制作中，请在任务结束后运行");
         ensure!(self.composing.is_empty(), "请先确认正在输入的文字");
-        if self.opened_project_id.is_some() {
-            self.check_workspace()?;
-        }
+        self.lib.verify_opened()?;
         let fresh = design::Design::load(&self.lib)?;
         ensure!(
             fresh.text == self.design.text && fresh.flat == self.design.flat,
@@ -272,9 +270,8 @@ impl Nova {
     pub fn stop_game(&mut self) -> Result<()> {
         self.session = None;
         self.replay = None;
-        if self.workspace.is_some()
-            && let Err(e) = self.check_workspace()
-        {
+        self.arena = None;
+        if let Err(e) = self.lib.verify_opened() {
             self.return_mode = None;
             self.immersive = false;
             self.workspace = Some(crate::workspace::Workspace::invalid(&e));

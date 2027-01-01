@@ -10,7 +10,7 @@ fn example(template: &str) -> Result<(Sandbox, Library)> {
     let root = std::env::temp_dir().join(format!("nova-index-{}", library::stamp()));
     fs::create_dir(&root)?;
     let dir = Sandbox(canonical(&root)?);
-    let lib = Library(dir.0.join("工作站"));
+    let lib = Library::at(dir.0.join("工作站"));
     manage::create(&lib.0, template, None)?;
     Ok((dir, lib))
 }
@@ -80,7 +80,7 @@ fn stable_identity_at_a_path_but_separate_revisions_and_projects() -> Result<()>
     assert_ne!(item(&now, SCRIPT).revision, item(&before, SCRIPT).revision);
     assert_eq!(serde_json::to_value(&now)?, serde_json::to_value(scan(&lib)?)?);
     for op in ["backup", "duplicate"] {
-        let copy = Library(tmp.0.join(op));
+        let copy = Library::at(tmp.0.join(op));
         manage::copy(&lib, &copy.0, op, None)?;
         let c = scan(&copy)?;
         assert_eq!(item(&c, SCRIPT).id == item(&now, SCRIPT).id, op == "backup");

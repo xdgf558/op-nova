@@ -55,13 +55,10 @@ fn workspace_interactions() -> Result<()> {
         assert!(s.import(&bad).is_err());
         assert!(!root.join("bad:name.png").exists());
     }
-    let saved = root.join(".forge/Preview.html");
-    fs::create_dir_all(saved.parent().unwrap())?;
-    fs::write(&saved, "unchanged")?;
-    assert!(
-        crate::portable::preview_checked(&s.lib, false, Some((&s.opened_directory, "different"))).is_err()
-    );
-    assert_eq!(fs::read_to_string(&saved)?, "unchanged");
+    // CLI and generated assets take the same final write path as drag and drop.
+    let plain = Library::open(&root, false)?;
+    assert!(plain.import(&root.join("textures/wing.png"), Some("bad:name")).is_err());
+    assert!(plain.add("bad:name", "png", crate::battle::sprite(false)).is_err());
     let mut host = WgpuWindowHost::new_offscreen(1100, 704, 1.)?;
     let view = host.new_entity(|_| s);
     host.mount_root_view(&view);
@@ -193,6 +190,49 @@ fn workspace_interactions() -> Result<()> {
     assert!(host.read_entity(&view, |s| !s.in_workspace() && s.mode == 1 && s.current == "wing.png"));
     click(&mut host, "workbench".into())?;
     ready(&mut host)?;
+    let saved = root.join(".forge/Preview.html");
+    fs::write(&saved, "unchanged")?;
+    let meta = root.join("nova.json");
+    let original = fs::read(&meta)?;
+    let mut updated: serde_json::Value = serde_json::from_slice(&original)?;
+    updated["projectId"] = serde_json::json!("different");
+    fs::write(&meta, updated.to_string())?;
+    host.read_entity(&view, |s| {
+        assert!(crate::portable::preview(&s.lib, false).is_err());
+        assert!(s.lib.clone().lock().is_err());
+        assert!(crate::design::change_dimension(&s.lib, "2D").is_err());
+    });
+    assert_eq!(fs::read_to_string(&saved)?, "unchanged");
+    fs::write(&meta, original)?;
+    // A replacement directory with an identical project ID is still a different destination.
+    let survival = dir.join("survival");
+    manage::create(&survival, "survival", None)?;
+    host.update_entity(&view, |s, cx| {
+        cx.notify();
+        s.switch_project(Library::open(&survival, false)?)
+    })?;
+    ready(&mut host)?;
+    click(&mut host, "run-game".into())?;
+    click(&mut host, "survival-edit".into())?;
+    click(&mut host, ("survival-tune", 1).into())?;
+    click(&mut host, "survival-apply".into())?;
+    assert_eq!(crate::survival::Config::load(&Library::at(survival.clone()))?.speed, 310.);
+    let moved = dir.join("original-survival");
+    fs::rename(&survival, &moved)?;
+    manage::copy(&Library::open(&moved, false)?, &survival, "backup", None)?;
+    let saved = fs::read(survival.join("survival.json"))?;
+    click(&mut host, "survival-edit".into())?;
+    click(&mut host, ("survival-tune", 1).into())?;
+    click(&mut host, "survival-apply".into())?;
+    assert_eq!(fs::read(survival.join("survival.json"))?, saved);
+    host.update_entity(&view, |s, _| -> Result<()> {
+        assert!(s.save_survival().is_err());
+        assert!(crate::star_pack::pack(&s.lib, &s.arena.as_ref().unwrap().cfg).is_err());
+        assert!(!survival.join("Builds").exists());
+        s.survival_key(winit::keyboard::KeyCode::Escape, true, false);
+        assert!(s.in_workspace() && s.workspace()?.index.is_none());
+        Ok(())
+    })?;
     let battle = dir.join("battle");
     manage::create(&battle, "2D", None)?;
     host.update_entity(&view, |s, cx| {

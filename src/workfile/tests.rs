@@ -289,14 +289,14 @@ fn damaged_battle_cannot_leave_a_published_directory() -> Result<()> {
 #[test]
 fn only_recognized_projects_and_complete_web_dependencies_can_be_copied() -> Result<()> {
     let tmp = Temp::new()?;
-    let bad = Library(tmp.0.join("notes"));
+    let bad = Library::at(tmp.0.join("notes"));
     fs::create_dir(&bad.0)?;
     fs::write(bad.0.join("notes.txt"), "unrelated")?;
     let dest = tmp.0.join("copy");
     assert_eq!(inspect(&bad)?["format"], "unknown");
     assert!(manage::copy(&bad, &dest, "backup", None).is_err());
     assert!(!dest.exists() && !bad.0.join(".forge").exists());
-    let lib = Library(tmp.0.join("bunker"));
+    let lib = Library::at(tmp.0.join("bunker"));
     manage::create(&lib.0, "station", None)?;
     let web = lib.0.join("web.json");
     let mut doc: Value = serde_json::from_slice(&fs::read(&web)?)?;
@@ -322,7 +322,7 @@ fn only_recognized_projects_and_complete_web_dependencies_can_be_copied() -> Res
 #[test]
 fn open_and_rename_refuse_a_busy_project_and_its_same_id_replacement() -> Result<()> {
     let tmp = Temp::new()?;
-    let lib = Library(tmp.0.join("A"));
+    let lib = Library::at(tmp.0.join("A"));
     let backup = tmp.0.join("B");
     let report = manage::create(&lib.0, "blank", Some("A"))?;
     let id = report["manifest"]["projectId"].as_str();
