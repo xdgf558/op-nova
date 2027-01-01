@@ -47,6 +47,9 @@ pub struct Workspace {
     focus_after_refresh: Option<String>,
 }
 impl Workspace {
+    pub fn invalid(e: &anyhow::Error) -> Self {
+        Self { failed: Some(format!("{e:#}")), ..Self::default() }
+    }
     pub fn scanning(&self) -> bool {
         self.pending.is_some()
     }
@@ -148,8 +151,8 @@ impl Nova {
             && self.arena.is_none()
     }
     pub fn check_workspace(&self) -> Result<()> {
-        let meta = &self.design.active.as_ref().context("Workbench project required")?.meta;
-        workfile::verify_identity(&self.lib, &self.opened_directory, Some(&meta.project_id))
+        let id = self.opened_project_id.as_deref().context("Workbench project required")?;
+        workfile::verify_identity(&self.lib, &self.opened_directory, Some(id))
     }
     pub fn show_workspace(&mut self) -> Result<()> {
         ensure!(
@@ -174,7 +177,7 @@ impl Nova {
             ws.start(
                 self.lib.clone(),
                 self.opened_directory.clone(),
-                self.design.active.as_ref().unwrap().meta.project_id.clone(),
+                self.opened_project_id.clone().context("Workbench project required")?,
             );
         }
         self.workspace = Some(ws);
@@ -210,7 +213,7 @@ impl Nova {
         ensure!(!self.workspace()?.scanning(), tr("正在索引，请稍候", "Indexing. Try again shortly."));
         ensure!(self.busy.is_none(), tr("请等待当前任务结束", "Wait for the current task to finish"));
         let folder = self.opened_directory.clone();
-        let id = self.design.active.as_ref().unwrap().meta.project_id.clone();
+        let id = self.opened_project_id.clone().context("Workbench project required")?;
         let path = path.to_owned();
         let lib = self.lib.clone();
         let (tx, rx) = mpsc::channel();
@@ -271,9 +274,7 @@ impl Nova {
                 self.workspace_tool(Module::Battle)
             }
             _ if self.entries.iter().any(|e| e.file == name) => {
-                self.filter = 0;
-                self.mode(if item.kind == Kind::Image { 1 } else { 2 })?;
-                self.select(name)?;
+                self.mode_target(if item.kind == Kind::Image { 1 } else { 2 }, Some(name))?;
                 self.workspace = None;
                 Ok(())
             }

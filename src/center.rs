@@ -181,11 +181,7 @@ impl Nova {
         if center.home {
             return self.switch_project(Library::open(&library::default_dir(), true)?);
         }
-        workfile::verify_identity(
-            &self.lib,
-            &self.opened_directory,
-            self.design.active.as_ref().map(|a| a.meta.project_id.as_str()),
-        )?;
+        workfile::verify_identity(&self.lib, &self.opened_directory, self.opened_project_id.as_deref())?;
         self.center = None;
         Ok(())
     }

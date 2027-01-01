@@ -271,6 +271,9 @@ impl Library {
         let n =
             name.or_else(|| path.file_stem()?.to_str()).context(tr("没有素材名", "Missing asset name"))?;
         check(n)?;
+        if expected.is_some() {
+            ensure!(!n.contains(':'), tr("素材名不能含冒号", "Resource names cannot contain a colon"));
+        }
         let (ext, bytes) =
             match path.extension().and_then(|v| v.to_str()).unwrap_or("").to_lowercase().as_str() {
                 "op" => ("op".to_string(), doc(&read_op(&bytes)?, n)?),

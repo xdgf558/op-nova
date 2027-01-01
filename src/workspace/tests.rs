@@ -40,10 +40,28 @@ fn workspace_interactions() -> Result<()> {
         fs::write(root.join(format!("content/补给品 {i:02}.json")), "{}")?;
     }
     fs::write(root.join("textures/wing.png"), crate::battle::sprite(false))?;
+    // Opening a specific good image must not decode a different, broken first image.
+    fs::write(root.join("00.op"), library::doc(&crate::samples::probe(), "good")?)?;
+    fs::write(root.join("01.png"), b"corrupt")?;
     let mut s = Nova::landing()?;
     s.title_inset = 78.;
     s.switch_project(lib)?;
     assert!(s.in_workspace());
+    assert_eq!(s.current, "00.op");
+    #[cfg(unix)]
+    {
+        let bad = dir.join("bad:name.png");
+        fs::copy(root.join("textures/wing.png"), &bad)?;
+        assert!(s.import(&bad).is_err());
+        assert!(!root.join("bad:name.png").exists());
+    }
+    let saved = root.join(".forge/Preview.html");
+    fs::create_dir_all(saved.parent().unwrap())?;
+    fs::write(&saved, "unchanged")?;
+    assert!(
+        crate::portable::preview_checked(&s.lib, false, Some((&s.opened_directory, "different"))).is_err()
+    );
+    assert_eq!(fs::read_to_string(&saved)?, "unchanged");
     let mut host = WgpuWindowHost::new_offscreen(1100, 704, 1.)?;
     let view = host.new_entity(|_| s);
     host.mount_root_view(&view);
@@ -172,7 +190,7 @@ fn workspace_interactions() -> Result<()> {
     });
     snap(&mut host, "workspace-image", 1100, 704)?;
     click(&mut host, "ws-open".into())?;
-    assert!(host.read_entity(&view, |s| !s.in_workspace() && s.mode == 1));
+    assert!(host.read_entity(&view, |s| !s.in_workspace() && s.mode == 1 && s.current == "wing.png"));
     click(&mut host, "workbench".into())?;
     ready(&mut host)?;
     let battle = dir.join("battle");
@@ -191,5 +209,25 @@ fn workspace_interactions() -> Result<()> {
     assert!(host.read_entity(&view, |s| s.in_workspace()));
     click(&mut host, ("ws-tool", Module::Battle as usize).into())?;
     assert!(host.read_entity(&view, |s| s.mode == 3 && s.workspace.is_none()));
+    click(&mut host, "workbench".into())?;
+    ready(&mut host)?;
+    click(&mut host, "run-game".into())?;
+    let path = battle.join("nova.json");
+    let mut manifest: serde_json::Value = serde_json::from_slice(&fs::read(&path)?)?;
+    manifest["projectId"] = serde_json::json!("another-project");
+    fs::write(&path, manifest.to_string())?;
+    fs::write(battle.join("game.md"), "changed")?;
+    host.update_entity(&view, |s, _| -> Result<()> {
+        assert!(s.return_mode.is_some());
+        s.last_scan = Instant::now() - Duration::from_secs(2);
+        s.tick()?;
+        assert!(s.check_workspace().is_err());
+        assert!(s.stop_game().is_err());
+        assert!(s.in_workspace() && s.workspace()?.index.is_none());
+        assert!(s.workspace_import(&root.join("textures/wing.png")).is_err());
+        assert!(s.show_workspace().is_err());
+        assert!(!battle.join("wing.png").exists());
+        Ok(())
+    })?;
     Ok(())
 }

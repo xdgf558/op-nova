@@ -138,8 +138,18 @@ fn missing_declared_files_and_corrupt_data_are_actionable() -> Result<()> {
         assert!(c.issues.iter().any(|i| i.code == code && i.detail == details), "{code} {details}");
     }
     assert!(!c.modules.contains(&Module::Station));
+    for (from, to) in
+        [("content/camp.json", "content/bunker.json"), ("content/bunker.json", "content/camp.json")]
+    {
+        assert!(item(&c, from).dependencies.iter().any(|r| r.path == to), "{from} → {to}");
+        assert!(item(&c, to).used_by.iter().any(|r| r.path == from), "{to} ← {from}");
+    }
     fs::write(lib.0.join("web/scene.js"), "")?;
     fs::write(lib.0.join("content/camp.json"), "{")?;
+    fs::create_dir(lib.0.join("textures"))?;
+    fs::write(lib.0.join("textures/ship.png"), "test")?;
+    fs::write(lib.0.join("web/scene.js"), "g.sprite('ship',0,0)")?;
+    assert!(item(&scan(&lib)?, "web/scene.js").dependencies.iter().any(|r| r.path == "textures/ship.png"));
     assert!(scan(&lib)?.issues.iter().any(|i| i.code == "invalid" && i.detail.contains("camp.json")));
     Ok(())
 }

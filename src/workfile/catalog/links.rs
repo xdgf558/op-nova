@@ -119,27 +119,22 @@ impl Builder {
                     }
                 }
             }
-            match crate::portable::has_content(lib) {
-                Err(e) => {
-                    let message = format!("{e:#}");
-                    if !self
-                        .issues
-                        .iter()
-                        .any(|i| i.file == "web.json" && i.code == "missing" && message.contains(&i.detail))
-                    {
-                        self.report("error", "invalid", "web.json", message);
-                    }
+            // Validation answers whether the whole game can run. A broken
+            // dependency should not erase links between unaffected sources.
+            if let Err(e) = crate::portable::has_content(lib) {
+                let message = format!("{e:#}");
+                if !self
+                    .issues
+                    .iter()
+                    .any(|i| i.file == "web.json" && i.code == "missing" && message.contains(&i.detail))
+                {
+                    self.report("error", "invalid", "web.json", message);
                 }
-                Ok(_) => {
-                    for file in array(&config["scripts"]).iter().filter_map(Value::as_str) {
-                        scripts.insert(format!("web/{file}"));
-                    }
-                    for file in array(&config["content"]).iter().filter_map(Value::as_str) {
-                        let path = format!("content/{file}");
-                        if let Some(pack) = self.json(lib, &path, 2 * 1024 * 1024) {
-                            packs.push((path, pack));
-                        }
-                    }
+            }
+            scripts.extend(self.available(&config["scripts"], "web", Kind::Script, 128, 8 * 1024 * 1024));
+            for path in self.available(&config["content"], "content", Kind::Content, 64, 2 * 1024 * 1024) {
+                if let Some(pack) = self.json(lib, &path, 2 * 1024 * 1024) {
+                    packs.push((path, pack));
                 }
             }
             self.packs(&packs);
@@ -149,6 +144,28 @@ impl Builder {
                 self.script(&path, &data);
             }
         }
+    }
+
+    fn available(
+        &self,
+        names: &Value,
+        dir: &str,
+        kind: Kind,
+        count: usize,
+        mut budget: u64,
+    ) -> BTreeSet<String> {
+        let mut available = BTreeSet::new();
+        for name in array(names).iter().take(count).filter_map(Value::as_str) {
+            let path = format!("{dir}/{name}");
+            if let Some(file) = self.files.get(&path)
+                && file.kind == kind
+                && file.bytes <= budget
+                && available.insert(path)
+            {
+                budget -= file.bytes;
+            }
+        }
+        available
     }
 
     fn packs(&mut self, packs: &[(String, Value)]) {
