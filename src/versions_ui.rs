@@ -85,7 +85,23 @@ impl Nova {
                 .items_center()
                 .justify_between()
                 .child(header)
-                .child(action(ico_btn(ROTATE), v, "history-refresh", |s| s.version_request(Request::Load))),
+                .child(
+                    row()
+                        .gap(8.)
+                        .child(action(
+                            if narrow {
+                                ico_btn(FOLDER)
+                            } else {
+                                button(tr("保留原件", "Retained files"), 137., FIELD, FOLDER)
+                            },
+                            v,
+                            "history-retained",
+                            |s| crate::platform::open(crate::workfile::history::retained(&s.lib)?),
+                        ))
+                        .child(action(ico_btn(ROTATE), v, "history-refresh", |s| {
+                            s.version_request(Request::Load)
+                        })),
+                ),
         );
         if narrow {
             let mut tabs = row().gap(8.);

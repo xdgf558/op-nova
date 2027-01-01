@@ -171,3 +171,92 @@ fn broken_entry_can_be_repaired_but_not_installed_as_a_valid_game() -> Result<()
     assert!(Library::open(&lib.0, false).is_ok());
     Ok(())
 }
+
+#[test]
+fn brief_limit_is_checked_at_creation_and_before_commit() -> Result<()> {
+    let (_tmp, lib) = project()?;
+    let start = snapshot(&lib, "working")?;
+    let brief = lib.0.join(design::BRIEF);
+    fs::write(&brief, "x".repeat(5001))?;
+    assert!(snapshot(&lib, "unopenable").is_err());
+    let invalid =
+        restore(&lib, &start.id, &diff(&lib, &start.id)?.current_revision)?.safety_snapshot.unwrap();
+    let before = transfer::project_sources(&lib, false)?;
+    assert!(restore(&lib, &invalid, &diff(&lib, &invalid)?.current_revision).is_err());
+    assert_eq!(transfer::project_sources(&lib, false)?, before);
+    assert!(design::Design::load(&lib)?.active.is_some());
+    Ok(())
+}
+
+#[test]
+fn only_changing_case_restores_both_spellings() -> Result<()> {
+    let (_tmp, lib) = project()?;
+    let name = lib.0.join("content/camp.json");
+    let orig = snapshot(&lib, "lower")?;
+    let other = name.with_file_name("Camp.json");
+    fs::rename(&name, name.with_file_name("tmp.json"))?;
+    fs::rename(name.with_file_name("tmp.json"), &other)?;
+    let review = diff(&lib, &orig.id)?;
+    assert_eq!(review.changes.len(), 2);
+    let undo = restore(&lib, &orig.id, &review.current_revision)?.safety_snapshot.unwrap();
+    let check = |expected: &str| -> Result<()> {
+        let keys = transfer::project_sources(&lib, false)?;
+        assert!(keys.contains_key(Path::new(expected)));
+        Ok(())
+    };
+    check("content/camp.json")?;
+    restore(&lib, &undo, &diff(&lib, &undo)?.current_revision)?;
+    check("content/Camp.json")?;
+    Ok(())
+}
+
+#[test]
+fn missing_parked_original_recovers_from_immutable_object() -> Result<()> {
+    let (_tmp, lib) = project()?;
+    let first = snapshot(&lib, "first")?;
+    let path = lib.0.join(design::BRIEF);
+    fs::write(&path, b"later")?;
+    interrupt_restore(&lib, &first.id)?;
+    let folder = fs::read_dir(history_dir(&lib).join("retained"))?.next().unwrap()?.path();
+    fs::remove_file(folder.join("old-0"))?;
+    let ticket = Recovery::load(&lib)?.unwrap();
+    let blob = history_dir(&lib).join("objects").join(digest(b"later"));
+    fs::remove_file(&blob)?;
+    assert!(ticket.rollback().is_err());
+    assert!(history_dir(&lib).join(PENDING).exists());
+    fs::write(blob, b"later")?;
+    ticket.rollback()?;
+    assert_eq!(fs::read(path)?, b"later");
+    assert!(Recovery::load(&lib)?.is_none());
+    Ok(())
+}
+
+#[test]
+fn held_descriptors_preserve_edits_before_and_after_commit() -> Result<()> {
+    use std::io::Write;
+    for interrupted in [true, false] {
+        let (_tmp, lib) = project()?;
+        let original = snapshot(&lib, "target")?;
+        let path = lib.0.join(design::BRIEF);
+        fs::write(&path, b"existing")?;
+        let mut editor = fs::OpenOptions::new().append(true).open(&path)?;
+        if interrupted {
+            interrupt_restore(&lib, &original.id)?;
+        } else {
+            restore(&lib, &original.id, &diff(&lib, &original.id)?.current_revision)?;
+        }
+        editor.write_all(b" late edit")?;
+        editor.sync_all()?;
+        if interrupted {
+            Recovery::load(&lib)?.unwrap().rollback()?;
+            assert_eq!(fs::read(&path)?, b"existing");
+        }
+        let id = &list(&lib)?.snapshots[0].id;
+        let originals = retained(&lib)?.join(id);
+        assert_eq!(fs::read(originals.join("old-0"))?, b"existing late edit");
+        let index: Value = serde_json::from_slice(&fs::read(originals.join("files.json"))?)?;
+        assert_eq!(index["old-0"], design::BRIEF);
+        assert_eq!(fs::read(History::open(&lib)?.object(&digest(b"existing"))?)?, b"existing");
+    }
+    Ok(())
+}

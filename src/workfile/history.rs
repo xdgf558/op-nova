@@ -164,8 +164,16 @@ pub fn snapshot(lib: &Library, note: &str) -> Result<Snapshot> {
     let store = History::open(lib)?;
     let _lock = store.lib.lock()?;
     let files = store.current()?;
-    active(&store.lib)?.context("Missing workbench content")?;
+    design::Design::load(&store.lib)?.active.context("Missing workbench content")?;
     store.save(files, Cause::Manual, note.trim())
+}
+pub fn retained(lib: &Library) -> Result<PathBuf> {
+    let history = History::open(lib)?;
+    let path = history.base.join("retained");
+    ensure!(present(&path)?, tr("还没有暂存原件", "No retained files yet"));
+    store::directory(&path, false)?;
+    history.lib.verify_opened()?;
+    Ok(path)
 }
 pub fn diff(lib: &Library, id: &str) -> Result<Comparison> {
     let store = History::open(lib)?;

@@ -56,7 +56,8 @@ impl History {
             ensure!(self.current()? == target.files, "Project changed during restore");
             // Validate the installed entry without invoking any project code.
             // A damaged imported snapshot must not leave the editor unable to open.
-            active(&self.lib)?.context("Missing restored project metadata")?;
+            design::Design::load(&self.lib)?.active.context("Missing restored project metadata")?;
+            tx.check_originals()?;
             tx.finish()
         });
         if let Err(error) = result {
@@ -76,7 +77,9 @@ fn ordered(from: &Files, to: &Files) -> Vec<Change> {
     let mut edits = changes(from, to);
     // A missing or unparsable entry can be repaired without losing access
     // to the project identity. The manifest itself is installed last.
-    edits.sort_by_key(|edit| edit.path == FILE);
+    // Remove first so an extension or filename that only changes case is
+    // also restorable on a case-insensitive volume. Rollback runs in reverse.
+    edits.sort_by_key(|edit| (edit.path == FILE, edit.after.is_some(), edit.before.is_none()));
     edits
 }
 
@@ -88,7 +91,9 @@ impl<'a> Transaction<'a> {
         after: &str,
         current: &Record,
     ) -> Result<Self> {
-        let stage = history.base.join(format!("tx-{before}"));
+        let retained = history.base.join("retained");
+        directory(&retained, true)?;
+        let stage = retained.join(before);
         fs::create_dir(&stage)?;
         let journal = Journal {
             directory: history.directory.clone(),
@@ -99,15 +104,30 @@ impl<'a> Transaction<'a> {
         };
         let tx = Self { history, stage, journal, edits };
         let prepared = (|| -> Result<()> {
+            let removed = tx
+                .edits
+                .iter()
+                .filter(|e| e.after.is_none())
+                .map(|e| e.path.to_lowercase())
+                .collect::<HashSet<_>>();
+            let mut names = BTreeMap::new();
             for (i, edit) in tx.edits.iter().enumerate() {
                 let source = history.source(&edit.path, false)?;
                 if edit.before.is_none() {
-                    ensure!(!present(&source)?, "Occupied path {}", edit.path);
+                    ensure!(
+                        !present(&source)? || removed.contains(&edit.path.to_lowercase()),
+                        "Occupied path {}",
+                        edit.path
+                    );
+                } else {
+                    names.insert(format!("old-{i}"), &edit.path);
                 }
                 if let Some(hash) = &edit.after {
+                    names.insert(format!("new-{i}"), &edit.path);
                     copy_checked(&history.object(hash)?, &tx.next(i), hash)?;
                 }
             }
+            write_once(&tx.stage.join("files.json"), &serde_json::to_vec_pretty(&names)?)?;
             ensure!(history.current()? == current.files, "Files changed during preparation");
             history.lib.verify_opened()?;
             tx.check_stage()?;
@@ -129,7 +149,24 @@ impl<'a> Transaction<'a> {
     }
     fn check_stage(&self) -> Result<()> {
         self.history.anchor()?;
+        directory(&self.history.base.join("retained"), false)?;
         ensure!(directory_id(&self.stage)? == self.journal.stage_directory, "Recovery directory changed");
+        Ok(())
+    }
+    fn check_originals(&self) -> Result<()> {
+        self.guard()?;
+        for (i, edit) in self.edits.iter().enumerate() {
+            if let Some(expected) = &edit.before {
+                ensure!(
+                    hash(&self.old(i))? == *expected,
+                    tr_format!(
+                        "原文件 {} 又被修改，已保留在历史原件中",
+                        "Late edit to {}. See retained originals.",
+                        edit.path
+                    )
+                );
+            }
+        }
         Ok(())
     }
     fn guard(&self) -> Result<()> {
@@ -168,6 +205,8 @@ impl<'a> Transaction<'a> {
         Ok(())
     }
     fn rollback(&self) -> Result<()> {
+        self.guard()?;
+        let live = self.history.current()?;
         for (i, edit) in self.edits.iter().enumerate().rev() {
             self.guard()?;
             if present(&self.history.lib.0.join(FILE))? {
@@ -176,37 +215,45 @@ impl<'a> Transaction<'a> {
                     "Project identity changed"
                 );
             }
-            let parked = self.old(i);
-            let next = self.next(i);
-            let dest = self.history.source(&edit.path, false)?;
-            // Never touch a file that this transaction didn't publish or move.
-            if let Some(before) = &edit.before {
-                if !present(&parked)? {
-                    continue;
-                }
-                ensure!(hash(&parked)? == *before, "Parked source changed: {}", edit.path);
-            } else if present(&next)? {
+            // Exact spelling matters when an old and new name resolve to the
+            // same inode. The reverse order removes an installed alias first.
+            let actual = live.get(&edit.path);
+            if actual == edit.before.as_ref() {
                 continue;
             }
-            if present(&dest)? {
-                let actual = hash(&dest)?;
-                if edit.before.as_ref() == Some(&actual) {
-                    continue;
-                }
+            let dest = self.history.source(&edit.path, false)?;
+            let next = self.next(i);
+            if let Some(current) = actual {
                 ensure!(
-                    edit.after.as_ref() == Some(&actual) && !present(&next)?,
+                    edit.after.as_ref() == Some(current) && !present(&next)? && hash(&dest)? == *current,
                     "External edit at {}. Keep a copy and move the conflicting file before retrying recovery.",
                     edit.path
                 );
                 transfer::publish_new(&dest, &next)?;
-                if hash(&next).as_ref().ok() != Some(&actual) {
+                if hash(&next).as_ref().ok() != Some(current) {
                     transfer::publish_new(&next, &dest)?;
-                    bail!("Concurrent edit: {}", edit.path)
+                    bail!("Concurrent edit: {}", edit.path);
                 }
             }
-            if edit.before.is_some() {
-                transfer::publish_new(&parked, &self.history.source(&edit.path, true)?)?;
+            if let Some(expected) = &edit.before {
+                self.guard()?;
+                let dest = self.history.source(&edit.path, true)?;
+                let parked = self.old(i);
+                if present(&parked)? && hash(&parked)? == *expected {
+                    transfer::publish_new(&parked, &dest)?;
+                } else {
+                    // A missing or subsequently edited parked inode is not
+                    // proof that this path was untouched. Use verified bytes.
+                    let temp = self.stage.join(format!("retry-{}", library::stamp()));
+                    copy_checked(&self.history.object(expected)?, &temp, expected)?;
+                    self.guard()?;
+                    transfer::publish_new(&temp, &dest)?;
+                }
             }
+        }
+        let restored = self.history.current()?;
+        for edit in &self.edits {
+            ensure!(restored.get(&edit.path) == edit.before.as_ref(), "Recovery incomplete: {}", edit.path);
         }
         self.finish()
     }
@@ -217,14 +264,9 @@ impl<'a> Transaction<'a> {
             "Project identity changed"
         );
         fs::remove_file(self.history.base.join(PENDING))?;
-        // Delete only our own files. Unexpected files in the stage are retained.
-        if self.check_stage().is_ok() {
-            for i in 0..self.edits.len() {
-                let _ = fs::remove_file(self.old(i));
-                let _ = fs::remove_file(self.next(i));
-            }
-            let _ = fs::remove_dir(&self.stage);
-        }
+        // Another process can keep writing an open handle after the final
+        // hash check, even after this call returns. Keep the detached inodes
+        // and their path map separate from immutable history objects.
         Ok(())
     }
 }
@@ -284,14 +326,15 @@ fn recover(lib: &Library, confirmed: &Journal) -> Result<Value> {
     history.check_meta(&before)?;
     history.check_meta(&after)?;
     let edits = ordered(&before.files, &after.files);
-    let stage = history.base.join(format!("tx-{}", journal.before));
+    let stage = history.base.join("retained").join(&journal.before);
     let tx = Transaction { history: &history, stage, journal, edits };
     tx.guard()?;
     if present(&lib.0.join(FILE))? {
         ensure!(manifest(lib)?.is_some_and(|m| m.project_id == history.project), "Project changed");
     } else {
-        let i = tx.edits.iter().position(|e| e.path == FILE).context("Missing project metadata")?;
-        ensure!(hash(&tx.old(i))? == before.files[FILE], "Missing original project metadata");
+        // The process may have stopped between the two exclusive moves.
+        // The saved manifest and directory were verified above.
+        ensure!(tx.edits.iter().any(|e| e.path == FILE), "Missing project metadata");
     }
     tx.rollback()?;
     Ok(json!({"recovered":true,"safetySnapshot":tx.journal.before}))

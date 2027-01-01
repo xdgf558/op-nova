@@ -24,7 +24,7 @@ pub enum Request {
     Restore,
 }
 enum Reply {
-    Loaded(Timeline, Option<Comparison>, bool),
+    Loaded(Timeline, usize, Result<Option<Comparison>>, bool),
     Restored(usize),
 }
 impl Versions {
@@ -80,8 +80,10 @@ impl Versions {
                     .iter()
                     .find(|item| Some(&item.id) == wanted.as_ref())
                     .or_else(|| list.snapshots.first());
-                let comparison = chosen.map(|item| history::diff(&lib, &item.id)).transpose()?;
-                Ok(Reply::Loaded(list, comparison, save))
+                let selected =
+                    chosen.and_then(|c| list.snapshots.iter().position(|x| x.id == c.id)).unwrap_or(0);
+                let comparison = chosen.map(|item| history::diff(&lib, &item.id)).transpose();
+                Ok(Reply::Loaded(list, selected, comparison, save))
             };
             let _ = tx.send(run());
         }));
@@ -147,14 +149,20 @@ impl Nova {
         };
         panel.pending = None;
         match result {
-            Ok(Reply::Loaded(list, comparison, save)) => {
-                panel.selected = list
-                    .snapshots
-                    .iter()
-                    .position(|s| comparison.as_ref().is_some_and(|c| c.snapshot == s.id))
-                    .unwrap_or(0);
+            Ok(Reply::Loaded(list, selected, comparison, save)) => {
                 panel.list = list;
-                panel.comparison = comparison;
+                panel.selected = selected;
+                match comparison {
+                    Ok(diff) => panel.comparison = diff,
+                    Err(e) => {
+                        panel.comparison = None;
+                        panel.details = false;
+                        panel.error = Some(tr_format!(
+                            "快照不可用，请选择其他快照 · {e:#}",
+                            "Choose another snapshot · {e:#}"
+                        ));
+                    }
+                }
                 panel.change = 0;
                 if save {
                     panel.note.clear();
@@ -162,11 +170,7 @@ impl Nova {
                 }
             }
             Ok(Reply::Restored(n)) => {
-                self.check_workspace()?;
-                self.switch_project(self.lib.clone())?;
-                if !self.in_workspace() {
-                    self.show_workspace()?;
-                }
+                self.reload_workspace()?;
                 self.note(tr_format!(
                     "已恢复 {n} 个文件，恢复前的版本已保存",
                     "Restored {n} files. Previous version saved."
@@ -179,6 +183,23 @@ impl Nova {
             }
         }
         Ok(true)
+    }
+    // A successful replacement invalidates all cached editors. If the
+    // directory changed again, don't leave any stale tools accessible.
+    pub(super) fn reload_workspace(&mut self) -> Result<()> {
+        let reload = (|| -> Result<()> {
+            self.check_workspace()?;
+            self.switch_project(self.lib.clone())?;
+            if !self.in_workspace() {
+                self.show_workspace()?;
+            }
+            Ok(())
+        })();
+        if reload.is_err() {
+            self.workspace = None;
+            self.show_center(true)?;
+        }
+        reload
     }
     pub(super) fn version_key(
         &mut self,

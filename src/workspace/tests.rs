@@ -265,6 +265,25 @@ fn workspace_interactions() -> Result<()> {
         ready(&mut host)?;
         assert_eq!(fs::read(&edited)?, saved);
         assert!(host.read_entity(&view, |s| s.in_workspace()));
+        // Losing one object in the newest snapshot must not strand a
+        // healthy older version behind a failed initial comparison.
+        let brief = root.join("game.md");
+        let private = b"object that will be lost";
+        fs::write(&brief, private)?;
+        workfile::history::snapshot(&project, "broken")?;
+        fs::write(&brief, &original)?;
+        fs::remove_file(root.join(".forge/history/objects").join(workfile::digest(private)))?;
+        click(&mut host, "ws-history".into())?;
+        ready(&mut host)?;
+        assert!(host.read_entity(&view, |s| {
+            let p = s.versions().unwrap();
+            p.comparison.is_none() && p.error.is_some() && p.list.snapshots.len() >= 2
+        }));
+        click(&mut host, ("history-item", 1).into())?;
+        ready(&mut host)?;
+        assert!(host.read_entity(&view, |s| s.versions().unwrap().comparison.is_some()));
+        click(&mut host, "history-back".into())?;
+        ready(&mut host)?;
     }
     click(&mut host, ("ws-tool", Module::Design as usize).into())?;
     assert!(!host.read_entity(&view, |s| s.in_workspace()));
