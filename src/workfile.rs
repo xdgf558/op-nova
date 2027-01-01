@@ -48,7 +48,7 @@ pub struct Manifest {
     pub save_version: u32,
 }
 
-fn identifier(value: &str) -> bool {
+pub(crate) fn identifier(value: &str) -> bool {
     (1..=80).contains(&value.len())
         && value.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_".contains(&b))
 }

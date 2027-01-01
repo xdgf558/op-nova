@@ -106,7 +106,7 @@ fn story_controls_and_invalid_branches() -> Result<()> {
         {"title":"错过","text":"电车开走了。","choices":[]}
     ]}))?;
     let mut state = Nova::initialize(lib.clone(), true)?;
-    state.start_session("夜班车".into(), game.clone(), Default::default())?;
+    state.start_session("夜班车".into(), game.clone(), Default::default(), Default::default())?;
     let press = |app: &mut Nova, k: Key| crate::desktop::key(app, &k, None, ModifiersState::empty());
     press(&mut state, Key::Character("2".into()))?;
     assert_eq!(state.session.as_ref().unwrap().scene, 2);

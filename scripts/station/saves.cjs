@@ -92,4 +92,22 @@ assert.equal(writes, 1);
 assert.throws(() => makeSaves({ ...opts, validate: async () => true }).save(current.data), /synchronous/);
 assert.throws(() => makeSaves({ ...opts, migrations: { 0: async () => { throw Error("not sync"); } } }).migrate(legacy), /synchronous/);
 assert.throws(() => makeSaves({ ...opts, storage: { getItem: () => null, setItem: () => false } }).save(current.data), /refused/);
+{
+  let value=null;
+  const options={...opts,storage:{getItem(){return value;},setItem(k,s){value=s;}}};
+  const first=makeSaves(options,true), second=makeSaves(options,true);
+  assert.equal(first.load(),null);
+  assert.equal(second.load(),null);
+  first.save(current.data);
+  const prior=value;
+  assert.throws(()=>second.save({...current.data,day:7}),/changed/);
+  assert.equal(value,prior);
+  assert.deepEqual(second.load(),current);
+  second.save({...current.data,day:8});
+  second.save({...current.data,day:9});
+  assert.throws(()=>first.save(current.data),/changed/);
+  value=null;
+  assert.throws(()=>second.save(current.data),/changed/);
+  assert.equal(value,null);
+}
 console.log("Save migration, fourth bunker, JSON isolation, previous save and failure checks passed.");

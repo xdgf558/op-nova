@@ -22,4 +22,6 @@ fi
 node scripts/check-runtime.cjs "$bin"
 node scripts/check-station-web.cjs "$bin"
 node scripts/check-station-04.cjs "$bin"
+node scripts/check-station-04.cjs "$bin" --workbench
+node scripts/check-runtime-services.cjs "$bin"
 node tools/station-map/check.cjs

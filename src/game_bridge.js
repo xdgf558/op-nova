@@ -1,6 +1,6 @@
 // Restricted immediate-mode drawing surface. Coordinates are logical world units.
 // Game state lives inside the project's closure and survives between frames.
-(() => {
+((profile,roles,readSlot,writeSlot) => {
     "use strict";
     const encode = JSON.stringify, decode = JSON.parse;
     const output = [];
@@ -9,7 +9,7 @@
         if (output.length >= 16384) throw new RangeError("Frame command budget exceeded");
         output.push(parts);
     }
-    const art = new Set(__NOVA_ASSETS__);
+    const art = new Set(decode(roles));
     function ray(map, x, y, angle, far=40) {
         let dx = Math.cos(angle), dy = Math.sin(angle);
         let i = Math.floor(x), j = Math.floor(y);
@@ -47,8 +47,25 @@
         const t=(planeY-cam.y)/dy;
         return {x:cam.x+dx*t,z:cam.z+dz*t};
     }
+    const capabilities=Object.freeze(decode(profile));
     const memStore=Object.create(null);
+    function save(key,v) {
+        try {
+            const k=String(key), data=typeof v==="string"?v:encode(v);
+            if (typeof data !== "string") return false;
+            if (capabilities.saveVersion>0) return writeSlot(k,data);
+            memStore[k]=data;
+            return true;
+        } catch (_) { return false; }
+    }
+    function load(key) {
+        try {
+            const k=String(key);
+            return capabilities.saveVersion>0?(readSlot(k)??null):memStore[k]??null;
+        } catch (_) { return null; }
+    }
     const gfx=Object.freeze({
+        capabilities,
         width:W, height:H, isWeb:false, has:role=>art.has(role), ray,
         camera,project,unprojectY,
         actor:(id,x,y,z,opt={})=>emit("actor",String(id),x,y,z,opt.yaw??0,opt.height??1.82,opt.runSpeed??0,opt.weapon??"none",!!opt.fire,opt.color??"#556777"),
@@ -76,10 +93,9 @@
         text:(label,x,y,size=18,color="#ffffff",align="left")=>emit("text",String(label).slice(0,96),x,y,size,color,align),
         sprite:(role,x,y,w,h=w,angle=0)=>emit("sprite",String(role).slice(0,40),x,y,w,h,angle),
         sfx:()=>{}, bgm:()=>{}, setVolumes:()=>{},
-        save:(k,v)=>{memStore[k]=typeof v==="string"?v:encode(v);return true;},
-        load:(k)=>memStore[k]??null,
+        save,load,
         copy:()=>false,
-        finish:(won,message)=>{if(!done)done=[!!won,String(message).slice(0,50)];}
+        finish:(won,message="")=>{if(!done)done=[!!won,Array.from(String(message).slice(0,100)).slice(0,50).join("")];}
     });
     const step=(() => {
         __NOVA_PROGRAM__
@@ -90,4 +106,4 @@
         step(dt,decode(keys),gfx);
         return encode([output,done]);
     };
-})()
+})

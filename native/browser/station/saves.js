@@ -2,7 +2,7 @@
 
 // One synchronous storage slot. Migration is pure with respect to storage:
 // the game chooses when a loaded save is ready to replace its predecessor.
-function makeSaves({ version, migrations = {}, validate, storage, key }) {
+function makeSaves({ version, migrations = {}, validate, storage, key }, protectChanges = false) {
   const validVersion = n => Number.isSafeInteger(n) && n >= 0;
   const own = (obj, k) => Object.prototype.hasOwnProperty.call(obj, k);
   if (!validVersion(version)) throw new TypeError("Invalid save version");
@@ -76,20 +76,33 @@ function makeSaves({ version, migrations = {}, validate, storage, key }) {
     return checked(data);
   }
 
-  function load() {
+  // The scoped workbench API remembers only successful reads and writes.
+  // Older standalone hosts retain their original last-writer behavior.
+  let observed = null;
+  function read() {
     if (!storage || typeof key !== "string" || !key.trim()) {
       throw new Error("Save storage and a non-empty key are required");
     }
     const raw = sync(storage.getItem(key));
     // Empty strings, truncated JSON and corrupt envelopes must block a write.
-    return raw === null ? null : migrate(raw);
+    const value = raw === null ? null : migrate(raw);
+    const revision = protectChanges && raw !== null && typeof raw !== "string"
+      ? JSON.stringify(copy(raw)) : raw;
+    return { value, revision };
+  }
+  function load() {
+    const { value, revision } = read();
+    if (protectChanges) observed = revision;
+    return value;
   }
 
   function save(data) {
     const next = checked(copy(data));
     const encoded = JSON.stringify(next);
-    load(); // Re-read just before committing, even if the caller loaded earlier.
+    const { revision } = read();
+    if (protectChanges && revision !== observed) throw new Error("Save changed in another session");
     if (sync(storage.setItem(key, encoded)) === false) throw new Error("Save write refused");
+    if (protectChanges) observed = encoded;
     return next;
   }
 
