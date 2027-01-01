@@ -9,7 +9,7 @@ OP Nova 编辑器支持 Apple 芯片 Mac、Windows x64 与 Linux x86-64。点击
 ## 回合制项目的命令行
 
 ```sh
-nova="$PWD/out/OP Nova.app/Contents/MacOS/op-nova"
+nova="$PWD/out/stationcat-0.5.0/OP Nova 站猫版.app/Contents/MacOS/op-nova"
 project="$(mktemp -d)/Orbital Defense"
 cp -R examples/orbital-defense "$project"
 "$nova" --project "$project" package '{"target":"windows"}'

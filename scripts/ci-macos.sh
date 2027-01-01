@@ -4,6 +4,7 @@ cd "$(dirname "$0")/.."
 export MACOSX_DEPLOYMENT_TARGET=14.0
 export RUSTFLAGS="--remap-path-prefix=$HOME=/home --remap-path-prefix=$PWD=/src"
 export OP_NOVA_HOME="$(mktemp -d)"
+unset OP_NOVA_STATIONCAT
 test "$(uname -m)" = arm64
 mkdir -p out/ci
 version=$(awk -F'"' '/^version = /{print $2;exit}' Cargo.toml)
@@ -25,3 +26,8 @@ codesign --verify --strict --deep "$app"
 cp out/OP-Nova-macOS-arm64.zip "out/ci/OP-Nova-v$version-macOS-arm64.zip"
 git archive --format=tar.gz --prefix="op-nova-$version/" -o "out/ci/OP-Nova-v$version-source.tar.gz" HEAD
 git rev-parse HEAD >out/ci/COMMIT
+# Exercise the local handoff on stable versions without adding files to the
+# generic editor artifact or invoking a publication workflow.
+if [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+    python3 scripts/package-stationcat.py "$OP_NOVA_HOME/StationCat"
+fi

@@ -1,9 +1,9 @@
 <p align="center"><img src="assets/nova.png" alt="OP Nova" width="104"></p>
-<h1 align="center">OP Nova · 星启</h1>
+<h1 align="center">OP Nova · 站猫工作台 0.5.0</h1>
 <p align="center">面向 2D 和 3D 游戏的 AI 原生游戏引擎。和 AI 在同一个项目里设计玩法、制作素材、试玩和打包。</p>
 
 <p align="center">
-  <a href="https://github.com/ZSeven-W/op-nova/releases/tag/v0.2.1">下载 v0.2.1</a> ·
+  <a href="docs/station-05-start.md">安装和试玩</a> ·
   <a href="README.en.md">English</a> ·
   <a href="examples/orbital-defense">示例工程</a> ·
   <a href="docs/scheduling.md">模型调度</a> ·
@@ -11,24 +11,29 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/ZSeven-W/op-nova/actions/workflows/ci.yml"><img alt="Build and test" src="https://github.com/ZSeven-W/op-nova/actions/workflows/ci.yml/badge.svg?branch=main"></a>
-  <a href="https://github.com/ZSeven-W/op-nova/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/ZSeven-W/op-nova?color=8054ed"></a>
+  <a href="https://github.com/xdgf558/op-nova/actions/workflows/ci.yml"><img alt="Build and test" src="https://github.com/xdgf558/op-nova/actions/workflows/ci.yml/badge.svg?branch=dev%2Fstationcat-0.5"></a>
   <a href="LICENSE"><img alt="MIT" src="https://img.shields.io/badge/license-MIT-29aa92"></a>
 </p>
 
-**站猫工作台 0.5 开发版** · [新建和备份项目、按 F5 试玩、在构建中心打包并校验](docs/station-05.md) · [经营小游戏《潮汐港》](examples/harbor-shift) · [内容包、地图工坊与存档迁移](docs/station-04.md) · [Web 渲染与 Toy 适配](docs/station-web.md)。下方下载链接指向上游发行版。
+**站猫工作台 0.5.0** · [新建和备份项目、按 F5 试玩、在构建中心打包并校验](docs/station-05.md) · [经营小游戏《潮汐港》](examples/harbor-shift) · [内容包、地图工坊与存档迁移](docs/station-04.md) · [Web 渲染与 Toy 适配](docs/station-web.md)。下方下载链接指向上游发行版。
 
-![在引擎内试玩《星潮突围》](docs/screenshots/survival.jpg)
+![《潮汐港》试玩中的码头仓库和两页委托](docs/screenshots/harbor-zh.png)
 
-**v0.2.1 可以从描述生成可玩的游戏。** 写下玩家要做的事、世界规则与胜负条件，Nova 会设计操作、交互和关卡逻辑。你可以直接按 F5 试玩，再让 AI 补齐场景和角色。现有回合制项目和内置示例仍可打开。
+**在项目中心新建一个游戏，按 F5 试玩。** 写下玩家要做的事、世界规则与胜负条件，Nova 会设计操作、交互和关卡逻辑。你可以直接按 F5 试玩，再让 AI 补齐场景和角色。现有回合制项目和内置示例仍可打开。
 
 可视化编辑器、CLI 和 15 个 MCP 工具读写同一项目。可以为策划、生图、建模和战斗脚本[分别指定模型](docs/scheduling.md)。
 
 引擎用 Rust 编写。[Jian UI](https://github.com/ZSeven-W/jian) 提供编辑器界面和 3D 视口，[OP Studio](https://github.com/ZSeven-W/op-studio) 提供模型编辑与导出能力。
 
-**切换语言**　在启动页点击「语言」，或在项目菜单选择「Language / 语言」，即可切换并保存到本机。默认跟随系统，中文系统显示简体中文，其他系统显示英文。新建示例和内置 AI 提示会跟随所选语言，已有项目内容和文件名保持原样。
+**切换语言**　在项目中心点击右上角「English / 中文」，或在项目菜单选择「Language / 语言」，即可切换并保存到本机。默认跟随系统，中文系统显示简体中文，其他系统显示英文。新建示例和内置 AI 提示会跟随所选语言，已有项目内容和文件名保持原样。
 
-## 下载 OP Nova 0.2.1
+## 获取站猫工作台
+
+从站猫版交付目录选择对应平台的编辑器，或[从源码构建](#从源码构建)。随包的两个小游戏可以直接在浏览器离线试玩。详见[开始使用](docs/station-05-start.md)与[版本说明](docs/release-notes.md)。
+
+<details>
+<summary>原版 OP Nova 0.2.1 历史下载</summary>
+
 
 | 电脑 | 编辑器本体 | 怎么启动 |
 | --- | --- | --- |
@@ -36,13 +41,15 @@
 | Windows 10/11 · x64 | [Windows ZIP](https://github.com/ZSeven-W/op-nova/releases/download/v0.2.1/OP-Nova-v0.2.1-Windows-x64.zip) | 完整解压，保留 Resources 文件夹，双击 OP Nova.exe |
 | Linux · x86-64 | [Linux tar.gz](https://github.com/ZSeven-W/op-nova/releases/download/v0.2.1/OP-Nova-v0.2.1-Linux-x64.tar.gz) | 在图形桌面解压，进入 op-nova 文件夹运行 ./op-nova |
 
-[版本说明](docs/release-notes.md) · [构建源码](https://github.com/ZSeven-W/op-nova/releases/download/v0.2.1/OP-Nova-v0.2.1-source.tar.gz) · [SHA-256 校验文件](https://github.com/ZSeven-W/op-nova/releases/download/v0.2.1/SHA256SUMS)
+[构建源码](https://github.com/ZSeven-W/op-nova/releases/download/v0.2.1/OP-Nova-v0.2.1-source.tar.gz) · [SHA-256 校验文件](https://github.com/ZSeven-W/op-nova/releases/download/v0.2.1/SHA256SUMS)
 
 Mac 版采用临时签名，未经 Apple 公证。Windows 版未签名。Linux 版以 Ubuntu 24.04 为构建环境，需要 Vulkan 或 OpenGL 驱动和中文字体。文件对话框使用 zenity，打开文件依赖 xdg-utils，剪贴板使用 wl-clipboard 或 xclip。
 
+</details>
+
 ## 在引擎里试玩《星潮突围》
 
-点首页的「星潮突围」，或在项目菜单里选「试玩 · 星潮突围」。驾驶战机冲出包围，收集绿色晶体升级。武器会自动瞄准附近敌人，机头跟随移动方向。
+在项目中心新建「星潮突围」项目并按 F5，或在项目菜单里选「试玩 · 星潮突围」。驾驶战机冲出包围，收集绿色晶体升级。武器会自动瞄准附近敌人，机头跟随移动方向。
 
 | 操作 | 按键 |
 | --- | --- |
@@ -62,7 +69,7 @@ Mac 版采用临时签名，未经 Apple 公证。Windows 版未签名。Linux �
 ![轨道防线的 3D 战斗编辑器](docs/screenshots/battle.png)
 
 
-1. 首页选 **2D** 或 **3D**，打开左上角项目菜单，选「打开示例 · 轨道防线」。每次创建独立副本，原项目保持不变。无需模型账号。
+1. 在项目中心新建 **轨道防线 · 2D** 或 **轨道防线 · 3D**，然后进入「战斗」工具。每次创建独立副本，原项目保持不变。无需模型账号。
 2. 按 **F8** 或点击「演示」进入沉浸回放。引擎实时计算通关路线，依次迎战巡弋哨兵、干扰者和赤曜母舰。原始关卡在第 11 回合获胜，还剩 33 点生命。
 3. 用 **1、2、3** 接管战斗，选择脉冲射击、折光护盾或星核过载。按 **Esc** 回编辑器，**Tab** 切换沉浸试玩。修改技能后再次演示，回放会使用新的战斗规则。
 4. 在「3D」里调整母舰的装甲和炮口，或在「战斗」里替换背景。点「通关测试与画面验收」导出关键画面。确认后点「应用脚本」和「打包应用」。
@@ -72,14 +79,14 @@ Mac 版采用临时签名，未经 Apple 公证。Windows 版未签名。Linux �
 想录一段演示视频，可以直接录制 F8 回放，也可以用 [录制脚本](scripts/record-demo.py) 从引擎导出 1080p、30 fps 的 MP4。默认录制《星潮突围》。指定 `--demo orbital` 则展示制作清单、可编辑的 3D 飞行器、2D 与 3D 战场和完整通关过程。脚本需要 Python 3 和 FFmpeg。
 
 ```sh
-python3 scripts/record-demo.py --binary "out/OP Nova.app/Contents/MacOS/op-nova" --output star.mp4
+python3 scripts/record-demo.py --binary "out/stationcat-0.5.0/OP Nova 站猫版.app/Contents/MacOS/op-nova" --output star.mp4
 ```
 
 [游戏设定](examples/orbital-defense/game.md) · [战斗脚本](examples/orbital-defense/battle.json) · [通关记录](examples/orbital-defense/solution.json)。测试和验收流程参考了 [Ember Forge](https://github.com/Kayshen-X/ember-forge-codex)。
 
 ### 从 OP Forge 升级
 
-安装 **OP Nova.app** 后直接打开即可。若尚未创建同名的新项目目录或配置目录，星启会分别沿用旧项目和模型设置，原文件保留在原位。自选项目仍可从项目菜单打开。已接入外部 MCP 客户端的用户，请在「开发者工具」重新复制配置，更新应用路径。
+安装 **OP Nova 站猫版.app** 后直接打开即可。若尚未创建同名的新项目目录或配置目录，星启会分别沿用旧项目和模型设置，原文件保留在原位。自选项目仍可从项目菜单打开。已接入外部 MCP 客户端的用户，请在「开发者工具」重新复制配置，更新应用路径。
 
 ## 从游戏设定开始
 
@@ -90,7 +97,7 @@ python3 scripts/record-demo.py --binary "out/OP Nova.app/Contents/MacOS/op-nova"
 3. 点 **生成美术** 预览任务和工具。确认开始后按角色绑定生成结果。独立任务支持 1–5 路并行，同一个工具也可以同时生成多项。每次调用可能使用服务额度。
 4. 新的脚本项目支持打包为当前桌面系统的独立应用。原有回合关卡请先在战斗页点击「应用脚本」，再使用下方跨端导出功能。
 
-项目的 `plan.json` 保存玩法和制作清单。脚本在 QuickJS 中运行，使用引擎提供的输入、绘图和结算接口。仅运行可信项目。设计变更后，旧脚本和示例关卡不会自动代替缺失的玩法。
+工作台工程中，`plan.json` 保留设计草稿和制作清单。当前玩法以 `game.json` 和其引用的脚本为准，在「提案」页确认后才会采用新的策划结果。脚本在 QuickJS 中运行，使用引擎提供的输入、绘图和结算接口。仅运行可信项目。设计变更后，旧脚本和示例关卡不会自动代替缺失的玩法。
 
 ### 用参考画面开始
 
@@ -148,21 +155,26 @@ python3 scripts/record-demo.py --binary "out/OP Nova.app/Contents/MacOS/op-nova"
 
 ## 从源码构建
 
-需要 Git、Rust stable、Xcode 和 Python 3。要把 Windows 播放器内置到工坊中，还需 Zig 0.15.2。首次构建会下载固定提交的公开依赖，放在 `.deps`。无需预先安装 OP Studio 或克隆相邻仓库。
+需要 Git、Rust stable、Xcode 和 Python 3。可从同版本的 CI 取得两个播放器，解压到 `out/players` 后再构建。也可以用 Zig 0.15.2 单独内置 Windows 播放器。首次构建会下载固定提交的公开依赖，放在 `.deps`。无需预先安装 OP Studio 或克隆相邻仓库。
 
 ```sh
-git clone https://github.com/ZSeven-W/op-nova.git
+git clone --branch dev/stationcat-0.5 https://github.com/xdgf558/op-nova.git
 cd op-nova
-scripts/bundle.sh
-open "out/OP Nova.app"
+OP_NOVA_STATIONCAT=1 scripts/bundle.sh
+open "out/stationcat-0.5.0/OP Nova 站猫版.app"
 ```
 
 在 Ubuntu 上从源码构建 0.5 编辑器还需安装 pkg-config 和 libasound2-dev。Windows 和 Linux 的源码构建步骤见[导出指南](docs/exports.md)。只编译或测试 Rust 代码时，先执行 `scripts/prepare.sh`。已有上游仓库时可设置 `OP_REPO` 和 `JIAN_REPO` 指向本地 Git 仓库。外部精修可通过 `OP_STUDIO_BIN` 指定 OP Studio 可执行文件。
 
 ```sh
+cargo build --release --locked
 cargo test --release --locked
-python3 scripts/integration.py target/release/op-nova
-python3 scripts/check-dispatch.py target/release/op-nova
+cargo clippy --locked --all-targets -- -D warnings
+nova="${CARGO_TARGET_DIR:-target}/release/op-nova"
+python3 scripts/integration.py "$nova"
+python3 scripts/check-dispatch.py "$nova"
+python3 scripts/check-workbench.py "$nova"
+bash scripts/check-station.sh --unit
 ```
 
 ### 性能分析
@@ -173,10 +185,10 @@ python3 scripts/check-dispatch.py target/release/op-nova
 
 ### CLI 与 MCP
 
-新用户的默认项目位于 `~/Documents/OP Nova/设计实验室`。下列命令在示例的副本上运行，不需要模型账号。
+项目中心默认在 `~/Documents/OP Nova/Projects` 创建新项目。原设计实验室仍使用 `~/Documents/OP Nova/设计实验室`。下列命令在示例的副本上运行，不需要模型账号。
 
 ```sh
-nova="$PWD/out/OP Nova.app/Contents/MacOS/op-nova"
+nova="$PWD/out/stationcat-0.5.0/OP Nova 站猫版.app/Contents/MacOS/op-nova"
 projects="$(mktemp -d)"
 "$nova" --project "$projects" demo 3D
 project="$projects/轨道防线"
@@ -207,11 +219,13 @@ Apple 端使用 Swift 和 SceneKit，Android 端使用 Java 和 OpenGL ES。Andr
 
 ## 自动构建与发布
 
+本地站猫交付包由[打包脚本](scripts/package-stationcat.py)从单次提交生成。参阅[交付包构建](docs/station-05.md#交付包构建)。该命令只在本机输出，不创建标签或公开发布。
+
 [构建和测试](.github/workflows/ci.yml) 在 GitHub 托管的 Apple 芯片 Mac、Windows 和 Linux 上从源码构建编辑器。测试会启动原生播放器、在 Chrome 回放离线战斗，并检查微信页面逻辑。
 
 [发布工作流](.github/workflows/release.yml) 要求同一提交的托管构建和跨平台测试全部通过。Release 只提供三端编辑器、对应源码和校验文件。示例可从引擎内直接打开。重打包保留原 Git 标签，获取本次构建的源码请使用独立的源码压缩包。
 
-[CI 运行记录](https://github.com/ZSeven-W/op-nova/actions/workflows/ci.yml) · [发布记录](https://github.com/ZSeven-W/op-nova/actions/workflows/release.yml)
+[CI 运行记录](https://github.com/xdgf558/op-nova/actions/workflows/ci.yml) · [发布记录](https://github.com/xdgf558/op-nova/actions/workflows/release.yml)
 
 ## 许可与素材
 

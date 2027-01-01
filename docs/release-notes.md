@@ -1,3 +1,20 @@
+## OP Nova 站猫工作台 0.5.0
+
+[安装和试玩](station-05-start.md) · [工程与命令行指南](station-05.md) · [潮汐港源码](../examples/harbor-shift)
+
+从项目中心新建游戏，选择主脚本或资源，按 F5 试玩，在「历史」里留存一个能玩的版本，再从「打包」检查平台和生成文件。项目、编辑器和游戏进度采用独立的版本字段。0.4 工程可通过升级副本继续制作，旧版应用与原目录请单独保留。
+
+- 六种起点包括空白工程、轨道防线 2D 与 3D、四号地堡、星潮突围和原创经营小游戏潮汐港。通过[本地打包脚本](station-05.md#交付包构建)生成的交付目录另附潮汐港与四号地堡的离线网页版和可编辑示例。
+- 资源索引提供搜索、双向引用和缺失检查。快照、差异和恢复覆盖可编辑工程内容。AI 玩法、战斗、数值提案由开发者审阅后决定是否采用。
+- 脚本运行时加入进度隔离、音频、结算和重玩。构建中心提供按项目类型的预检、构建记录和主产物校验。脚本工程支持 Web 与当前桌面原型，完整地图玩法使用 Web。
+- 站猫版采用手动安装。macOS 采用临时签名，Windows 编辑器未签名。Android 游戏包使用调试签名，iOS 真机包需要后续签名。Steam 接入、联机服务器和商店发布仍需另行准备。
+
+### StationCat 0.5.0
+
+Create a project, press **F5**, save a snapshot and review changes before building. The workbench tracks asset references, separates drafts from playable files and records exports. Start with Harbor Shift for a standalone 2D game or Bunker Four for a Web project with an offline map editor. Keep the previous installation and upgrade a copy of any legacy project. StationCat updates are manual. Export targets depend on the game type and available tools.
+
+---
+
 ## OP Nova · 星启 0.2.1
 
 ### 一句话和一张截图就能开始
