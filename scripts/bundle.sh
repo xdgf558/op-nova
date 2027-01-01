@@ -7,7 +7,7 @@ test -n "$version"
 export MACOSX_DEPLOYMENT_TARGET=14.0
 test "$(uname -m)" = arm64 || { echo "Apple silicon is required." >&2; exit 1; }
 cargo build --release --locked
-binary=target/release/op-nova
+binary="${CARGO_TARGET_DIR:-target}/release/op-nova"
 output=out
 name="OP Nova"
 identifier=studio.opforge.editor
