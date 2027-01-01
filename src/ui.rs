@@ -158,6 +158,7 @@ fn action(
                 if s.center.as_ref().is_some_and(|c| c.worker.is_some())
                     || s.versions().is_some_and(|p| p.busy())
                     || s.inbox().is_some_and(|p| p.busy())
+                    || s.builds().is_some_and(|p| p.busy())
                 {
                     return;
                 }

@@ -178,8 +178,43 @@ def check(tmp):
             moves = json.loads(solutions.read_text(encoding="utf-8"))["solution"]
             final = call(dest, "battle", dict(op="simulate", actions=moves))
             assert final["outcome"] == 1 and final["state"]["hp"] == 33
+        before_check = snapshot(dest)
+        call(dest, "project", dict(op="preflight", projectId=False), fail=True)
+        check = call(dest, "project", dict(op="preflight", projectId=project_id))
+        assert check["kind"] == kind and check["draftChanged"]
+        assert len(check["sourceHash"]) == len(check["revision"]) == 64
+        assert not call(dest, "project", dict(op="builds"))["items"]
+        assert snapshot(dest) == before_check and not (dest / "Builds").exists()
+        targets = {t["target"]: t for t in check["targets"]}
+        assert len(targets) == 8 and targets["web"]["ready"] == (mode not in ("survival", "blank"))
+        for t in targets.values():
+            assert t["ready"] == (not t["problem"]) and (t["enabled"] or not t["ready"])
         if mode not in ("survival", "blank"):
-            info = call(dest, "package", {"target": "web"})
+            request = dict(target="web", projectId=project_id, expectedRevision=check["revision"])
+            call(dest, "package", dict(request, projectId="different"), fail=True)
+            brief.write_bytes(b"changed")
+            call(dest, "package", request, fail=True)
+            brief.write_bytes(intended)
+            assert not (dest / "Builds").exists()
+            info = call(dest, "package", request)
+            output = Path(info["path"])
+            record = info["build"]
+            assert record["projectId"] == project_id and record["sourceHash"] == check["sourceHash"]
+            assert record["version"] == check["version"] and record["engineVersion"] == check["engineVersion"]
+            assert record["id"] == output.parent.name and record["artifact"] == output.name
+            assert output.parent.parent.resolve() == (dest / "Builds").resolve()
+            assert not list(output.parent.parent.glob(".publishing-*"))
+            assert record["bytes"] == output.stat().st_size and record["files"] == 1
+            assert record["sha256"] == hashlib.sha256(output.read_bytes()).hexdigest()
+            assert call(dest, "project", dict(op="builds")) == dict(items=[record], unreadable=0)
+            assert call(dest, "project", dict(op="preflight")) == check
+            verify = dict(op="verifyBuild", id=record["id"])
+            assert call(dest, "project", verify) == dict(path=info["path"], verified=True, id=record["id"])
+            for key in ("preview", "mapEditor", "folder"):
+                if info.get(key):
+                    path = Path(info[key])
+                    assert path.parent == output.parent and path.exists()
+            assert json.loads((output.parent / "build.json").read_bytes()) == info
             with zipfile.ZipFile(info["path"]) as z:
                 assert not z.testzip()
                 assert all(".forge" not in name for name in z.namelist())
@@ -198,6 +233,33 @@ def check(tmp):
                     assert not (tmp / "settings" / "saves").exists()
             if mode in ("2D", "3D"):
                 assert info["dimension"] == mode
+            output.write_bytes(b"corrupted")
+            call(dest, "project", verify, fail=True)
+            output.unlink()
+            call(dest, "project", verify, fail=True)
+            (output.parent / "build.json").write_bytes(b"{")
+            assert call(dest, "project", dict(op="builds")) == dict(items=[], unreadable=1)
+            assert call(dest, "project", dict(op="preflight")) == check
+            if mode == "station":
+                host = {"darwin": "macos", "win32": "windows", "linux": "linux"}[sys.platform]
+                assert targets[host]["ready"]
+                native = call(dest, "package", dict(request, target=host))
+                path = Path(native["path"])
+                record = native["build"]
+                assert record["sourceHash"] == check["sourceHash"]
+                assert call(dest, "project", dict(op="verifyBuild", id=record["id"]))["verified"]
+                if host == "macos":
+                    subprocess.run(["codesign", "--verify", "--strict", path], check=True)
+                    player = path / "Contents/MacOS/NovaGame"
+                    assert os.access(player, os.X_OK)
+                    player.chmod(0o600)
+                    call(dest, "project", dict(op="verifyBuild", id=record["id"]), fail=True)
+                else:
+                    with zipfile.ZipFile(path) as z:
+                        assert not z.testzip()
+                        assert ("NovaGame.exe" if host == "windows" else "NovaGame") in z.namelist()
+                        assert "Resources/project.json" in z.namelist()
+                        assert not any(".forge" in n or "private.wav" in n for n in z.namelist())
         else:
             call(dest, "package", {"target": "web"}, fail=True)
         assert snapshot(source) == before

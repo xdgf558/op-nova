@@ -1,5 +1,6 @@
 //! The opt-in workbench format. Reading an active game never executes project JS,
 //! reads credentials, writes a lock, or infers gameplay from a changed brief.
+pub mod build_center;
 pub mod catalog;
 pub mod history;
 pub use history::proposals;
@@ -345,6 +346,7 @@ pub fn command(path: &Path, args: &Value) -> Result<Value> {
     match args["op"].as_str().unwrap_or("inspect") {
         "inspect" => inspect(&lib),
         "index" => Ok(serde_json::to_value(catalog::scan(&lib)?)?),
+        "preflight" | "builds" | "verifyBuild" => build_center::command(&lib, args),
         "proposals" | "propose" | "review" | "accept" | "reject" => proposals::command(&lib, args),
         "history" | "snapshot" | "diff" | "restore" | "recover" => history::command(&lib, args),
         "rename" => manage::rename(

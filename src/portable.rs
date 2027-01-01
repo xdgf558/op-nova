@@ -314,7 +314,22 @@ struct ScriptPage {
 
 fn script_page(lib: &Library, title: &str, program: &crate::program::Program) -> Result<ScriptPage> {
     program.check()?;
-    let dim = program.dimension()?;
+    script_data(lib, title, program, program.dimension()?)
+}
+
+// Inspect the same assets, scripts, content and preload declarations as
+// the exporter. The project script is never evaluated during preflight.
+pub(crate) fn check_web(lib: &Library, program: &crate::program::Program) -> Result<()> {
+    program.check()?;
+    script_data(lib, "", program, crate::design::dimension(lib))?;
+    Ok(())
+}
+fn script_data(
+    lib: &Library,
+    title: &str,
+    program: &crate::program::Program,
+    dim: &'static str,
+) -> Result<ScriptPage> {
     let manifest = web::Manifest::load(&lib.0)?;
     let content = manifest.as_ref().map(|m| m.content_json(&lib.0)).transpose()?.flatten();
     let scripts = manifest.as_ref().map(|m| m.load_scripts(&lib.0)).transpose()?.unwrap_or_default();

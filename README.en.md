@@ -9,7 +9,7 @@
   <a href="LICENSE"><img alt="MIT" src="https://img.shields.io/badge/license-MIT-29aa92"></a>
 </p>
 
-**StationCat 0.5 development build** · Create a **Bunker Four** project in the project center or select **Project → Open Bunker Four** in the editor for a legacy copy. Press **F5** to play in your browser. Choose **Build** to open the offline map editor or export a Web ZIP. Use `op-nova --project DIR preview` or `preview map` to write just the HTML page. See [the workbench guide](docs/station-05.md) and [content packs and saves](docs/station-04.md) in Chinese. Download links below refer to upstream builds.
+**StationCat 0.5 development build** · Create a **Bunker Four** project in the project center or select **Project → Open Bunker Four** in the editor for a legacy copy. Press **F5** to play in your browser. Use **Map editor** for offline maps. Choose **Build** to inspect targets, export a Web ZIP and verify the output. Use `op-nova --project DIR preview` or `preview map` to write just the HTML page. See [the workbench guide](docs/station-05.md) and [content packs and saves](docs/station-04.md) in Chinese. Download links below refer to upstream builds.
 
 ![OP Nova's English start screen](docs/screenshots/start-en.png)
 

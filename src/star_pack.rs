@@ -17,6 +17,18 @@ pub fn game_resources(exe: &Path) -> Option<PathBuf> {
 }
 pub fn pack(lib: &Library, config: &Config) -> Result<PathBuf> {
     lib.verify_opened()?;
+    if crate::workfile::manifest(lib)?.is_some() {
+        let info = crate::workfile::build_center::export(
+            lib,
+            std::env::consts::OS,
+            crate::workfile::build_center::Options { survival: Some(config), ..Default::default() },
+        )?;
+        return Ok(info["path"].as_str().context("No output path")?.into());
+    }
+    assemble(lib, config)
+}
+pub(crate) fn assemble(lib: &Library, config: &Config) -> Result<PathBuf> {
+    lib.verify_opened()?;
     if let Some(meta) = crate::workfile::manifest(lib)? {
         ensure!(meta.allows(std::env::consts::OS), "Desktop build disabled in nova.json");
     }
@@ -102,13 +114,25 @@ fn bundle(
     lib.verify_opened()?;
     fs::copy(&exe, &game)?;
     if cfg!(target_os = "macos") {
+        let manifest = crate::workfile::manifest(lib)?;
+        let version = manifest.as_ref().map(|m| {
+            let number = crate::package::apple_version(&m.version);
+            format!("<key>CFBundleShortVersionString</key><string>{number}</string><key>CFBundleVersion</key><string>1</string>")
+        }).unwrap_or_default();
+        let identifier = if manifest.is_some() {
+            crate::package::bundle_id(lib, title)?
+        } else if stem == "NovaGame" {
+            "studio.opnova.project".into()
+        } else {
+            "studio.opnova.starsurge".into()
+        };
         fs::write(
             app.join("Contents/Info.plist"),
             format!(
                 r#"<?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>
-<key>CFBundleIdentifier</key><string>studio.opnova.starsurge</string>
-<key>CFBundleExecutable</key><string>NovaSurvivor</string>
+<key>CFBundleIdentifier</key><string>{identifier}</string>{version}
+<key>CFBundleExecutable</key><string>{stem}</string>
 <key>CFBundleIconFile</key><string>Nova.icns</string>
 <key>CFBundleName</key><string>{}</string>
 <key>CFBundlePackageType</key><string>APPL</string>
@@ -116,13 +140,7 @@ fn bundle(
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 </dict></plist>"#,
                 title
-            )
-            .replace("NovaSurvivor", stem)
-            .replace(
-                "studio.opnova.starsurge",
-                if stem == "NovaGame" { "studio.opnova.project" } else { "studio.opnova.starsurge" },
-            )
-            .replace("星潮突围", title),
+            ),
         )?;
         let result = std::process::Command::new("/usr/bin/codesign")
             .args(["--force", "--sign", "-"])

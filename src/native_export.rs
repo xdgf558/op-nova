@@ -25,16 +25,46 @@ fn resources() -> Result<PathBuf> {
         .context(tr("缺少播放器目录", "Player directory missing"))?
         .join(if cfg!(target_os = "macos") { "../Resources" } else { "Resources" }))
 }
+fn zig() -> PathBuf {
+    std::env::var_os("OP_NOVA_ZIG")
+        .or_else(|| std::env::var_os("FORGE_ZIG"))
+        .map(PathBuf::from)
+        .unwrap_or_else(|| crate::tools::find_bin("zig"))
+}
+pub(crate) fn check_player(linux: bool) -> Result<()> {
+    use std::io::Read;
+    let base = resources()?.join(if linux { "NovaPlayer-linux-x64" } else { "NovaPlayer.exe" });
+    if !linux && !base.is_file() && zig().is_file() {
+        return Ok(());
+    }
+    let mut header = [0; 20];
+    fs::File::open(&base).and_then(|mut f| f.read_exact(&mut header)).with_context(|| {
+        if linux {
+            tr("缺少 Linux 播放器，请使用完整编辑器包", "Linux player missing. Use the full editor bundle.")
+        } else {
+            tr(
+                "请使用带 Windows 播放器的完整编辑器或安装 Zig",
+                "Use the full editor with its Windows player or install Zig.",
+            )
+        }
+    })?;
+    ensure!(
+        if linux {
+            header.starts_with(b"\x7fELF") && header[4] == 2 && header[18] == 62
+        } else {
+            header.starts_with(b"MZ")
+        },
+        tr("播放器格式无效", "Invalid player format")
+    );
+    Ok(())
+}
 fn player(dir: &Path) -> Result<Vec<u8>> {
     let exe = resources()?.join("NovaPlayer.exe");
     if exe.is_file() {
         return Ok(fs::read(exe)?);
     }
     fs::write(dir.join("player.h"), include_str!("../native/player.h"))?;
-    let compiler = std::env::var_os("OP_NOVA_ZIG")
-        .or_else(|| std::env::var_os("FORGE_ZIG"))
-        .map(PathBuf::from)
-        .unwrap_or_else(|| crate::tools::find_bin("zig"));
+    let compiler = zig();
     fs::write(dir.join("windows.c"), include_str!("../native/windows.c"))?;
     let result = Command::new(compiler)
         .current_dir(dir)
@@ -58,13 +88,13 @@ fn player(dir: &Path) -> Result<Vec<u8>> {
             "请使用含播放器的完整安装包，或安装 Zig 0.15.2",
             "Use the full bundle with players or install Zig 0.15.2",
         ))?;
-    fs::write(dir.join("build.log"), result.stderr)?;
+    fs::write(dir.join("build.log"), &result.stderr)?;
     ensure!(
         result.status.success(),
         tr_format!(
-            "Windows 导出需要 Zig 0.15.2，查看 {}",
-            "Windows export needs Zig 0.15.2. See {}",
-            dir.join("build.log").display()
+            "Windows 导出需要 Zig 0.15.2 · {}",
+            "Windows export needs Zig 0.15.2 · {}",
+            String::from_utf8_lossy(&result.stderr).lines().take(3).collect::<Vec<_>>().join(" / ")
         )
     );
     Ok(fs::read(dir.join("base.exe"))?)
