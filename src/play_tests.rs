@@ -19,7 +19,7 @@ fn f5_uses_web_for_scripts_with_a_manifest_and_keeps_last_good_preview() -> Resu
     let parent = folder();
     let lib = crate::demo::station(&parent.0)?;
     let mut editor = Nova::new(lib.clone())?;
-    assert_eq!(editor.build_actions(), [PlayWeb, Export("web"), EditMaps]);
+    assert_eq!(editor.build_actions(), [PlayWeb, Export("web"), EditMaps, Desktop]);
     let original = fs::read(lib.0.join("web.json"))?;
     let mut config: serde_json::Value = serde_json::from_slice(&original)?;
     config["preview"] = false.into();
@@ -43,6 +43,12 @@ fn f5_uses_web_for_scripts_with_a_manifest_and_keeps_last_good_preview() -> Resu
     play(&mut editor)?;
     assert_ne!(fs::read(&page)?, before);
     assert!(!lib.0.join("Builds").exists());
+    fs::write(lib.0.join("content/base.json"), r#"{"schema":1,"id":"base"}"#)?;
+    config["content"] = serde_json::json!(["base.json"]);
+    fs::write(lib.0.join("web.json"), config.to_string())?;
+    assert_eq!(editor.build_actions(), [PlayWeb, Export("web"), Desktop]);
+    play(&mut editor)?;
+    assert!(crate::portable::preview(&lib, true).is_err());
     fs::remove_file(lib.0.join("web.json"))?;
     assert_eq!(editor.build_actions(), [PlayWeb, Export("web"), Desktop]);
     crate::desktop::key(&mut editor, &Key::Named(NamedKey::F5), None, ModifiersState::empty())?;

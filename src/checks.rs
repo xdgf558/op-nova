@@ -755,7 +755,7 @@ fn language_picker() -> Result<()> {
         }
         click(&mut host, "package".into())?;
         snap(&mut host, &format!("{language}-station-build"))?;
-        for index in 0..3 {
+        for index in 0..4 {
             let _ = host.render_offscreen_rgba8()?;
             let bounds = host.window().element_bounds(&("option", index as usize).into()).unwrap();
             assert!(bounds.origin.y >= 0. && bounds.origin.y + bounds.size.y <= 704.);

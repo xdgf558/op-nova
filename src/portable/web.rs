@@ -134,14 +134,15 @@ impl super::ScriptPage {
             }
             write!(out, "}}")?;
         }
-        writeln!(out, "}};</script>")?;
-        let scripts = std::iter::once(super::PLAYER)
-            .chain(self.scripts.iter().map(|(_, code)| code.as_str()))
-            .chain(std::iter::once(self.game.as_str()));
-        for script in scripts {
+        let errors = if self.scripts.is_empty() { "" } else { SCRIPT_ERRORS };
+        writeln!(out, "}};{errors}</script>")?;
+        let scripts = std::iter::once(("", super::PLAYER))
+            .chain(self.scripts.iter().map(|(name, code)| (name.as_str(), code.as_str())))
+            .chain(std::iter::once(("", self.game.as_str())));
+        for (name, script) in scripts {
             write!(out, r#"<script src="data:text/javascript;charset=utf-8;base64,"#)?;
             encode(script.as_bytes(), &mut out)?;
-            writeln!(out, r#""></script>"#)?;
+            writeln!(out, r#"" data-nova="{name}"></script>"#)?;
         }
         writeln!(out, "</body></html>")?;
         out.flush()?;
@@ -189,13 +190,14 @@ fn valid_path(path: &str, suffix: &str) -> bool {
 
 pub(super) const SCRIPT_ERRORS: &str = r#"
 (function () {
-  const prefix = new URL("./web/", document.baseURI).href;
   function failed(event) {
-    const src = event.filename || (event.target instanceof HTMLScriptElement && event.target.src);
-    if (!src || !src.startsWith(prefix)) return;
+    const script = event.target instanceof HTMLScriptElement ? event.target : document.currentScript;
+    const name = script?.dataset.nova || (event.filename &&
+      Array.from(document.scripts).find(el => el.src === event.filename)?.dataset.nova);
+    if (!name) return;
     const box = document.getElementById("err-box");
     if (!box.hidden) return;
-    box.textContent = "无法加载或执行脚本 web/" + src.slice(prefix.length);
+    box.textContent = "无法加载或执行脚本 " + name;
     box.hidden = false;
   }
   window.addEventListener("error", failed, true);

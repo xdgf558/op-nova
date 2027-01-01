@@ -411,8 +411,8 @@ fn script_page(lib: &Library, title: &str, program: &crate::program::Program) ->
     })
 }
 
-pub fn station_enabled(lib: &Library) -> bool {
-    web::Manifest::load(&lib.0).ok().flatten().is_some_and(|m| m.has_content())
+pub fn has_maps(lib: &Library) -> bool {
+    web::Manifest::load(&lib.0).ok().flatten().is_some_and(|m| m.has_maps(&lib.0).unwrap_or(false))
 }
 
 pub fn preview(lib: &Library, map: bool) -> Result<PathBuf> {
@@ -456,7 +456,7 @@ pub fn build_script_web(
         let dest = folder.join(name);
         fs::create_dir_all(dest.parent().unwrap())?;
         fs::write(dest, code)?;
-        tags.push_str(&format!("<script src=\"./{name}\"></script>\n"));
+        tags.push_str(&format!("<script src=\"./{name}\" data-nova=\"{name}\"></script>\n"));
     }
     fs::write(folder.join("index.html"), format!("{}{}{}", page.head, tags, page.tail))?;
     fs::write(folder.join("screen.css"), include_str!("../native/browser/script_screen.css"))?;

@@ -54,9 +54,9 @@ impl Action {
             Self::PlayWeb => tr("Web / 浏览器试玩 .html", "Web / Play in browser .html"),
             Self::EditMaps => tr("地图工坊 / 打开当前地图 .html", "Map editor / Open maps .html"),
             Self::Desktop => match std::env::consts::OS {
-                "macos" => tr("macOS / 本机 .app", "macOS / This Mac .app"),
-                "windows" => tr("Windows / 本机 .zip", "Windows / This PC .zip"),
-                _ => tr("Linux / 本机 .zip", "Linux / This PC .zip"),
+                "macos" => tr("macOS / 本机原型 .app", "macOS / Native prototype .app"),
+                "windows" => tr("Windows / 本机原型 .zip", "Windows / Native prototype .zip"),
+                _ => tr("Linux / 本机原型 .zip", "Linux / Native prototype .zip"),
             },
             Self::Export(target) => TARGETS
                 .iter()
@@ -73,11 +73,10 @@ pub fn actions(lib: &Library, game: Option<&crate::play::Game>) -> Vec<Action> {
     match game {
         Some(Game::Script { .. }) => {
             let mut actions = vec![PlayWeb, Export("web")];
-            if crate::portable::station_enabled(lib) {
+            if crate::portable::has_maps(lib) {
                 actions.push(EditMaps);
-            } else {
-                actions.push(Desktop);
             }
+            actions.push(Desktop);
             actions
         }
         Some(Game::Story { .. } | Game::World { .. }) => vec![Desktop],
