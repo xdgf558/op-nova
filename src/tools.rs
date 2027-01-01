@@ -342,7 +342,7 @@ pub fn execute(
                     "根据用户玩法和参考画面自主选 2D 或真正的 3D。需要纵深、第一人称、驾驶、飞行或自由镜头时优先 3D。",
                     "Choose 2D or true 3D from the brief and visual references. Prefer 3D for perspective, driving, flight and first-person navigation.",
                 )
-            } else if crate::design::flat(lib) {
+            } else if crate::design::draft_dimension(lib) == "2D" {
                 tr(
                     "2D 游戏。角色使用透明背景精灵，全部美术任务用 image 类型，不要生成 model 类型",
                     "2D game. Use transparent sprites for characters. Use image for all artwork and never request model tasks",

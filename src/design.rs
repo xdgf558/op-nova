@@ -37,11 +37,7 @@ impl Plan {
             ensure!(self.tasks.iter().all(|t| t.kind != "battle"), "非战斗原型不能添加战斗脚本任务");
         }
         for t in &self.tasks {
-            ensure!(
-                t.role.len() <= 32
-                    && t.role.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_'),
-                "任务的素材用途无效"
-            );
+            ensure!(t.role.is_empty() || crate::project::valid_role(&t.role), "任务的素材用途无效");
             ensure!(
                 ["image", "model", "battle"].contains(&t.kind.as_str())
                     && !t.name.trim().is_empty()
@@ -55,13 +51,26 @@ impl Plan {
     }
 }
 pub fn preference(lib: &Library) -> &'static str {
-    match fs::read(lib.0.join("dimension.txt")).unwrap_or_default().trim_ascii() {
+    match lib
+        .path("dimension.txt")
+        .ok()
+        .filter(|p| p.metadata().is_ok_and(|m| m.len() <= 1024))
+        .and_then(|p| fs::read(p).ok())
+        .unwrap_or_default()
+        .trim_ascii()
+    {
         b"2D" => "2D",
         b"3D" => "3D",
         _ => "auto",
     }
 }
 pub fn flat(lib: &Library) -> bool {
+    if let Ok(Some(active)) = crate::workfile::manifest(lib) {
+        return active.dimension == "2D";
+    }
+    draft_flat(lib)
+}
+pub fn draft_flat(lib: &Library) -> bool {
     match preference(lib) {
         "2D" => true,
         "3D" => false,
@@ -78,7 +87,11 @@ pub fn matches_project(lib: &Library, doc: &Value, idea: &str) -> bool {
     let ids = refs.iter().map(|r| &r.id).collect::<Vec<_>>();
     doc["source"] == idea
         && (if doc["references"].is_null() { refs.is_empty() } else { doc["references"] == json!(ids) })
-        && (doc["plan"]["game"].is_null() || doc["dimension"].as_str().unwrap_or("3D") == dimension(lib))
+        && (doc["plan"]["game"].is_null()
+            || doc["dimension"].as_str().unwrap_or("3D") == draft_dimension(lib))
+}
+pub fn draft_dimension(lib: &Library) -> &'static str {
+    if draft_flat(lib) { "2D" } else { "3D" }
 }
 pub fn dimension(lib: &Library) -> &'static str {
     if flat(lib) { "2D" } else { "3D" }
@@ -108,7 +121,7 @@ pub fn context(lib: &Library, prompt: &str) -> Result<String> {
         tr_format!(
             "{} 游戏。整体游戏设定（保持一致）：\n{project}\n\n本次任务：\n{prompt}",
             "{} game. Stay consistent with this game brief:\n{project}\n\nCurrent task:\n{prompt}",
-            dimension(lib)
+            draft_dimension(lib)
         )
     })
 }
@@ -143,7 +156,7 @@ pub fn publish(lib: &Library, idea: &str, plan: &Plan) -> Result<()> {
             )
         );
     }
-    let effective = detected.unwrap_or_else(|| dimension(lib));
+    let effective = detected.unwrap_or_else(|| draft_dimension(lib));
     ensure!(brief(lib)? == idea, "生成期间游戏描述已变化，原计划已保留。请再次拆分");
     let path = lib.0.join("plan.json");
     if path.exists() {
@@ -181,9 +194,11 @@ pub struct Design {
     pub preview_ref: usize,
     pub idea: usize,
     pub flat: bool,
+    pub draft_flat: bool,
     pub text: String,
     pub caret: usize,
     pub plan: Option<Plan>,
+    pub active: Option<crate::workfile::Active>,
     pub editing: bool,
     pub page: usize,
     pub prompts: [String; 4],
@@ -192,13 +207,25 @@ pub struct Design {
     pub redo: Vec<String>,
 }
 impl Design {
+    pub fn playable(&self) -> Option<&Plan> {
+        self.active.as_ref().map(|a| &a.plan).or(self.plan.as_ref())
+    }
+
+    pub fn for_playback(lib: &Library) -> Result<Self> {
+        match crate::workfile::active(lib)? {
+            Some(active) => Ok(Self { active: Some(active), ..Default::default() }),
+            None => Self::load(lib),
+        }
+    }
     pub fn load(lib: &Library) -> Result<Self> {
         let text = brief(lib)?;
         let plan = read_plan(lib, &text);
         Ok(Self {
             refs: crate::references::previews(lib)?,
             flat: flat(lib),
+            draft_flat: draft_flat(lib),
             editing: plan.is_none(),
+            active: crate::workfile::active(lib)?,
             plan,
             caret: text.len(),
             text,

@@ -25,7 +25,7 @@ pub fn revisions(lib: &Library) -> [Option<u128>; 2] {
     [version(lib, battle::DRAFT), version(lib, battle::LIVE)]
 }
 
-fn document(lib: &Library) -> Result<Option<Value>> {
+pub(crate) fn document(lib: &Library) -> Result<Option<Value>> {
     if !lib.0.join("plan.json").exists() {
         return Ok(None);
     }
@@ -35,8 +35,16 @@ fn document(lib: &Library) -> Result<Option<Value>> {
     Ok(design::matches_project(lib, &v, &design::brief(lib)?).then_some(v))
 }
 pub fn art(lib: &Library) -> Result<BTreeMap<String, String>> {
+    if let Some(active) = crate::workfile::active(lib)? {
+        return Ok(active.art().clone());
+    }
     let Some(doc) = document(lib)? else { return Ok(Default::default()) };
     Ok(serde_json::from_value(doc["art"].clone()).unwrap_or_default())
+}
+pub fn valid_role(slot: &str) -> bool {
+    !slot.is_empty()
+        && slot.len() <= 32
+        && slot.bytes().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_')
 }
 pub fn role(t: &Task) -> &str {
     if !t.role.is_empty() {
@@ -75,6 +83,12 @@ pub fn attach(lib: &Library, plan: &Plan, index: usize, file: &str) -> Result<()
     {
         return Ok(());
     }
+    if let Some(active) = crate::workfile::active(lib)? {
+        if active.accepts(plan)? && !active.changed(lib)? {
+            active.bind(lib, slot, file)?;
+        }
+        return Ok(());
+    }
     doc["art"][slot] = json!(file);
     atomic(&lib.0.join("plan.json"), &serde_json::to_vec_pretty(&doc)?)
 }
@@ -99,33 +113,48 @@ pub fn fill_art(lib: &Library, r: &mut Rules) -> Result<()> {
     }
     Ok(())
 }
-// A new prototype supersedes previous scripts for preview without overwriting
-// draft/live files. Editing or applying creates a new revision of that file.
-pub fn authored(lib: &Library) -> Result<Option<Rules>> {
-    let doc = document(lib)?;
-    let game = doc.as_ref().and_then(|v| v["plan"].get("game"));
+// Only legacy projects rely on modification times. On upgrade translate those
+// decisions to content hashes before a copy can change the timestamps.
+pub(crate) fn superseded(lib: &Library, doc: Option<&Value>, index: usize) -> Result<bool> {
+    let Some(ver) = revisions(lib)[index] else { return Ok(false) };
     let prior = doc
-        .as_ref()
         .and_then(|v| v.get("prior"))
         .and_then(|v| serde_json::from_value::<[Option<u128>; 2]>(v.clone()).ok());
     let stale =
         doc.is_none() && (lib.0.join("plan.json").exists() || !design::brief(lib)?.trim().is_empty());
-    let last_change = version(lib, design::BRIEF);
+    Ok(prior.is_some_and(|r| r[index] == Some(ver)) || (stale && Some(ver) <= version(lib, design::BRIEF)))
+}
+
+pub fn authored(lib: &Library) -> Result<Option<Rules>> {
+    let active = crate::workfile::active(lib)?;
+    let doc = if active.is_none() { document(lib)? } else { None };
+    let game = if let Some(a) = &active {
+        a.plan.game.clone()
+    } else {
+        doc.as_ref()
+            .and_then(|v| v["plan"].get("game"))
+            .cloned()
+            .map(serde_json::from_value::<Option<Game>>)
+            .transpose()?
+            .flatten()
+    };
     for (i, file) in [battle::DRAFT, battle::LIVE].iter().enumerate() {
-        let Some(ver) = version(lib, file) else { continue };
-        if prior.is_some_and(|r| r[i] == Some(ver)) || (stale && Some(ver) <= last_change) {
-            continue;
-        }
-        if let Some(mut r) = battle::read(lib, file)? {
+        let rules = if let Some(a) = &active {
+            a.battle(lib, file)?
+        } else {
+            if superseded(lib, doc.as_ref(), i)? {
+                continue;
+            }
+            battle::read(lib, file)?
+        };
+        if let Some(mut r) = rules {
             if game.is_some() {
                 fill_art(lib, &mut r)?;
             }
             return Ok(Some(r));
         }
     }
-    if let Some(g) = game
-        && let Game::Battle { mut rules } = serde_json::from_value(g.clone())?
-    {
+    if let Some(Game::Battle { mut rules }) = game {
         fill_art(lib, &mut rules)?;
         rules.validate(lib)?;
         return Ok(Some(*rules));
@@ -146,7 +175,7 @@ impl Nova {
         {
             self.ensure_loaded(&background)?;
         }
-        if self.design.plan.as_ref().is_some_and(|p| matches!(p.game, Some(Game::Battle { .. }))) {
+        if self.design.playable().is_some_and(|p| matches!(p.game, Some(Game::Battle { .. }))) {
             changed |= self.lab.load(&self.lib)?;
             self.load_actors()?;
         }
@@ -187,17 +216,23 @@ impl Nova {
         );
         self.scan()?;
         self.design.plan = fresh.plan;
-        let plan = self.design.plan.as_ref();
+        self.design.active = fresh.active;
+        let plan = self.design.playable();
         if let Some(game) = plan.and_then(|p| p.game.clone()).filter(|g| !matches!(g, Game::Battle { .. }))
         {
             if editor
                 && matches!(game, Game::Script { .. })
-                && self.lib.0.join("web.json").symlink_metadata().is_ok()
+                && self.design.active.as_ref().map_or_else(
+                    || self.lib.0.join("web.json").symlink_metadata().is_ok(),
+                    |a| a.uses_web(&self.lib),
+                )
             {
                 self.run_build(crate::package::Action::PlayWeb)?;
             } else {
                 self.start_session(plan.unwrap().title.clone(), game, art(&self.lib)?)?;
             }
+        } else if self.design.active.as_ref().is_some_and(|a| a.meta.runtime == "survival") {
+            self.start_survival(false)?;
         } else if authored(&self.lib)?.is_some() {
             let previous = self.return_mode.unwrap_or(self.mode);
             self.mode(3)?;

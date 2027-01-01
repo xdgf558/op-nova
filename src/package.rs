@@ -175,8 +175,16 @@ pub fn build_with_appid(
     appid: Option<&str>,
 ) -> Result<Value> {
     ensure!(TARGETS.contains(&target), "当前编辑器不支持此目标，请选择 {}", TARGETS.join("、"));
-    let doc = crate::design::Design::load(lib)?;
-    if let Some(plan) = doc.plan
+    let doc = crate::design::Design::for_playback(lib)?;
+    if let Some(active) = &doc.active {
+        ensure!(active.meta.allows(target), "Target {target} is not enabled in nova.json");
+        if active.meta.runtime == "survival" {
+            ensure!(target == std::env::consts::OS, "Survival requires a native build on this system");
+            let path = crate::star_pack::pack(lib, &crate::survival::Config::load(lib)?)?;
+            return Ok(json!({"path":path,"target":target,"survival":true}));
+        }
+    }
+    if let Some(plan) = doc.playable()
         && let Some(game) = &plan.game
     {
         if !matches!(game, crate::play::Game::Battle { .. }) {
@@ -197,18 +205,23 @@ pub fn build_with_appid(
                 return crate::portable::build_script_web(lib, &dir, title, &bundle, program);
             }
             ensure!(target == std::env::consts::OS, "该原型目前支持本机桌面打包或 Web 实时导出");
-            let path = crate::star_pack::prototype(lib, plan)?;
+            let path = crate::star_pack::prototype(lib, plan.clone())?;
             return Ok(json!({"path":path,"target":target,"prototype":true}));
         }
-        ensure!(
-            crate::project::authored(lib)? == crate::battle::read(lib, crate::battle::LIVE)?,
-            "请先在战斗页应用当前脚本"
-        );
-    } else if lib.0.join("plan.json").is_file() && crate::design::read_plan(lib, &doc.text).is_none() {
+    } else if doc.active.is_none()
+        && lib.0.join("plan.json").is_file()
+        && crate::design::read_plan(lib, &doc.text).is_none()
+    {
         anyhow::bail!("设计已更改，请先重新生成游戏");
     }
     let entries = lib.list()?;
-    let battle = crate::battle::read(lib, crate::battle::LIVE)?;
+    let battle = crate::battle::applied(lib)?;
+    if doc.active.is_some() || doc.playable().is_some_and(|p| p.game.is_some()) {
+        ensure!(
+            crate::project::authored(lib)? == battle,
+            tr("请先在战斗页应用当前脚本", "Apply the current battle before exporting")
+        );
+    }
     ensure!(battle.is_some() || !entries.is_empty(), tr("请先添加素材", "Add an asset first"));
     let title = name
         .or_else(|| battle.as_ref().map(|r| r.title.as_str()))

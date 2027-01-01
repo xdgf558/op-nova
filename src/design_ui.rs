@@ -447,7 +447,7 @@ impl Nova {
         }
         if !narrow
             && !self.design.editing
-            && let Some(game) = self.design.plan.as_ref().and_then(|p| p.game.as_ref())
+            && let Some(game) = self.design.playable().and_then(|p| p.game.as_ref())
         {
             let x = left + width + 32.;
             let pw = (w - x - 32.).min(605.);
@@ -499,6 +499,7 @@ impl Nova {
                                 move |s| {
                                     crate::design::change_dimension(&s.lib, name)?;
                                     s.design.flat = crate::design::flat(&s.lib);
+                                    s.design.draft_flat = crate::design::draft_flat(&s.lib);
                                     s.design.plan = crate::design::read_plan(&s.lib, &s.design.text);
                                     Ok(())
                                 },

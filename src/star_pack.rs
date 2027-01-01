@@ -37,11 +37,11 @@ pub fn prototype(lib: &Library, plan: crate::design::Plan) -> Result<PathBuf> {
     let mut data = Project { title, game, art: crate::project::art(lib)? };
     // Only ship artwork referenced by the runtime. Never copy prompts or the workspace.
     let entries = lib.list()?;
+    let workbench = crate::workfile::manifest(lib)?.is_some();
     data.art.retain(|k, _| {
-        !k.is_empty()
-            && k.len() <= 32
-            && k.bytes().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_')
-            && (matches!(data.game, crate::play::Game::Script { .. })
+        crate::project::valid_role(k)
+            && (workbench
+                || matches!(data.game, crate::play::Game::Script { .. })
                 || plan.tasks.iter().any(|t| crate::project::role(t) == k))
     });
     bundle(lib, "NovaGame", name, |resources| {

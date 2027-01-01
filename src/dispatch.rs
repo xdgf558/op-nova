@@ -64,11 +64,20 @@ fn save(lib: &Library, project: &str, old: Option<&battle::Rules>, product: Prod
     Ok(match product {
         Product::Plan(plan) => {
             design::publish(lib, project, &plan)?;
-            json!({"plan":plan})
+            if crate::workfile::manifest(lib)?.is_some() {
+                json!({"plan":plan,"draft":true})
+            } else {
+                json!({"plan":plan})
+            }
         }
         Product::Battle(rules) => {
-            battle::save(lib, battle::DRAFT, &rules, old)?;
-            json!({"battle":rules,"applied":false})
+            if let Some(active) = crate::workfile::active(lib)? {
+                let proposal = active.propose_battle(lib, project, old, &rules)?;
+                json!({"battle":rules,"applied":false,"proposal":proposal})
+            } else {
+                battle::save(lib, battle::DRAFT, &rules, old)?;
+                json!({"battle":rules,"applied":false})
+            }
         }
         Product::Text(t) => json!({"text":t}),
         Product::Model(name, m) => json!({"file":lib.add_model(&name,&m)?}),
@@ -137,7 +146,7 @@ impl Job {
                 );
             }
             ensure!(
-                design::brief(lib)? == project && design::dimension(lib) == dimension,
+                design::brief(lib)? == project && design::draft_dimension(lib) == dimension,
                 tr("项目设定已变化，已停止调度", "Stopped because the game brief changed")
             );
             if let Some(script) = &old {
@@ -259,7 +268,7 @@ pub fn generate(
         route,
         prompt: prompt.into(),
     }
-    .run(lib, source, &design::brief(lib)?, design::dimension(lib))
+    .run(lib, source, &design::brief(lib)?, design::draft_dimension(lib))
 }
 
 // Independent assets may run in parallel. All battle requirements are folded into
@@ -306,7 +315,7 @@ pub fn jobs(s: &Settings, plan: &design::Plan, flat: bool, ids: &[usize]) -> Res
     Ok(assets)
 }
 pub fn batch(lib: &Library, s: &Settings, plan: &design::Plan, ids: &[usize]) -> Result<Value> {
-    batch_jobs(lib, &AtomicUsize::new(s.workers), plan, jobs(s, plan, design::flat(lib), ids)?)
+    batch_jobs(lib, &AtomicUsize::new(s.workers), plan, jobs(s, plan, design::draft_flat(lib), ids)?)
 }
 
 // A lowered limit drains active jobs. Increasing it releases idle lanes
@@ -354,7 +363,7 @@ pub fn batch_jobs(
     jobs: Vec<Job>,
 ) -> Result<Value> {
     let project = design::brief(lib)?;
-    let dimension = design::dimension(lib);
+    let dimension = design::draft_dimension(lib);
     ensure!(design::read_plan(lib, &project).as_ref() == Some(plan), "制作清单已改变，请重新预览");
     // The CLI, MCP and the desktop queue can be open on one project. Reserve
     // selected tasks before starting any provider, including tasks still waiting.
@@ -376,7 +385,7 @@ pub fn batch_jobs(
         };
         let mut result = match execute() {
             Ok(v) => {
-                json!({"ok":v["manual"]!=true,"manual":v["manual"]==true,"provider":v["provider"],"model":v["model"],"file":v["file"],"dispatch":v["dispatch"]})
+                json!({"ok":v["manual"]!=true,"manual":v["manual"]==true,"provider":v["provider"],"model":v["model"],"file":v["file"],"dispatch":v["dispatch"],"proposal":v["proposal"]})
             }
             Err(err) => json!({"ok":false,"error":err.to_string()}),
         };
@@ -420,7 +429,7 @@ pub fn api(lib: &Library, mut s: Settings, args: &Value) -> Result<Value> {
         if op == "batch" {
             return batch(lib, &s, &plan, &ids);
         }
-        return Ok(json!({"jobs":jobs(&s,&plan,design::flat(lib),&ids)?,"workers":s.workers}));
+        return Ok(json!({"jobs":jobs(&s,&plan,design::draft_flat(lib),&ids)?,"workers":s.workers}));
     }
     ensure!(op == "preview", "未知调度操作");
     let mut routes = json!({});
