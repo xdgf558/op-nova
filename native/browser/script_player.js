@@ -1894,6 +1894,14 @@
     function resize() {
       const vw = Math.min(window.innerWidth || designW, stageWrap.clientWidth || window.innerWidth || designW);
       const vh = Math.min(window.innerHeight || designH, stageWrap.clientHeight || window.innerHeight || designH);
+      // Resizing a canvas discards its contents. Once gameplay is frozen,
+      // fit the last frame to the new viewport using CSS only.
+      if (result) {
+        const fit = Math.min(vw / hudCanvas.width, vh / hudCanvas.height);
+        stage.style.width = Math.max(1, Math.floor(hudCanvas.width * fit)) + "px";
+        stage.style.height = Math.max(1, Math.floor(hudCanvas.height * fit)) + "px";
+        return;
+      }
       const scale = Math.min(vw / designW, vh / designH);
       const sw = responsive ? vw : Math.max(1, Math.floor(designW * scale));
       const sh = responsive ? vh : Math.max(1, Math.floor(designH * scale));

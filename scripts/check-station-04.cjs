@@ -79,8 +79,9 @@ async function check(engine,{game,toy,broken,play}) {
   const mobile=engine===webkit;
   const browser=await engine.launch(mobile ? {} : {channel:"chrome",args:["--enable-unsafe-swiftshader"]});
   try {
-    const page=await browser.newPage({hasTouch:mobile, viewport:mobile?{width:390,height:844}:{width:1120,height:720}});
+    const context=await browser.newContext({hasTouch:mobile, viewport:mobile?{width:390,height:844}:{width:1120,height:720}});
     const errors=[], external=[];
+    const page=await context.newPage();
     const data=()=>page.evaluate(key=>JSON.parse(localStorage.getItem(key))?.data,slot);
     const clean=async()=>{
       assert.deepEqual(errors,[]);
@@ -89,14 +90,14 @@ async function check(engine,{game,toy,broken,play}) {
     };
     let folder=game.folder;
     page.on("pageerror",e=>errors.push(e.message));
-    await page.route("**/*",route=>{
+    await page.context().route("**/*",route=>{
       const url=route.request().url();
       if(url.startsWith("file:") || url.startsWith("data:")) return route.continue();
       if(!url.startsWith(origin)) { external.push(url); return route.abort(); }
       const name=url.slice(origin.length) || "index.html";
       return route.fulfill({path:path.join(folder,name)});
     });
-    await page.addInitScript(()=>{
+    await page.context().addInitScript(()=>{
       const proto=CanvasRenderingContext2D.prototype, clear=proto.clearRect, draw=proto.fillText;
       window.labels={};
       proto.clearRect=function(...args){
@@ -134,10 +135,30 @@ async function check(engine,{game,toy,broken,play}) {
     await page.goto(origin);
     await wait("进入四号地堡");
     await capture("camp");
+    let stale;
+    if (process.argv.includes("--workbench")) {
+      stale=await page.context().newPage();
+      await stale.goto(origin);
+      await stale.waitForFunction(()=>window.labels["叶青 · 医疗"],null,{timeout:15000});
+      await page.bringToFront();
+    }
     await touch("叶青 · 医疗");
     await page.waitForFunction(()=>Object.keys(window.labels).some(l=>l.includes("电梯恢复供电")),null,{timeout:6000});
     await touch("急救箱"); await wait("已开启");
     assert.equal((await data()).items.bandage,2);
+    if (stale) {
+      const checkpoint=await data();
+      await stale.bringToFront();
+      const [x,y]=await stale.evaluate(()=>window.labels["叶青 · 医疗"]);
+      if (mobile) await stale.touchscreen.tap(x,y);
+      else await stale.mouse.click(x,y);
+      await stale.waitForFunction(()=>Object.keys(window.labels).some(
+        l=>l.includes("仅本次") || l.includes("已保存") || l.includes("无法写入")),null,{timeout:10000});
+      await stale.close();
+      await page.bringToFront();
+      assert.deepEqual(await data(),checkpoint,"a stale Station page must preserve the new checkpoint");
+      console.log(engine.name(),"PASS stale tab cannot overwrite the newer inventory");
+    }
     await touch("四号地堡"); await wait("开启武器箱");
     await capture("bunker");
     await touch("武器箱"); await wait("带回脉冲步枪");

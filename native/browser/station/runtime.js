@@ -13,7 +13,7 @@ function createStation(packs, platform, savePrefix = "") {
   function saves(options) {
     const key = options?.key;
     if (!savePrefix || typeof key !== "string" || !key.trim()) return makeSaves(options);
-    return makeSaves({...options, key: savePrefix + key});
+    return makeSaves({...options, key: savePrefix + key}, true);
   }
   return Object.freeze({
     catalog, world, actor: makeActor, saves,

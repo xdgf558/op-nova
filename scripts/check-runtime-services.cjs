@@ -23,6 +23,7 @@ function projects() {
     'function frame(dt,input,g){',
     '  g.camera(0,8,10,0,0,0); g.box(0,0,0,1,1,1,"#ccc");',
     '  if (!g.isWeb) return;',
+    '  g.rect(0,0,100,100,"#f67f12");',
     '  window.gfx=g; window.ticks=(window.ticks||0)+1;',
     '  if (window.endNow) {g.finish(true,"<b>回收完成</b>");g.finish(false,"wrong");}',
     '}',
@@ -113,10 +114,18 @@ async function run(engine, {files,key}) {
     assert.equal(await page.locator("#nova-result p").textContent(),"<b>回收完成</b>");
     assert.equal(await page.locator("#nova-result b").count(),0);
     const ticks=await page.evaluate(()=>window.ticks);
+    const pixel=()=>page.evaluate(()=> {
+      const hud=document.querySelector("#hud-canvas");
+      return [hud.width,hud.height,...hud.getContext("2d").getImageData(6,6,1,1).data];
+    });
+    const snapshot=await pixel();
+    assert.equal(snapshot.at(-1),255);
     assert.deepEqual(await page.evaluate(()=>window.resultEvent),{won:true,message:"<b>回收完成</b>"});
     for(const [width,height] of [[390,844],[844,390],[1100,704],[390,300]]) {
       await page.setViewportSize({width,height});
+      await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
       const rect=await button.boundingBox();
+      assert.deepEqual(await pixel(),snapshot,"the last frame must survive rotation");
       assert(rect && rect.x>=0 && rect.y>=0 && rect.y+rect.height<=height && rect.x+rect.width<=width);
       if(process.env.OP_NOVA_QA)await page.screenshot({path:path.join(process.env.OP_NOVA_QA,
         "runtime-"+(mobile?"zh":"en")+"-"+width+"x"+height+".png")});
