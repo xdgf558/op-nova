@@ -137,6 +137,15 @@ fn project_center_controls() -> Result<()> {
         recent::record(&Library(p))?;
     }
     nav(&mut host)?;
+    // Other project windows just added eleven more recent projects. The
+    // selection follows the current one, which may now be on a later page.
+    let _ = host.render_offscreen_rgba8()?;
+    for _ in 0..4 {
+        if host.read_entity(&view, |s| s.center.as_ref().unwrap().selected == 0) {
+            break;
+        }
+        click(&mut host, "center-prev".into())?;
+    }
     for (width, height) in [(1100, 704), (704, 1100), (450, 704), (390, 844)] {
         host.resize(width, height, 1.)?;
         for language in ["en", "zh"] {
@@ -206,7 +215,31 @@ fn project_center_controls() -> Result<()> {
     assert!(before.resolve().is_err() && !first.0.exists());
     manage::create(&first.0, "blank", None)?;
     assert!(before.resolve().is_err());
+    click(&mut host, "center-leave".into())?;
+    assert!(host.read_entity(&view, |s| s.center.is_some() && s.alert));
+    assert!(
+        host.update_entity(&view, |s, _| s.center_key(
+            &Key::Named(NamedKey::Escape),
+            None,
+            ModifiersState::empty()
+        ))
+        .is_err()
+    );
     assert!(!recent::record(&first)?.iter().find(|r| r.path == first.0).unwrap().favorite);
+    host.update_entity(&view, |s, cx| {
+        cx.notify();
+        s.switch_project(original.clone())
+    })?;
+    nav(&mut host)?;
+    fs::rename(&original.0, tmp.join("old"))?;
+    let replacement = crate::demo::station(&tmp)?;
+    fs::rename(&replacement.0, &original.0)?;
+    assert!(host.update_entity(&view, |s, _| s.center_open()).is_err());
+    assert!(host.update_entity(&view, |s, _| s.leave_center()).is_err());
+    fs::rename(&original.0, tmp.join("other"))?;
+    fs::create_dir(&original.0)?;
+    assert!(host.update_entity(&view, |s, _| s.center_open()).is_err());
+    assert_eq!(fs::read_dir(&original.0)?.count(), 0);
     Ok(())
 }
 

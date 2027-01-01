@@ -625,12 +625,11 @@ impl Nova {
         let (symbol, description) = match form.action {
             Op::Rename => (
                 BOOK,
-                tr("只改显示名称，文件夹位置和存档身份保持不变。", "Keeps the folder and save identity."),
+                tr("只改显示名称，文件夹位置和项目身份保持不变。", "Keeps the folder and project ID."),
             ),
-            Op::Duplicate => (
-                COPY,
-                tr("保留当前内容，为副本分配独立的项目身份。", "The copy gets its own identity for saves."),
-            ),
+            Op::Duplicate => {
+                (COPY, tr("保留当前内容，为副本分配独立的项目身份。", "The copy gets a new project ID."))
+            }
             Op::Upgrade => (
                 LAYERS,
                 tr(

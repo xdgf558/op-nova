@@ -10,6 +10,7 @@ use crate::{
 };
 use anyhow::{Context, Result, ensure};
 pub use recent::Recent;
+pub(crate) use recent::directory_id;
 use serde_json::Value;
 use std::{
     fs,
@@ -152,7 +153,7 @@ impl Nova {
         self.composing.clear();
         self.drag = None;
         self.status.clear();
-        if !home {
+        if !home && !self.track_recent {
             self.remember_project();
         }
         let items = match recent::load() {
@@ -181,6 +182,11 @@ impl Nova {
         if center.home {
             return self.switch_project(Library::open(&library::default_dir(), true)?);
         }
+        recent::verify(
+            &self.lib,
+            &self.opened_directory,
+            self.design.active.as_ref().map(|a| a.meta.project_id.as_str()),
+        )?;
         self.center = None;
         Ok(())
     }

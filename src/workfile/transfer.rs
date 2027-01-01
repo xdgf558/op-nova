@@ -246,7 +246,9 @@ pub(crate) fn copy_sources(
     dest: &Path,
     finish: impl FnOnce(&Library) -> Result<()>,
 ) -> Result<(Library, Value)> {
-    check_root(src)?;
+    // An empty staging directory becomes recognizable when .forge is made.
+    // Establish identity from the source, before creating anything.
+    ensure!(inspect(src)?["format"] != "unknown", "Not an OP Nova project");
     let path = destination(dest)?;
     ensure!(!path.starts_with(&src.0), "Choose a destination outside the source project");
     let revisions = project::revisions(src);
@@ -270,6 +272,9 @@ pub(crate) fn copy_sources(
         ensure!(sources(&stage)? == before, "Copy verification failed");
         fs::create_dir_all(stage.0.join(".forge"))?;
         finish(&stage)?;
+        // A declared script or content pack can live in an excluded folder.
+        // Read the actual references on the staged tree before publishing it.
+        crate::portable::has_content(&stage)?;
         let active = active(&stage)?;
         crate::references::paths(&stage)?;
         crate::references::previews(&stage)?;
@@ -289,6 +294,11 @@ pub(crate) fn copy_sources(
         // A successful publish is the final fallible operation. Inspect the
         // effective game (including the draft) before it becomes visible.
         let mut report = inspect(&stage)?;
+        if report["format"] == "legacy"
+            && report["title"].as_str() == stage.0.file_name().and_then(|s| s.to_str())
+        {
+            report["title"] = json!(path.file_name().unwrap().to_string_lossy());
+        }
         report["project"] = serde_json::to_value(&path)?;
         ensure!(
             sources(src)? == before && project::revisions(src) == revisions,

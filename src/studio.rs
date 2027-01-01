@@ -38,6 +38,7 @@ pub enum Menu {
 pub struct Nova {
     pub center: Option<crate::center::Center>,
     pub track_recent: bool,
+    pub opened_directory: String,
     pub lib: Library,
     pub default_project: bool,
     pub updater: crate::update::Updater,
@@ -93,6 +94,9 @@ impl Nova {
     }
     pub fn initialize(lib: Library, player_only: bool) -> Result<Self> {
         let mut s = Self::shell(lib, player_only)?;
+        if !player_only {
+            s.opened_directory = crate::center::directory_id(&s.lib.0)?;
+        }
         s.design = crate::design::Design::load(&s.lib)?;
         s.load_project(player_only)
     }
@@ -106,6 +110,7 @@ impl Nova {
         Ok(Self {
             center: None,
             track_recent: false,
+            opened_directory: String::new(),
             updater: Default::default(),
             design: Default::default(),
             session: None,

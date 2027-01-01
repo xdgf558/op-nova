@@ -35,6 +35,12 @@ def check(tmp):
     for invalid in [2, None, "broken"]:
         call(missing, "project", dict(op="create", template=invalid), fail=True)
         assert not missing.exists()
+    ordinary = tmp / "ordinary"
+    ordinary.mkdir()
+    (ordinary / "notes.txt").write_text("not a project", encoding="utf-8")
+    before = snapshot(ordinary)
+    call(ordinary, "project", dict(op="backup", destination=str(missing)), fail=True)
+    assert not missing.exists() and snapshot(ordinary) == before
     seen = set()
     kinds = dict(station="script", gallery="gallery", survival="survival",
                  blank="empty", **{"2D": "battle", "3D": "battle"})
@@ -87,6 +93,19 @@ def check(tmp):
                 assert result == call(out, "project")
                 call(fresh, "project", copy, fail=True)
                 assert snapshot(fresh) == tree
+            if mode == "station":
+                web = fresh / "web.json"
+                config = json.loads(web.read_text(encoding="utf-8"))
+                excluded = fresh / "web/Builds"
+                excluded.mkdir()
+                (fresh / "web/scene.js").rename(excluded / "scene.js")
+                config["scripts"][0] = "Builds/scene.js"
+                web.write_text(json.dumps(config), encoding="utf-8")
+                assert Path(call(fresh, "preview")["path"]).is_file()
+                before_copy = snapshot(fresh)
+                for op in ["duplicate", "backup"]:
+                    call(fresh, "project", dict(op=op, destination=str(missing)), fail=True)
+                    assert not missing.exists() and snapshot(fresh) == before_copy
         dest = tmp / ("工作副本 " + mode)
         legacy = call(source, "project")
         assert legacy["format"] == "legacy" and legacy["kind"] == kind

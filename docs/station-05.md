@@ -20,7 +20,7 @@ op-nova --project "新项目" project '{"op":"duplicate","destination":"地堡�
 op-nova --project "新项目" project '{"op":"backup","destination":"地堡备份"}'
 ```
 
-模板名可选 `blank`、`2D`、`3D`、`station`、`survival`。新建工程和所有副本都要求目标不存在。自动化重命名可传入检查结果里的 `projectId`，身份不符时拒绝写入。
+模板名可选 `blank`、`2D`、`3D`、`station`、`survival`。新建工程和所有副本都要求目标不存在。复制、备份或升级时如果遗漏了 Web 配置声明的脚本或内容包，将在发布前报错，保留原件。自动化重命名可传入检查结果里的 `projectId`，身份不符时拒绝写入。
 
 ## 从桌面试玩四号地堡
 
