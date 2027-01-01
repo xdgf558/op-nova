@@ -144,31 +144,82 @@ pub(crate) fn pack_geometry(objects: Vec<jian_ui::scene3d::Object3d>) -> Result<
     Ok(out)
 }
 fn run(dir: &Path, exe: &str, args: &[&str]) -> Result<()> {
-    let status = Command::new(exe)
-        .args(args)
-        .current_dir(dir)
-        .output()
-        .with_context(|| tr_format!("未找到 {exe}", "Could not find {exe}"))?;
+    let mut command = Command::new(exe);
+    command.args(args).current_dir(dir);
+    let swift = exe == "/usr/bin/xcrun" && args.contains(&"swiftc");
+    if swift
+        && let Some(cache) =
+            std::env::var_os("SWIFT_MODULECACHE_PATH").filter(|c| Path::new(c).is_absolute())
+    {
+        command.arg("-module-cache-path").arg(cache);
+    }
+    let status = command.output().with_context(|| tr_format!("未找到 {exe}", "Could not find {exe}"))?;
     if !status.status.success() {
         let error = String::from_utf8_lossy(&status.stderr);
         let log = dir.join("build.log");
         fs::write(&log, format!("{}\n{error}", String::from_utf8_lossy(&status.stdout)))?;
-        bail!(tr_format!(
-            "{exe} 失败，请查看 {} · {}",
-            "{exe} failed. See {} · {}",
-            log.display(),
-            error.lines().next().unwrap_or("")
-        ))
+        let reason = if swift
+            && error.trim().is_empty()
+            && !std::env::temp_dir().as_os_str().as_encoded_bytes().is_ascii()
+        {
+            tr(
+                "请检查 Swift 工具链，并尝试让 TMPDIR 使用纯英文路径或符号链接。",
+                "Check Swift and try an ASCII path or symlink for TMPDIR.",
+            )
+            .to_owned()
+        } else {
+            error.lines().take(4).collect::<Vec<_>>().join(" / ")
+        };
+        bail!(tr_format!("{exe} 失败 ({}) · {reason}", "{exe} failed ({}) · {reason}", status.status))
     }
     Ok(())
 }
 fn xml(s: &str) -> String {
     s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
 }
+pub(crate) fn apple_version(version: &str) -> &str {
+    // nova.json has already been validated as SemVer. Apple's display
+    // version only accepts its numeric core.
+    version.split(['-', '+']).next().unwrap_or(version)
+}
+pub(crate) fn apple_sdk(target: &str) -> &'static str {
+    match target {
+        "macos" => "macosx",
+        "ios-sim" => "iphonesimulator",
+        _ => "iphoneos",
+    }
+}
+pub(crate) fn bundle_id(lib: &Library, title: &str) -> Result<String> {
+    if let Some(meta) = crate::workfile::manifest(lib)? {
+        let hash = crate::workfile::digest(meta.project_id.as_bytes());
+        return Ok(format!("studio.opforge.p{}", &hash[..24]));
+    }
+    let mut hash = DefaultHasher::new();
+    lib.0.hash(&mut hash);
+    title.hash(&mut hash);
+    Ok(format!("studio.opforge.p{:x}", hash.finish()))
+}
 pub fn build(lib: &Library, target: &str, name: Option<&str>) -> Result<Value> {
     build_with_appid(lib, target, name, None)
 }
 pub fn build_with_appid(
+    lib: &Library,
+    target: &str,
+    name: Option<&str>,
+    appid: Option<&str>,
+) -> Result<Value> {
+    lib.verify_opened()?;
+    if crate::workfile::manifest(lib)?.is_some() {
+        return crate::workfile::build_center::export(
+            lib,
+            target,
+            crate::workfile::build_center::Options { name, appid, ..Default::default() },
+        );
+    }
+    assemble(lib, target, name, appid)
+}
+
+pub(crate) fn assemble(
     lib: &Library,
     target: &str,
     name: Option<&str>,
@@ -180,7 +231,7 @@ pub fn build_with_appid(
         ensure!(active.meta.allows(target), "Target {target} is not enabled in nova.json");
         if active.meta.runtime == "survival" {
             ensure!(target == std::env::consts::OS, "Survival requires a native build on this system");
-            let path = crate::star_pack::pack(lib, &crate::survival::Config::load(lib)?)?;
+            let path = crate::star_pack::assemble(lib, &crate::survival::Config::load(lib)?)?;
             return Ok(json!({"path":path,"target":target,"survival":true}));
         }
     }
@@ -193,19 +244,22 @@ pub fn build_with_appid(
             {
                 let title = name.unwrap_or(plan.title.as_str());
                 ensure!(
-                    title.len() <= 120 && !title.trim().is_empty() && !title.chars().any(char::is_control),
+                    crate::play::valid(title, 128) && (doc.active.is_some() || title.len() <= 120),
                     tr("应用名无效", "Invalid app name")
                 );
-                let mut hash = DefaultHasher::new();
-                lib.0.hash(&mut hash);
-                title.hash(&mut hash);
-                let bundle = format!("studio.opforge.p{:x}", hash.finish());
+                let bundle = bundle_id(lib, title)?;
                 let dir = lib.0.join("Builds").join(format!("web-{}", stamp()));
                 fs::create_dir_all(&dir)?;
                 return crate::portable::build_script_web(lib, &dir, title, &bundle, program);
             }
             ensure!(target == std::env::consts::OS, "该原型目前支持本机桌面打包或 Web 实时导出");
-            let path = crate::star_pack::prototype(lib, plan.clone())?;
+            let mut plan = plan.clone();
+            if doc.active.is_some()
+                && let Some(name) = name
+            {
+                plan.title = name.to_owned();
+            }
+            let path = crate::star_pack::prototype(lib, plan)?;
             return Ok(json!({"path":path,"target":target,"prototype":true}));
         }
     } else if doc.active.is_none()
@@ -225,16 +279,14 @@ pub fn build_with_appid(
     ensure!(battle.is_some() || !entries.is_empty(), tr("请先添加素材", "Add an asset first"));
     let title = name
         .or_else(|| battle.as_ref().map(|r| r.title.as_str()))
+        .or_else(|| doc.active.as_ref().map(|a| a.meta.name.as_str()))
         .or_else(|| lib.0.file_name()?.to_str())
         .unwrap_or("OP Nova Preview");
     ensure!(
-        title.len() <= 120 && !title.trim().is_empty() && !title.chars().any(char::is_control),
+        crate::play::valid(title, 120) && (doc.active.is_some() || title.len() <= 120),
         tr("应用名无效", "Invalid app name")
     );
-    let mut hash = DefaultHasher::new();
-    lib.0.hash(&mut hash);
-    title.hash(&mut hash);
-    let bundle = format!("studio.opforge.p{:x}", hash.finish());
+    let bundle = bundle_id(lib, title)?;
     let dir = lib.0.join("Builds").join(format!("{target}-{}", stamp()));
     let work = dir.join("work");
     let assets = work.join("Assets");
@@ -310,9 +362,10 @@ pub fn build_with_appid(
             serde_json::to_vec(&json!({"rules":script,"rows":graph.rows,"actors":actors}))?,
         )?;
     }
+    let version = doc.active.as_ref().map_or("1.0", |a| a.meta.version.as_str());
     let result = if target == "android" {
         let manifest = format!(
-            r#"<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="{bundle}" android:versionCode="1" android:versionName="1.0">
+            r#"<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="{bundle}" android:versionCode="1" android:versionName="{version}">
           <uses-feature android:glEsVersion="0x00030000" android:required="true"/>
           <application android:label="{}" android:icon="@drawable/icon" android:allowBackup="false" android:theme="@android:style/Theme.Material.NoActionBar">
           <activity android:name="studio.opforge.Player" android:exported="true" android:configChanges="screenSize|orientation|keyboardHidden"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity>
@@ -328,7 +381,7 @@ pub fn build_with_appid(
         crate::android::build(&work)?;
         dir.join("Preview.apk")
     } else {
-        apple(&dir, &work, &assets, target, &bundle, title)?
+        apple(&dir, &work, &assets, target, &bundle, title, apple_version(version))?
     };
     fs::remove_dir_all(&work)?;
     let info = json!({"battle":battle.is_some(),"dimension":crate::design::dimension(lib),"path":result,"name":title,"target":target,"bundle":bundle,"assets":items.len(),"signing":match target{"android"=>"debug","macos"=>"ad-hoc","ios"=>"unsigned",_=>"simulator"}});
@@ -342,12 +395,14 @@ fn apple(
     target: &str,
     bundle: &str,
     title: &str,
+    version: &str,
 ) -> Result<PathBuf> {
     let mac = target == "macos";
-    let (sdk, triple) = match target {
-        "macos" => ("macosx", "arm64-apple-macosx14.0"),
-        "ios-sim" => ("iphonesimulator", "arm64-apple-ios17.0-simulator"),
-        _ => ("iphoneos", "arm64-apple-ios17.0"),
+    let sdk = apple_sdk(target);
+    let triple = match target {
+        "macos" => "arm64-apple-macosx14.0",
+        "ios-sim" => "arm64-apple-ios17.0-simulator",
+        _ => "arm64-apple-ios17.0",
     };
     let app = if target == "ios" { work.join("Payload/Preview.app") } else { dir.join("Preview.app") };
     let root = if mac { app.join("Contents") } else { app.clone() };
@@ -365,7 +420,7 @@ fn apple(
         r#"<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict>
     <key>CFBundleIdentifier</key><string>{bundle}</string><key>CFBundleExecutable</key><string>Player</string>
     <key>CFBundleName</key><string>{0}</string><key>CFBundleDisplayName</key><string>{0}</string>
-    <key>CFBundleShortVersionString</key><string>1.0</string><key>CFBundleVersion</key><string>1</string>
+    <key>CFBundleShortVersionString</key><string>{version}</string><key>CFBundleVersion</key><string>1</string>
     <key>CFBundlePackageType</key><string>APPL</string>{attrs}</dict></plist>"#,
         xml(title)
     );

@@ -491,6 +491,12 @@ impl Nova {
         if g.editing || g.choices.is_some() || g.ended != 0 || g.paused {
             d = d.child(pos(0., 0., w, h).bg(alpha(0x04071a, 0.66)).block_mouse());
         }
+        if self.build_pending {
+            let progress = glass(row().w(350.).h(78.).justify_center().gap(10.), 0.98)
+                .child(ico(EXPORT, 20., AQUA))
+                .child(txt(tr("正在打包本机游戏…", "Building desktop game…"), 16., INK, 640));
+            return d.child(pos(w * 0.5 - 175., h * 0.5 - 39., 350., 78.).child(progress));
+        }
         if g.editing {
             let mut panel = glass(div().flex_col().w(430.).p(26.).gap(18.), 0.98)
                 .child(txt(tr("OP Nova     /     星潮突围", "OP Nova     /     Star Surge"), 21., INK, 710))
@@ -563,17 +569,9 @@ impl Nova {
                 v,
                 "survival-export",
                 |s| {
-                    let result = crate::star_pack::pack(&s.lib, &s.arena.as_ref().unwrap().cfg)
-                        .and_then(crate::platform::reveal);
-                    let g = s.arena.as_mut().unwrap();
-                    g.message = match result {
-                        Ok(()) => {
-                            tr("打包完成，已打开所在目录", "Build complete. Output folder opened.").into()
-                        }
-                        Err(e) => tr_format!("打包失败 · {e}", "Build failed · {e}"),
-                    };
-                    g.flash = 3.;
-                    g.editing = false;
+                    if let Err(e) = s.run_build(crate::package::Action::Desktop) {
+                        s.survival_build_result(Err(e));
+                    }
                     Ok(())
                 },
             ));

@@ -85,6 +85,7 @@ fn run_state(state: Nova, smoke: bool) -> Result<()> {
     if let (Some(h), Some(v)) = (&mut desktop.host, &desktop.view) {
         h.update_entity(v, |s, _| -> Result<()> {
             // A window close must let the staged operation commit or clean up.
+            s.wait_for_editor_build()?;
             if let Some(worker) = s.center.as_mut().and_then(|c| c.worker.take()) {
                 worker.recv()??;
             }
@@ -92,6 +93,9 @@ fn run_state(state: Nova, smoke: bool) -> Result<()> {
                 panel.wait_on_close()?;
             }
             if let Some(panel) = s.workspace.as_mut().and_then(|ws| ws.inbox.as_mut()) {
+                panel.wait_on_close()?;
+            }
+            if let Some(panel) = s.workspace.as_mut().and_then(|ws| ws.builds.as_mut()) {
                 panel.wait_on_close()?;
             }
             if s.busy.is_none() && (s.updater.restart || s.updater.automatic) {

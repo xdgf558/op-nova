@@ -16,6 +16,7 @@ use std::{
     sync::mpsc,
 };
 use winit::keyboard::{Key, ModifiersState, NamedKey};
+pub mod building;
 pub mod inbox;
 #[cfg(test)]
 mod tests;
@@ -32,6 +33,7 @@ pub enum Tab {
 
 #[derive(Default)]
 pub struct Workspace {
+    pub builds: Option<building::Panel>,
     pub versions: Option<versions::Versions>,
     pub inbox: Option<inbox::Inbox>,
     pub index: Option<Catalog>,
@@ -186,6 +188,9 @@ impl Nova {
         if !self.in_workspace() {
             return Ok(false);
         }
+        if self.builds().is_some() {
+            return self.poll_builds();
+        }
         if self.versions().is_some() {
             return self.poll_versions();
         }
@@ -215,7 +220,7 @@ impl Nova {
     }
     pub fn workspace_import(&mut self, path: &Path) -> Result<()> {
         ensure!(
-            self.versions().is_none() && self.inbox().is_none(),
+            self.versions().is_none() && self.inbox().is_none() && self.builds().is_none(),
             tr("请先返回工作台", "Return to the workspace first")
         );
         self.check_workspace()?;
@@ -337,6 +342,9 @@ impl Nova {
         }
     }
     pub fn workspace_key(&mut self, key: &Key, text: Option<&str>, mods: ModifiersState) -> Result<()> {
+        if self.builds().is_some() {
+            return self.builds_key(key, mods);
+        }
         if self.versions().is_some() {
             return self.version_key(key, text, mods);
         }
@@ -370,6 +378,7 @@ impl Nova {
             match key {
                 Key::Named(NamedKey::Escape) => ws.tab = Tab::Files,
                 Key::Named(NamedKey::F5) => self.play_in_editor()?,
+                Key::Character(s) if shortcut && s.eq_ignore_ascii_case("b") => self.show_builds()?,
                 Key::Character(s) if shortcut && s.eq_ignore_ascii_case("h") => self.show_versions()?,
                 Key::Character(s) if shortcut && s.eq_ignore_ascii_case("p") => self.show_proposals()?,
                 Key::Character(s) if shortcut && s.eq_ignore_ascii_case("r") => self.show_workspace()?,

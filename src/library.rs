@@ -19,6 +19,36 @@ pub struct Entry {
 }
 #[derive(Clone)]
 pub struct Library(pub PathBuf, Option<Opened>);
+/// A newly spawned tool can briefly hold a duplicate descriptor between
+/// fork and exec. Closing our copy alone can keep a completed transaction
+/// locked until that descriptor is closed. Release at the actual boundary.
+pub(crate) struct ProjectLock(fs::File);
+impl Drop for ProjectLock {
+    fn drop(&mut self) {
+        let _ = self.0.unlock();
+    }
+}
+
+#[cfg(all(test, unix))]
+#[test]
+fn build_worker_descriptor_does_not_extend_the_project_transaction() -> Result<()> {
+    let dir = std::env::temp_dir().join(format!("nova-lock-{}", stamp()));
+    fs::create_dir(&dir)?;
+    let lib = Library::at(dir.clone());
+    let guard = lib.try_project_lock()?;
+    // Simulate the file table a tool inherits at spawn without depending
+    // on scheduler timing. Contention must still fail immediately.
+    let inherited = guard.0.try_clone()?;
+    assert!(lib.try_project_lock().is_err());
+    drop(guard);
+    let current = lib.try_project_lock()?;
+    drop(inherited);
+    assert!(lib.try_project_lock().is_err());
+    drop(current);
+    fs::remove_file(dir.join(".forge.lock"))?;
+    fs::remove_dir(dir)?;
+    Ok(())
+}
 /// Editor jobs clone their Library, so a job cannot silently adopt the identity
 /// of a replacement project when reloading the design or acquiring a write lock.
 #[derive(Clone)]
@@ -207,30 +237,35 @@ impl Library {
         lib.verify_opened()?;
         Ok(lib)
     }
-    pub(crate) fn lock_file(&self) -> Result<fs::File> {
+    fn lock_file(&self) -> Result<fs::File> {
         Ok(fs::OpenOptions::new()
             .create(true)
             .truncate(false)
             .write(true)
             .open(self.0.join(".forge.lock"))?)
     }
-    pub(crate) fn lock_current(&self, folder: &str, id: Option<&str>) -> Result<fs::File> {
+    pub(crate) fn try_project_lock(&self) -> Result<ProjectLock> {
+        let f = self.lock_file()?;
+        f.try_lock().context(tr("工程正被占用，请稍后重试", "Project busy. Try again."))?;
+        Ok(ProjectLock(f))
+    }
+    pub(crate) fn lock_current(&self, folder: &str, id: Option<&str>) -> Result<ProjectLock> {
         // Never stall the project center on another editor. The lock may
         // belong to an earlier folder at this path, so verify on both sides.
         crate::workfile::verify_identity(self, folder, id)?;
-        let f = self.lock_file()?;
-        f.try_lock().context(tr("工程正被占用，请稍后重试", "Project busy. Try again."))?;
+        let guard = self.try_project_lock()?;
         crate::workfile::verify_identity(self, folder, id)?;
-        Ok(f)
+        Ok(guard)
     }
-    pub(crate) fn lock(&self) -> Result<fs::File> {
+    pub(crate) fn lock(&self) -> Result<ProjectLock> {
         if let Some(opened) = &self.1 {
             return self.lock_current(&opened.directory, Some(&opened.project_id));
         }
         let f = self.lock_file()?;
         f.lock()?;
+        let guard = ProjectLock(f);
         crate::workfile::history::ensure_ready(self)?;
-        Ok(f)
+        Ok(guard)
     }
     pub fn path(&self, file: &str) -> Result<PathBuf> {
         check(file)?;

@@ -79,6 +79,12 @@ impl Manifest {
     pub(super) fn has_content(&self) -> bool {
         !self.content.is_empty()
     }
+    pub(super) fn declared_sources(&self) -> impl Iterator<Item = String> + '_ {
+        self.scripts
+            .iter()
+            .map(|p| format!("web/{p}"))
+            .chain(self.content.iter().map(|p| format!("content/{p}")))
+    }
 }
 
 impl super::ScriptPage {

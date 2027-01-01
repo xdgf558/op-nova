@@ -23,7 +23,7 @@ pub fn schema() -> Vec<Value> {
         (
             "package",
             "Package the current desktop prototype, an applied battle or an asset gallery",
-            json!({"target":{"type":"string","enum":crate::package::TARGETS},"name":s,"appid":s}),
+            json!({"target":{"type":"string","enum":crate::package::TARGETS},"name":s,"appid":s,"expectedRevision":s,"projectId":s}),
             vec!["target"],
         ),
         (
@@ -87,6 +87,20 @@ pub fn call(lib: &Library, name: &str, args: &Value) -> Result<Value> {
     let mut settings = Settings::load()?;
     Ok(match name {
         "schedule" => crate::dispatch::api(lib, settings, args)?,
+        "package" if args.get("expectedRevision").is_some() || args.get("projectId").is_some() => {
+            let optional = |key: &str| args.get(key).map(|_| s(key)).transpose();
+            crate::workfile::build_center::export(
+                lib,
+                s("target")?,
+                crate::workfile::build_center::Options {
+                    name: optional("name")?,
+                    appid: optional("appid")?,
+                    expected_revision: optional("expectedRevision")?,
+                    project_id: optional("projectId")?,
+                    ..Default::default()
+                },
+            )?
+        }
         "package" => crate::package::build_with_appid(
             lib,
             s("target")?,

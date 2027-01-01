@@ -69,4 +69,31 @@ with tempfile.TemporaryDirectory() as tmp:
                         assert "pages/play/play.wxml" in z.namelist()
                         assert not json.loads(z.read("project.config.json"))["appid"]
             print(mode, target, "OK", flush=True)
+    # Exercise the workbench export path on the SDK-equipped runner as well.
+    # Confirm the staged native game and APK survive the publish step.
+    project = folder / "Workbench"
+    run("project", json.dumps(dict(op="create", template="2D")))
+    manifest = project / "nova.json"
+    data = json.loads(manifest.read_bytes())
+    data["version"] = "2.7.4-rc.8"
+    manifest.write_text(json.dumps(data), encoding="utf-8")
+    check = json.loads(run("project", json.dumps(dict(op="preflight"))))
+    for target in ("windows", "android"):
+        entry = next(v for v in check["targets"] if v["target"] == target)
+        assert entry["ready"], entry
+        info = json.loads(run("package", json.dumps(dict(target=target, projectId=check["projectId"],
+                                                         expectedRevision=check["revision"])), timeout=240))
+        artifact = Path(info["path"])
+        assert info["build"]["version"] == data["version"]
+        record = json.loads(run("project", json.dumps(dict(op="verifyBuild", id=info["build"]["id"]))))
+        assert record["verified"] and Path(record["path"]) == artifact
+        if target == "windows":
+            subprocess.run([artifact, "--self-test"], check=True, timeout=60)
+        else:
+            assert info["build"]["signing"] == "debug"
+            with zipfile.ZipFile(artifact) as z:
+                assert not z.testzip() and "classes.dex" in z.namelist()
+                xml = z.read("AndroidManifest.xml")
+                assert any(data["version"].encode(codec) in xml for codec in ("utf-8", "utf-16-le"))
+        print("Workbench", target, "packaged and verified", flush=True)
 print("Windows editor passed")

@@ -2,6 +2,8 @@
 //! use the very same controls, one fixed-size panel at a time.
 use super::center_ui::{button, tail};
 use super::*;
+#[path = "build_ui.rs"]
+mod build_ui;
 #[path = "inbox_ui.rs"]
 mod inbox_ui;
 const PROPOSAL: &str = "M6 3h9l4 4v5M6 3v18h6M9 8h4m-4 4h3m2 6 2 2 5-6";
@@ -135,6 +137,9 @@ fn pager(v: &Entity<Nova>, group: Pager, page: usize, n: usize, size: usize) -> 
 
 impl Nova {
     pub(super) fn workspace_screen(&mut self, v: &Entity<Self>, w: f32, h: f32) -> Div {
+        if self.builds().is_some() {
+            return self.build_screen(v, w, h);
+        }
         if self.versions().is_some() {
             return self.versions_screen(v, w, h);
         }
@@ -251,11 +256,11 @@ impl Nova {
         right = right
             .child(action(ico_btn(ROTATE), v, "ws-refresh", Nova::show_workspace))
             .child(run_button(v, "run-game"))
-            .child(menu(
+            .child(action(
                 if tiny { ico_btn(EXPORT) } else { button(tr("打包", "Build"), 99., FIELD, EXPORT) },
                 v,
                 "package",
-                Menu::Package,
+                Nova::show_builds,
             ));
         pos(14. + inset, 0., w - inset - 28., 60.).items_center().justify_between().child(left).child(right)
     }

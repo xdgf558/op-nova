@@ -80,6 +80,7 @@ fn workspace_interactions() -> Result<()> {
                                 && ws.preview_job.is_none()
                                 && ws.versions.as_ref().is_none_or(|p| !p.busy())
                                 && ws.inbox.as_ref().is_none_or(|p| !p.busy())
+                                && ws.builds.as_ref().is_none_or(|p| !p.busy())
                         }),
                 )
             })? {
@@ -418,9 +419,121 @@ fn workspace_interactions() -> Result<()> {
         ready(&mut host)?;
         assert_eq!(fs::read_to_string(&path)?, before);
     }
+    click(&mut host, "package".into())?;
+    ready(&mut host)?;
+    for (lang, code) in [(Language::Chinese, "zh"), (Language::English, "en")] {
+        i18n::select(lang)?;
+        click(&mut host, "build-refresh".into())?;
+        ready(&mut host)?;
+        host.read_entity(&view, |s| {
+            let p = s.builds().unwrap();
+            assert!(p.problem.is_none(), "{:?}", p.problem);
+            assert_eq!(p.target().unwrap().target, "web");
+            assert!(p.target().unwrap().ready);
+            assert!(p.report.as_ref().unwrap().targets.iter().any(|t| !t.ready));
+        });
+        for (w, h) in [(1320, 816), (1100, 704), (704, 1100), (390, 844)] {
+            host.resize(w, h, 1.)?;
+            click(&mut host, ("build-tab", 0).into())?;
+            snap(&mut host, &format!("builds-{code}-{w}"), w, h)?;
+            let (size, n) = host.read_entity(&view, |s| {
+                let p = s.builds().unwrap();
+                (p.size, p.len())
+            });
+            let last = host.window().element_bounds(&("build-item", size.min(n) - 1).into()).unwrap();
+            let next = host.window().element_bounds(&"build-next".into()).unwrap();
+            assert!(last.origin.y + last.size.y <= next.origin.y);
+            if n > size {
+                click(&mut host, "build-next".into())?;
+                assert_eq!(host.read_entity(&view, |s| s.builds().unwrap().selected()), size);
+                click(&mut host, "build-prev".into())?;
+            }
+            click(&mut host, ("build-item", n.min(size) - 1).into())?;
+            snap(&mut host, &format!("unavailable-{code}-{w}"), w, h)?;
+            assert!(host.window().element_bounds(&"build-export".into()).is_none());
+            click(&mut host, ("build-tab", 0).into())?;
+            click(&mut host, ("build-item", 0).into())?;
+            snap(&mut host, &format!("platform-{code}-{w}"), w, h)?;
+            let r = host.window().element_bounds(&"build-export".into()).unwrap();
+            assert!(
+                r.origin.x >= 0.
+                    && r.origin.y >= 0.
+                    && r.origin.x + r.size.x <= w as f32
+                    && r.origin.y + r.size.y <= h as f32
+            );
+        }
+    }
+    let draft = root.join("game.md");
+    fs::write(&draft, "modified outside the editor")?;
+    click(&mut host, "build-export".into())?;
+    ready(&mut host)?;
+    assert!(host.read_entity(&view, |s| s.builds().unwrap().problem.is_some()));
+    assert!(!root.join("Builds").exists());
+    fs::write(&draft, &original)?;
+    click(&mut host, "build-refresh".into())?;
+    ready(&mut host)?;
+    click(&mut host, "build-export".into())?;
+    ready(&mut host)?;
+    host.read_entity(&view, |s| {
+        let p = s.builds().unwrap();
+        assert!(p.records && p.detail, "{:?}", p.problem);
+        assert_eq!(p.record().unwrap().target, "web");
+    });
+    click(&mut host, "build-verify".into())?;
+    ready(&mut host)?;
+    let path = host.read_entity(&view, |s| s.builds().unwrap().verified.clone()).unwrap();
+    for (lang, code) in [(Language::Chinese, "zh"), (Language::English, "en")] {
+        i18n::select(lang)?;
+        for (w, h) in [(1320, 816), (1100, 704), (704, 1100), (390, 844)] {
+            host.resize(w, h, 1.)?;
+            click(&mut host, ("build-tab", 1).into())?;
+            click(&mut host, ("build-item", 0).into())?;
+            click(&mut host, "build-verify".into())?;
+            ready(&mut host)?;
+            snap(&mut host, &format!("artifact-{code}-{w}"), w, h)?;
+            for id in ["build-verify", "build-locate"] {
+                let r = host.window().element_bounds(&id.into()).unwrap();
+                assert!(
+                    r.origin.x >= 0.
+                        && r.origin.y >= 0.
+                        && r.origin.x + r.size.x <= w as f32
+                        && r.origin.y + r.size.y <= h as f32
+                );
+            }
+        }
+    }
+    fs::write(path, "damaged")?;
+    click(&mut host, "build-verify".into())?;
+    ready(&mut host)?;
+    assert!(host.read_entity(&view, |s| s.builds().unwrap().problem.is_some()
+        && s.builds().unwrap().verified.is_none()));
+    host.resize(1100, 704, 1.)?;
+    click(&mut host, "build-back".into())?;
+    ready(&mut host)?;
     click(&mut host, ("ws-tool", Module::Design as usize).into())?;
     assert!(!host.read_entity(&view, |s| s.in_workspace()));
     snap(&mut host, "workspace-design", 1100, 704)?;
+    // Close immediately after starting an export from a tool's menu.
+    // The normal close path drains this job without launching a file manager.
+    click(&mut host, "package".into())?;
+    click(&mut host, ("option", 1).into())?;
+    host.update_entity(&view, |s, _| -> Result<()> {
+        assert!(s.build_pending && s.busy.is_some());
+        s.wait_for_editor_build()?;
+        assert!(!s.build_pending && s.busy.is_none());
+        let builds = workfile::build_center::history(&s.lib)?;
+        assert_eq!(builds.items.len(), 2);
+        let record = &builds.items[0];
+        assert_eq!(record.target, "web");
+        workfile::build_center::verify(&s.lib, &record.id, Some(record))?;
+        let (tx, rx) = std::sync::mpsc::channel();
+        drop(tx);
+        s.busy = Some((rx, Instant::now()));
+        s.wait_for_editor_build()?;
+        assert!(s.busy.is_some(), "Closing must not wait for unrelated jobs");
+        s.busy = None;
+        Ok(())
+    })?;
     click(&mut host, "workbench".into())?;
     ready(&mut host)?;
     click(&mut host, ("ws-filter", 3).into())?;
@@ -478,6 +591,35 @@ fn workspace_interactions() -> Result<()> {
     click(&mut host, ("survival-tune", 1).into())?;
     click(&mut host, "survival-apply".into())?;
     assert_eq!(crate::survival::Config::load(&Library::at(survival.clone()))?.speed, 310.);
+    let blocked = survival.join("Builds");
+    fs::write(&blocked, b"do not overwrite")?;
+    click(&mut host, "survival-edit".into())?;
+    click(&mut host, "survival-export".into())?;
+    ready(&mut host)?;
+    host.read_entity(&view, |s| {
+        let g = s.arena.as_ref().unwrap();
+        assert!(!s.build_pending && !g.editing && g.message.contains("Builds"));
+    });
+    assert_eq!(fs::read(&blocked)?, b"do not overwrite");
+    fs::remove_file(&blocked)?;
+    click(&mut host, "survival-edit".into())?;
+    click(&mut host, ("survival-tune", 1).into())?;
+    click(&mut host, "survival-export".into())?;
+    snap(&mut host, "survival-building", 1100, 704)?;
+    host.update_entity(&view, |s, _| -> Result<()> {
+        assert!(s.build_pending && s.busy.is_some());
+        s.survival_key(winit::keyboard::KeyCode::Escape, true, false);
+        assert!(s.arena.as_ref().unwrap().editing);
+        s.wait_for_editor_build()?;
+        let history = workfile::build_center::history(&s.lib)?;
+        assert_eq!(history.items.len(), 1);
+        let record = &history.items[0];
+        assert_eq!(record.settings.as_ref().unwrap()["speed"], 330.);
+        workfile::build_center::verify(&s.lib, &record.id, Some(record))?;
+        assert_eq!(crate::survival::Config::load(&s.lib)?.speed, 310.);
+        s.survival_key(winit::keyboard::KeyCode::Escape, true, false);
+        Ok(())
+    })?;
     let moved = dir.join("original-survival");
     fs::rename(&survival, &moved)?;
     manage::copy(&Library::open(&moved, false)?, &survival, "backup", None)?;

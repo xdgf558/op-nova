@@ -337,8 +337,7 @@ fn recover(lib: &Library, confirmed: &Journal) -> Result<Value> {
     let journal = Journal::read(&base)?;
     ensure!(&journal == confirmed, "Pending operation changed");
     ensure!(directory_id(&lib.0)? == journal.directory, "Project changed");
-    let lock = lib.lock_file()?;
-    lock.try_lock().context("Project busy")?;
+    let _lock = lib.try_project_lock()?;
     let history = History {
         lib: lib.clone(),
         project: journal.project_id.clone(),

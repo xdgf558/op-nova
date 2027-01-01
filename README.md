@@ -16,7 +16,7 @@
   <a href="LICENSE"><img alt="MIT" src="https://img.shields.io/badge/license-MIT-29aa92"></a>
 </p>
 
-**站猫工作台 0.5 开发版** · [在项目中心新建、备份项目，按 F5 试玩四号地堡和打包](docs/station-05.md) · [内容包、地图工坊与存档迁移](docs/station-04.md) · [Web 渲染与 Toy 适配](docs/station-web.md)。下方下载链接指向上游发行版。
+**站猫工作台 0.5 开发版** · [新建和备份项目、按 F5 试玩、在构建中心打包并校验](docs/station-05.md) · [内容包、地图工坊与存档迁移](docs/station-04.md) · [Web 渲染与 Toy 适配](docs/station-web.md)。下方下载链接指向上游发行版。
 
 ![在引擎内试玩《星潮突围》](docs/screenshots/survival.jpg)
 

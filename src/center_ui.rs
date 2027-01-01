@@ -60,7 +60,7 @@ fn template(i: usize) -> (&'static str, &'static str, &'static str) {
     }
 }
 
-fn kind(id: &str) -> &'static str {
+pub(super) fn kind(id: &str) -> &'static str {
     match id {
         "battle" => tr("回合战斗", "Battle"),
         "world" => tr("棋盘", "World"),

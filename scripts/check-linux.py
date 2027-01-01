@@ -12,7 +12,7 @@ with tempfile.TemporaryDirectory() as tmp:
     stage = Path("out/linux")
     subprocess.run(["tar","-xzf", next(stage.glob("OP-Nova-*.tar.gz")), "-C", base], check=True)
     exe = base / "op-nova/op-nova"
-    for script in ["integration.py", "check-dispatch.py"]:
+    for script in ["integration.py", "check-dispatch.py", "check-workbench.py"]:
         subprocess.run(["python3", "scripts/" + script, exe], check=True, timeout=150)
     for mode in ["2D","3D","Gallery"]:
         project = base / ("轨道防线 " + mode)
@@ -36,3 +36,13 @@ with tempfile.TemporaryDirectory() as tmp:
         subprocess.run(["unzip","-qo",build["path"],"-d",project],check=True)
         subprocess.run([project / "Game","--self-test"],check=True,timeout=30)
         print("Linux player OK",mode,flush=True)
+    project = base / "Linux 工作台"
+    call("project", '{"op":"create","template":"2D"}')
+    preflight = json.loads(call("project", '{"op":"preflight"}'))
+    assert any(t["target"] == "linux" and t["ready"] for t in preflight["targets"])
+    result = json.loads(call("package", json.dumps(dict(target="linux", expectedRevision=preflight["revision"]))))
+    record = json.loads(call("project",json.dumps(dict(op="verifyBuild", id=result["build"]["id"]))))
+    assert record["verified"] and record["path"] == result["path"]
+    subprocess.run(["unzip", "-qo", result["path"], "-d", base / "workbench-output"], check=True)
+    subprocess.run([base / "workbench-output/Game", "--self-test"], check=True, timeout=30)
+    print("Linux workbench export passed", flush=True)

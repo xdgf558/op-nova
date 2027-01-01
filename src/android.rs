@@ -49,7 +49,7 @@ pub(crate) fn build(work: &Path) -> Result<()> {
         tr_format!("Android 打包失败 · {}", "Android build failed · {}", work.join("build.log").display())
     })
 }
-fn compile(work: &Path) -> Result<()> {
+pub(crate) fn check_tools() -> Result<(PathBuf, PathBuf, PathBuf)> {
     let sdk = configured(&["ANDROID_HOME", "ANDROID_SDK_ROOT"]).unwrap_or_else(|| {
         if cfg!(windows) {
             configured(&["LOCALAPPDATA"])
@@ -66,7 +66,11 @@ fn compile(work: &Path) -> Result<()> {
     let bt = sdk.join("build-tools").join("36.1.0");
     let jar = sdk.join("platforms").join("android-36").join("android.jar");
     ensure!(
-        jar.is_file() && executable(&bt, "aapt2").is_file(),
+        jar.is_file()
+            && executable(&bt, "aapt2").is_file()
+            && executable(&bt, "zipalign").is_file()
+            && bt.join("lib/d8.jar").is_file()
+            && bt.join("lib/apksigner.jar").is_file(),
         tr(
             "请安装 Android SDK 36、Build Tools 36.1.0，或设置 ANDROID_HOME",
             "Install Android SDK 36 and Build Tools 36.1.0 or set ANDROID_HOME"
@@ -87,9 +91,17 @@ fn compile(work: &Path) -> Result<()> {
     });
     let bin = jdk.join("bin");
     ensure!(
-        executable(&bin, "javac").is_file(),
+        executable(&bin, "javac").is_file()
+            && executable(&bin, "java").is_file()
+            && (executable(&bin, "keytool").is_file()
+                || home().join(".android/debug.keystore").is_file()
+                || support().join("test.keystore").is_file()),
         tr("请选择 JDK 17 或以上版本，设置 OP_NOVA_JAVA_HOME", "Set OP_NOVA_JAVA_HOME to JDK 17 or later")
     );
+    Ok((bt, jar, bin))
+}
+fn compile(work: &Path) -> Result<()> {
+    let (bt, jar, bin) = check_tools()?;
     let run = |c: &mut Command| -> Result<()> {
         #[cfg(windows)]
         {

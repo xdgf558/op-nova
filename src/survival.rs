@@ -698,6 +698,16 @@ mod tests {
 }
 
 impl crate::studio::Nova {
+    pub(crate) fn survival_build_result(&mut self, result: anyhow::Result<()>) {
+        if let Some(g) = &mut self.arena {
+            g.message = match result {
+                Ok(()) => tr("打包完成，已打开所在目录", "Build complete. Output folder opened.").into(),
+                Err(e) => tr_format!("打包失败 · {e}", "Build failed · {e}"),
+            };
+            g.flash = 3.;
+            g.editing = false;
+        }
+    }
     pub fn save_survival(&mut self) -> anyhow::Result<()> {
         let _lock = self.lib.lock()?;
         let Some(g) = &mut self.arena else { anyhow::bail!("Survival is not running") };
@@ -722,6 +732,9 @@ impl crate::studio::Nova {
     }
     pub fn survival_key(&mut self, code: winit::keyboard::KeyCode, pressed: bool, repeat: bool) {
         use winit::keyboard::KeyCode::*;
+        if self.build_pending {
+            return;
+        }
         let Some(g) = self.arena.as_mut() else { return };
         if code == Escape && pressed && !repeat {
             if g.editing {

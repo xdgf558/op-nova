@@ -82,6 +82,7 @@ pub struct Nova {
     pub status: String,
     pub alert: bool,
     pub busy: Option<(mpsc::Receiver<Result<Value>>, Instant)>,
+    pub(crate) build_pending: bool,
     pub transform: usize,
     pub drag: Option<(Point2D, Camera, Rect)>,
     pub history: Vec<Model3d>,
@@ -158,6 +159,7 @@ impl Nova {
             status: String::new(),
             alert: false,
             busy: None,
+            build_pending: false,
             transform: 0,
             drag: None,
             history: vec![],
@@ -616,7 +618,8 @@ impl Nova {
     pub fn run_build(&mut self, action: crate::package::Action) -> Result<()> {
         use crate::package::Action;
         self.lib.verify_opened()?;
-        if self.mode == 3 && !self.nonbattle() {
+        let survival = self.arena.as_ref().map(|g| g.cfg.clone());
+        if survival.is_none() && self.mode == 3 && !self.nonbattle() {
             ensure!(
                 self.lab.applied,
                 tr("先应用战斗脚本，再打包试玩版", "Apply the battle script before building")
@@ -626,10 +629,16 @@ impl Nova {
         let lib = self.lib.clone();
         let (tx, rx) = mpsc::channel();
         self.busy = Some((rx, Instant::now()));
+        self.build_pending = true;
         self.status.clear();
         std::thread::spawn(crate::i18n::inherit(move || {
             let result = (|| {
                 lib.verify_opened()?;
+                if let Some(config) = survival {
+                    ensure!(action == Action::Desktop, "Use a desktop build for survival");
+                    let path = crate::star_pack::pack(&lib, &config)?;
+                    return Ok(json!({"path":path,"target":std::env::consts::OS}));
+                }
                 match action {
                     Action::Desktop => crate::package::build(&lib, std::env::consts::OS, None),
                     Action::Export(target) => crate::package::build(&lib, target, None),
@@ -642,6 +651,31 @@ impl Nova {
             let _ = tx.send(result);
         }));
         Ok(())
+    }
+    // Menu builds share the editor's task slot with model generation.
+    // Only a build has a source staging directory to finish on close.
+    pub(crate) fn wait_for_editor_build(&mut self) -> Result<()> {
+        if self.build_pending {
+            self.build_pending = false;
+            if let Some((rx, _)) = self.busy.take() {
+                rx.recv()??;
+            }
+        }
+        Ok(())
+    }
+    fn poll_task(&mut self) -> Option<Result<Value>> {
+        let (rx, _) = self.busy.as_ref()?;
+        let result = match rx.try_recv() {
+            Ok(v) => v,
+            Err(mpsc::TryRecvError::Empty) => return None,
+            Err(mpsc::TryRecvError::Disconnected) => {
+                Err(anyhow::anyhow!(tr("任务进程已退出", "The task process exited")))
+            }
+        };
+        self.busy = None;
+        self.batch_running = false;
+        self.build_pending = false;
+        Some(result)
     }
     pub fn run(&mut self, k: usize) -> Result<()> {
         ensure!(self.busy.is_none(), tr("已有任务运行中", "A task is already running"));
@@ -692,6 +726,17 @@ impl Nova {
         if let Some(session) = &mut self.session {
             return Ok(session.machine.as_mut().is_some_and(|m| m.tick()));
         }
+        if self.arena.is_some()
+            && self.build_pending
+            && let Some(result) = self.poll_task()
+        {
+            let result = result.and_then(|v| {
+                self.lib.verify_opened()?;
+                crate::platform::reveal(v["path"].as_str().context("Missing build path")?)
+            });
+            self.survival_build_result(result);
+            return Ok(true);
+        }
         if let Some(g) = &mut self.arena {
             return Ok(g.tick());
         }
@@ -738,17 +783,7 @@ impl Nova {
             self.controls_visible = false;
             dirty = true;
         }
-        if let Some((rx, _)) = &self.busy
-            && let Some(result) = match rx.try_recv() {
-                Ok(v) => Some(v),
-                Err(mpsc::TryRecvError::Empty) => None,
-                Err(mpsc::TryRecvError::Disconnected) => {
-                    Some(Err(anyhow::anyhow!(tr("任务进程已退出", "The task process exited"))))
-                }
-            }
-        {
-            self.busy = None;
-            self.batch_running = false;
+        if let Some(result) = self.poll_task() {
             if self.panel.open {
                 self.refresh_dispatch();
             }
