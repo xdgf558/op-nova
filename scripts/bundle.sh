@@ -18,7 +18,7 @@ if [[ "${OP_NOVA_STATIONCAT:-0}" == 1 ]]; then
     output="out/stationcat-$version"
     name="OP Nova 站猫版"
     identifier=studio.opforge.stationcat
-    build=5
+    build=6
     archive="OP-Nova-StationCat-$version-macOS-arm64.zip"
 fi
 app="$output/$name.app"

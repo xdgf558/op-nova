@@ -1,27 +1,32 @@
 <p align="center"><img src="assets/nova.png" alt="OP Nova" width="104"></p>
-<h1 align="center">OP Nova · 星启</h1>
+<h1 align="center">OP Nova · StationCat 0.5.0</h1>
 <p align="center">An AI-native game engine for 2D and 3D games, from the first gameplay idea to a playable export.</p>
-<p align="center"><a href="https://github.com/ZSeven-W/op-nova/releases/tag/v0.2.1">Download v0.2.1</a> · <a href="README.md">简体中文</a> · <a href="examples/orbital-defense">Example project</a> · <a href="LICENSE">MIT</a></p>
+<p align="center"><a href="docs/station-05-start.md">Quick start (中文)</a> · <a href="README.md">简体中文</a> · <a href="examples/orbital-defense">Example project</a> · <a href="LICENSE">MIT</a></p>
 
 <p align="center">
-  <a href="https://github.com/ZSeven-W/op-nova/actions/workflows/ci.yml"><img alt="Build and test" src="https://github.com/ZSeven-W/op-nova/actions/workflows/ci.yml/badge.svg?branch=main"></a>
-  <a href="https://github.com/ZSeven-W/op-nova/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/ZSeven-W/op-nova?color=8054ed"></a>
+  <a href="https://github.com/xdgf558/op-nova/actions/workflows/ci.yml"><img alt="Build and test" src="https://github.com/xdgf558/op-nova/actions/workflows/ci.yml/badge.svg?branch=dev%2Fstationcat-0.5"></a>
   <a href="LICENSE"><img alt="MIT" src="https://img.shields.io/badge/license-MIT-29aa92"></a>
 </p>
 
-**StationCat 0.5 development build** · Try [Harbor Shift](examples/harbor-shift) for a complete 2D trading game with saves, undo and two pages of orders. Create a **Bunker Four** project in the project center or select **Project → Open Bunker Four** in the editor for a legacy copy. Press **F5** to play in your browser. Use **Map editor** for offline maps. Choose **Build** to inspect targets, export a Web ZIP and verify the output. Use `op-nova --project DIR preview` or `preview map` to write just the HTML page. See [the workbench guide](docs/station-05.md) and [content packs and saves](docs/station-04.md) in Chinese. Download links below refer to upstream builds.
+**StationCat 0.5.0** · Try [Harbor Shift](examples/harbor-shift) for a complete 2D trading game with saves, undo and two pages of orders. Create a **Bunker Four** project in the project center or select **Project → Open Bunker Four** in the editor for a legacy copy. Press **F5** to play in your browser. Use **Map editor** for offline maps. Choose **Build** to inspect targets, export a Web ZIP and verify the output. Use `op-nova --project DIR preview` or `preview map` to write just the HTML page. See [the workbench guide](docs/station-05.md) and [content packs and saves](docs/station-04.md) in Chinese. Download links below refer to upstream builds.
 
-![OP Nova's English start screen](docs/screenshots/start-en.png)
+![Harbor Shift with a warehouse and paginated orders](docs/screenshots/harbor-en.png)
 
-**Describe what players do and press F5 to play.** OP Nova 0.2.1 generates project-specific rules, controls and artwork tasks. Build a convoy escort, a first-person extraction game or a two-lane siege from the same editor. English and Simplified Chinese are available in the language menu.
+**Describe what players do and press F5 to play.** OP Nova generates project-specific rules, controls and artwork tasks. Build a convoy escort, a first-person extraction game or a two-lane siege from the same editor. English and Simplified Chinese are available in the language menu.
 
 You work in the visual editor. AI agents use the CLI or one of 15 MCP tools to work on the same project. Start with a game brief, let an agent break it into tasks, and choose different models for planning, art, 3D modeling and combat rules. Generate assets in parallel, edit the results and playtest a draft before applying it.
 
 OP Nova is written in Rust. [Jian UI](https://github.com/ZSeven-W/jian) renders the editor and 3D viewport. [OP Studio](https://github.com/ZSeven-W/op-studio) supplies model editing and GLB export.
 
-**Switch languages** using **Language** on the start screen or **Language / 语言** in the project menu. **System default** uses Simplified Chinese for Chinese system languages and English otherwise. The editor saves the choice locally and switches immediately. New examples and built-in AI instructions follow this setting. Existing project text and filenames stay as you wrote them.
+**Switch languages** using **English / 中文** in the project center or **Language / 语言** in the project menu. **System default** uses Simplified Chinese for Chinese system languages and English otherwise. The editor saves the choice locally and switches immediately. New examples and built-in AI instructions follow this setting. Existing project text and filenames stay as you wrote them.
 
-## Get the editor
+## Get StationCat
+
+Choose the editor for your OS in the StationCat distribution or build the [0.5 development branch](https://github.com/xdgf558/op-nova/tree/dev/stationcat-0.5). Open either standalone HTML demo locally. The editable sample archive contains two project folders. Open one containing `nova.json` and press F5.
+
+<details>
+<summary>Upstream OP Nova 0.2.1 downloads</summary>
+
 
 | Host | Download | Start |
 | --- | --- | --- |
@@ -33,9 +38,11 @@ OP Nova is written in Rust. [Jian UI](https://github.com/ZSeven-W/jian) renders 
 
 Linux builds target Ubuntu 24.04. Install a graphics driver, CJK fonts, zenity, xdg-utils and either wl-clipboard or xclip.
 
+</details>
+
 ## Play Star Surge
 
-Select **Star Surge** (星潮突围) on the start screen. Move with WASD, the arrow keys or a mouse drag. Weapons auto-target. Press Space to dash, collect crystals and choose upgrades with 1–3. F8 plays a live automated run. Move to take control. Use P to pause, R to restart and Esc to return to the editor.
+Create a **Star Surge** project and press **F5**. Move with WASD, the arrow keys or a mouse drag. Weapons auto-target. Press Space to dash, collect crystals and choose upgrades with 1–3. F8 plays a live automated run. Move to take control. Use P to pause, R to restart and Esc to return to the editor.
 
 ![Star Surge](docs/screenshots/survival-en.png)
 
@@ -43,7 +50,7 @@ Press Tab to adjust speed, enemy density and boss timing. Save these in survival
 
 ## Play and record Orbital Defense
 
-Select 2D or 3D, then choose **Open Orbital Defense** (打开示例 · 轨道防线) from the project menu for a fresh editable project. Press **F8** to replay a winning sequence against three different ships. Press **1**, **2** or **3** to take over. **Tab** toggles immersive play and **Esc** returns to editing. No AI account is required.
+Create an **Orbital Defense** project in 2D or 3D and open the battle editor. Press **F8** to replay a winning sequence against three different ships. Press **1**, **2** or **3** to take over. **Tab** toggles immersive play and **Esc** returns to editing. No AI account is required.
 
 ![Orbital Defense in the battle editor](docs/screenshots/battle-en.png)
 
@@ -52,10 +59,10 @@ To create a 1080p, 30 fps walkthrough from the editor renderer, run `python3 scr
 To reproduce Orbital Defense from a source checkout, run these commands on macOS with Git, Xcode and stable Rust installed.
 
 ```sh
-git clone https://github.com/ZSeven-W/op-nova.git
+git clone --branch dev/stationcat-0.5 https://github.com/xdgf558/op-nova.git
 cd op-nova
-scripts/bundle.sh
-nova="$PWD/out/OP Nova.app/Contents/MacOS/op-nova"
+OP_NOVA_STATIONCAT=1 scripts/bundle.sh
+nova="$PWD/out/stationcat-0.5.0/OP Nova 站猫版.app/Contents/MacOS/op-nova"
 projects="$(mktemp -d)"
 "$nova" --project "$projects" demo 3D
 project="$projects/轨道防线"
@@ -87,11 +94,11 @@ The [built-in character rig](docs/movement.md) uses individual foot contacts, kn
 
 ### Upgrading from OP Forge
 
-Open **OP Nova.app**. The editor uses your previous default project and settings in place when their respective new directories are absent. Custom projects still open from the project menu. If an MCP client points to the old app, copy the updated configuration from **Developer tools** (开发者工具) to use the new executable path.
+Open **OP Nova 站猫版.app**. The editor uses your previous default project and settings in place when their respective new directories are absent. Custom projects still open from the project menu. If an MCP client points to the old app, copy the updated configuration from **Developer tools** (开发者工具) to use the new executable path.
 
 ## Workflow
 
-- Describe the gameplay and click **Generate game**. Nova creates rules, controls and an art plan in `plan.json`. New projects use a QuickJS runtime with engine drawing and input functions. Only play projects you trust.
+- Describe the gameplay and click **Generate game**. Nova creates a draft and art plan in `plan.json`. In workbench projects, review and accept changes under **Proposals** to replace the playable game in `game.json`. New projects use a QuickJS runtime with engine drawing and input functions. Only play projects you trust.
 - Click **▷ F5**, press **F5**, or run `op-nova --project DIR play`. Press **P** to pause or **Esc** to return.
 - **Generate art** shows the proposed work and providers before requests are sent. The queue supports up to five parallel jobs, including multiple jobs on one provider. Provider usage may incur charges.
 - Scripted games support standalone builds on the current desktop OS. Apply a battle script before using the cross-platform battle exporter.
@@ -126,11 +133,11 @@ Open **OP Nova.app**. The editor uses your previous default project and settings
 ```
 
 
-Every editor can build games for Windows, Linux, Android, offline Web and WeChat Mini Programs. Apple targets require a Mac with Xcode. For Android, install SDK 36, Build Tools 36.1.0 and JDK 17 or newer. Set ANDROID_HOME and OP_NOVA_JAVA_HOME for nonstandard installations.
+Applied turn-based battles and galleries support Windows, Linux, Android, Web and WeChat Mini Programs when the host has the required tools. Script projects support Web and the current desktop host. Story, board and survival prototypes target the current host. Apple targets require a Mac with Xcode. For Android, install SDK 36, Build Tools 36.1.0 and JDK 17 or newer. Set ANDROID_HOME and OP_NOVA_JAVA_HOME for nonstandard installations.
 
 Open the extracted Web build’s index.html directly. Import the WeChat project into WeChat DevTools with your own AppID. Mini Program verification is offline only.
 
-[Export and release workflow](docs/exports.md) · [GitHub Actions](https://github.com/ZSeven-W/op-nova/actions)
+[Export and release workflow](docs/exports.md) · [GitHub Actions](https://github.com/xdgf558/op-nova/actions)
 
 ## Local tools and privacy
 
@@ -140,16 +147,23 @@ Automatic fallback may send a brief and reference assets to other enabled servic
 
 ## Continuous integration and delivery
 
+For a local distribution on Apple silicon, run `python3 scripts/package-stationcat.py out/StationCat` in a clean Git checkout with the two native player templates in `out/players`. Choose a new destination. The script builds from HEAD, checks the extracted app, exports both examples and writes checksums. No upload is performed.
+
 [CI](.github/workflows/ci.yml) builds on GitHub-hosted Apple silicon Macs, Windows and Linux. The [release workflow](.github/workflows/release.yml) verifies all three builds and test results for the same revision. It publishes only the three editors, matching source archive and checksums. For a repackaged version, GitHub’s automatic source links still point at the original tag.
 
 ## Tests
 
-On Ubuntu, install pkg-config and libasound2-dev before building the 0.5 editor from source.
+Run `scripts/prepare.sh` before building with Cargo. On Ubuntu, install pkg-config and libasound2-dev as well.
 
 ```sh
+cargo build --release --locked
 cargo test --release --locked
-python3 scripts/integration.py target/release/op-nova
-python3 scripts/check-dispatch.py target/release/op-nova
+cargo clippy --locked --all-targets -- -D warnings
+nova="${CARGO_TARGET_DIR:-target}/release/op-nova"
+python3 scripts/integration.py "$nova"
+python3 scripts/check-dispatch.py "$nova"
+python3 scripts/check-workbench.py "$nova"
+bash scripts/check-station.sh --unit
 ```
 
 Licensed under [MIT](LICENSE). See [third-party notices](THIRD_PARTY_NOTICES.txt) and [asset prompts](docs/prompts.md).
