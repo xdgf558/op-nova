@@ -412,10 +412,7 @@ impl Nova {
                 s.arena.as_mut().unwrap().editing = true;
                 Ok(())
             }))
-            .child(action(ico_btn(CLOSE), v, "survival-exit", |s| {
-                s.arena = None;
-                Ok(())
-            }));
+            .child(action(ico_btn(CLOSE), v, "survival-exit", Nova::stop_game));
         if !self.player_only {
             d = d.child(pos(w - 217., 22., 201., 38.).child(toolbar));
         }
@@ -547,12 +544,12 @@ impl Nova {
                 v,
                 "survival-apply",
                 |s| {
-                    let g = s.arena.as_mut().unwrap();
-                    crate::library::atomic(
-                        &s.lib.0.join("survival.json"),
-                        &serde_json::to_vec_pretty(&g.cfg)?,
-                    )?;
-                    g.restart(false);
+                    if let Err(e) = s.save_survival() {
+                        let g = s.arena.as_mut().unwrap();
+                        g.message = tr_format!("保存失败 · {e}", "Save failed · {e}");
+                        g.flash = 3.;
+                        g.editing = false;
+                    }
                     Ok(())
                 },
             ));

@@ -18,7 +18,14 @@ pub struct Entry {
     pub revision: String,
 }
 #[derive(Clone)]
-pub struct Library(pub PathBuf);
+pub struct Library(pub PathBuf, Option<Opened>);
+/// Editor jobs clone their Library, so a job cannot silently adopt the identity
+/// of a replacement project when reloading the design or acquiring a write lock.
+#[derive(Clone)]
+struct Opened {
+    directory: String,
+    project_id: String,
+}
 pub fn stamp() -> String {
     use std::sync::atomic::{AtomicU64, Ordering};
     static ID: AtomicU64 = AtomicU64::new(0);
@@ -131,6 +138,24 @@ pub(crate) fn validate_image(data: &[u8]) -> Result<&'static str> {
     Ok(ext)
 }
 impl Library {
+    pub fn at(path: PathBuf) -> Self {
+        Self(path, None)
+    }
+    pub(crate) fn bind(&mut self, folder: &str, id: &str) -> Result<()> {
+        self.verify_opened()?;
+        crate::workfile::verify_identity(self, folder, Some(id))?;
+        self.1 = Some(Opened { directory: folder.into(), project_id: id.into() });
+        Ok(())
+    }
+    pub(crate) fn project_id(&self) -> Option<&str> {
+        self.1.as_ref().map(|opened| opened.project_id.as_str())
+    }
+    pub(crate) fn verify_opened(&self) -> Result<()> {
+        if let Some(opened) = &self.1 {
+            crate::workfile::verify_identity(self, &opened.directory, Some(&opened.project_id))?;
+        }
+        Ok(())
+    }
     pub fn open(dir: &Path, seed: bool) -> Result<Self> {
         fs::create_dir_all(dir)?;
         Self::open_dir(dir, seed, None)
@@ -140,9 +165,9 @@ impl Library {
     }
     fn open_dir(dir: &Path, seed: bool, expected: Option<(&str, Option<&str>)>) -> Result<Self> {
         #[cfg(windows)]
-        let lib = Self(dunce::canonicalize(dir)?);
+        let lib = Self::at(dunce::canonicalize(dir)?);
         #[cfg(not(windows))]
-        let lib = Self(dir.canonicalize()?);
+        let lib = Self::at(dir.canonicalize()?);
         crate::workfile::check_root(&lib)?;
         if crate::workfile::present(&lib.0.join("nova.json"))? {
             crate::workfile::active(&lib)?;
@@ -193,6 +218,9 @@ impl Library {
         Ok(f)
     }
     pub(crate) fn lock(&self) -> Result<fs::File> {
+        if let Some(opened) = &self.1 {
+            return self.lock_current(&opened.directory, Some(&opened.project_id));
+        }
         let f = self.lock_file()?;
         f.lock()?;
         Ok(f)
@@ -239,12 +267,18 @@ impl Library {
     pub fn add(&self, name: &str, ext: &str, bytes: &[u8]) -> Result<String> {
         check(name)?;
         let _lock = self.lock()?;
+        self.store_asset(name, ext, bytes)
+    }
+    fn store_asset(&self, name: &str, ext: &str, bytes: &[u8]) -> Result<String> {
         let mut file = format!("{name}.{ext}");
         check(&file)?;
         if self.0.join(&file).symlink_metadata().is_ok() {
             file = format!("{name}-{}.{ext}", stamp())
         }
         check(&file)?;
+        if file.contains(':') && crate::workfile::present(&self.0.join("nova.json"))? {
+            bail!(tr("素材名不能含冒号", "Resource names cannot contain a colon"));
+        }
         atomic(&self.0.join(&file), bytes)?;
         Ok(file)
     }
@@ -259,14 +293,18 @@ impl Library {
         let bytes = fs::read(path)?;
         let n =
             name.or_else(|| path.file_stem()?.to_str()).context(tr("没有素材名", "Missing asset name"))?;
-        match path.extension().and_then(|v| v.to_str()).unwrap_or("").to_lowercase().as_str() {
-            "op" => self.add_model(n, &read_op(&bytes)?),
-            ext @ ("glb" | "gltf") => {
-                crate::imported::load(&bytes)?;
-                self.add(n, ext, &bytes)
-            }
-            _ => self.add(n, validate_image(&bytes)?, &bytes),
-        }
+        check(n)?;
+        let (ext, bytes) =
+            match path.extension().and_then(|v| v.to_str()).unwrap_or("").to_lowercase().as_str() {
+                "op" => ("op".to_string(), doc(&read_op(&bytes)?, n)?),
+                ext @ ("glb" | "gltf") => {
+                    crate::imported::load(&bytes)?;
+                    (ext.to_owned(), bytes)
+                }
+                _ => (validate_image(&bytes)?.to_owned(), bytes),
+            };
+        let _lock = self.lock()?;
+        self.store_asset(n, &ext, &bytes)
     }
     pub fn model(&self, file: &str) -> Result<Model3d> {
         read_op(&fs::read(self.path(file)?)?)

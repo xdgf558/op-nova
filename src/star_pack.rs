@@ -16,6 +16,10 @@ pub fn game_resources(exe: &Path) -> Option<PathBuf> {
     Some(exe.parent()?.join(if cfg!(target_os = "macos") { "../Resources" } else { "Resources" }))
 }
 pub fn pack(lib: &Library, config: &Config) -> Result<PathBuf> {
+    lib.verify_opened()?;
+    if let Some(meta) = crate::workfile::manifest(lib)? {
+        ensure!(meta.allows(std::env::consts::OS), "Desktop build disabled in nova.json");
+    }
     bundle(lib, "NovaSurvivor", tr("星潮突围", "Star Surge"), |resources| {
         fs::write(resources.join("survival.json"), serde_json::to_vec_pretty(config)?)?;
         Ok(())
@@ -71,6 +75,7 @@ fn bundle(
     } else {
         dir.join(format!("{stem}{}", std::env::consts::EXE_SUFFIX))
     };
+    lib.verify_opened()?;
     fs::create_dir_all(game.parent().unwrap())?;
     let resources = game_resources(&game).unwrap();
     fs::create_dir_all(&resources)?;
@@ -87,6 +92,7 @@ fn bundle(
             fs::copy(file, resources.join(name))?;
         }
     }
+    lib.verify_opened()?;
     fs::copy(&exe, &game)?;
     if cfg!(target_os = "macos") {
         fs::write(

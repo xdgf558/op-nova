@@ -109,7 +109,7 @@ fn project_center_controls() -> Result<()> {
     click(&mut host, "center-backup".into())?;
     name(&mut host, "backup")?;
     submit(&mut host)?;
-    assert_eq!(workfile::manifest(&Library(first.0.with_file_name("backup")))?.unwrap().project_id, id);
+    assert_eq!(workfile::manifest(&Library::at(first.0.with_file_name("backup")))?.unwrap().project_id, id);
     click(&mut host, "center-copy".into())?;
     name(&mut host, "copy")?;
     submit(&mut host)?;
@@ -134,7 +134,7 @@ fn project_center_controls() -> Result<()> {
         let p = tmp.join(format!("folder-{i:02}"));
         let title = format!("Workshop {i:02}  ·  星际探索");
         manage::create(&p, "blank", Some(&title))?;
-        recent::record(&Library(p))?;
+        recent::record(&Library::at(p))?;
     }
     nav(&mut host)?;
     // Other project windows just added eleven more recent projects. The

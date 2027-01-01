@@ -423,6 +423,7 @@ pub fn has_content(lib: &Library) -> Result<bool> {
 }
 
 pub fn preview(lib: &Library, map: bool) -> Result<PathBuf> {
+    lib.verify_opened()?;
     let doc = crate::design::Design::for_playback(lib)?;
     let plan = doc.playable().ok_or_else(|| anyhow::anyhow!(tr("请先生成游戏", "Create a game first")))?;
     let Some(crate::play::Game::Script { program }) = &plan.game else {
@@ -439,10 +440,15 @@ pub fn preview(lib: &Library, map: bool) -> Result<PathBuf> {
             .transpose()?
             .flatten()
             .ok_or_else(|| anyhow::anyhow!(tr("内容包中没有地图", "No map in the content packs")))?;
+        lib.verify_opened()?;
         crate::library::atomic(&dest, html.as_bytes())?;
     } else {
         let page = script_page(lib, &plan.title, program)?;
-        crate::library::atomic_write(&dest, |out| page.write_preview(out))?;
+        lib.verify_opened()?;
+        crate::library::atomic_write(&dest, |out| {
+            page.write_preview(out)?;
+            lib.verify_opened()
+        })?;
     }
     Ok(dest)
 }

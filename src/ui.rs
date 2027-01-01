@@ -31,6 +31,8 @@ pub(crate) mod program_ui;
 mod stage;
 #[path = "survival_ui.rs"]
 mod survival_ui;
+#[path = "workspace_ui.rs"]
+mod workspace_ui;
 const SWORD: &str = "M3 3l5 1 11 11-4 4L4 8zM14 20l6-6M17 17l4 4M14 7l4-4h3v3l-4 4M8 14l-5 5M4 14l6 6";
 const GLOBE: &str = "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M2 12h20M12 2c6 6 6 14 0 20-6-6-6-14 0-20";
 const BOOK: &str = "M5 4h14v17H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM7 4v17M11 9h5M11 13h4";
@@ -233,7 +235,21 @@ impl Nova {
         let heading = row()
             .gap(if compact { 6. } else { 10. })
             .child(crate::art::Brand)
-            .child(txt("OP Nova", 20., INK, 720))
+            .child(if self.design.active.is_some() {
+                action(
+                    subtle(row().h(34.).px(6.).gap(5.)).child(ico(LAYERS, 17., LILAC)).child(txt(
+                        tr("工作台", "Workspace"),
+                        13.,
+                        INK,
+                        620,
+                    )),
+                    v,
+                    "workbench",
+                    Nova::show_workspace,
+                )
+            } else {
+                row().child(txt("OP Nova", 20., INK, 720))
+            })
             .when(!compact, |d| d.child(ico("M16 3L8 21", 16., 0x595d74)))
             .child(menu(
                 subtle(
@@ -768,6 +784,16 @@ impl Render for Nova {
         }
         if self.arena.is_some() {
             return self.survival_screen(&v, w, h);
+        }
+        if self.in_workspace() {
+            let mut root = self.workspace_screen(&v, w, h);
+            if self.panel.open {
+                root = root.child(self.dispatch_page(&v, w, h));
+            }
+            if let Some(m) = self.menu {
+                root = root.child(self.popup(&v, m, w, h));
+            }
+            return root;
         }
         let left = (0.194 * w).clamp(224., 302.).floor();
         let right = (0.211 * w).clamp(270., 325.).floor();
