@@ -21,6 +21,19 @@ if len(sys.argv)>1 and sys.argv[1]=="worker":
             now = time.clock_gettime_ns(time.CLOCK_MONOTONIC) if sys.platform == "darwin" else time.monotonic_ns()
             print(json.dumps([now,who,status,data["model"]]),file=sink,flush=True)
     mark("start")
+    # In the first batch Pencil can start long after Art, following two
+    # failed providers. Neither worker may finish until both have entered.
+    pair = folder / "parallel-check"
+    if who in ("Pencil", "Art") and pair.is_dir():
+        peer = "Art" if who == "Pencil" else "Pencil"
+        (pair / who).touch(exist_ok=False)
+        deadline = time.monotonic() + 8
+        while not (pair / peer).is_file():
+            if time.monotonic() >= deadline:
+                mark("timeout")
+                raise TimeoutError(f"{who} did not overlap with {peer}")
+            time.sleep(.01)
+        mark("paired")
     if who=="Malformed":
         print("not JSON")
         sys.exit(0)
@@ -58,10 +71,8 @@ if len(sys.argv)>1 and sys.argv[1]=="worker":
                [("model","主角"),("image","背景"),("battle","技能"),("battle","首领")]]
         result=dict(title="fixture",pitch="守住车站",tasks=tasks)
     elif data["kind"]=="model":
-        time.sleep(.36)
         result=dict(name="小飞船",parts=[dict(id="ship",kind="sphere")])
     elif data["kind"]=="image":
-        time.sleep(.36)
         dest=Path(data["output_dir"])/"image.png"
         shutil.copyfile(Path(__file__).resolve().parents[1]/"assets/nova-mark-64.png",dest)
         result=dict(file="image.png")
@@ -121,14 +132,16 @@ with tempfile.TemporaryDirectory() as wd:
     preview=call("schedule",op="queue")
     assert len(preview["jobs"])==3 and preview["jobs"][-1]["ids"]==[2,3]
     assert events()==before and not (base/"project/battle.draft.json").exists()
+    pair = base / "parallel-check"
+    pair.mkdir()
     result=call("schedule",op="batch")
-    assert result["completed"]==3,result
+    pair.rename(base / "parallel-done")
     log=events()
+    assert result["completed"]==3,(result,log)
     assert [who for _,who,status,_ in log if status=="start" and mapping[who]=="model"]==["Malformed","Busy","Pencil"]
     assert all(who not in ["Off","Missing"] for _,who,_,_ in log)
+    assert sorted(who for _,who,status,_ in log if status=="paired")==["Art","Pencil"],log
     stamps={(n,s):t for t,n,s,m in log}
-    assert stamps["Pencil","start"]<stamps["Art","end"]
-    assert stamps["Art","start"]<stamps["Pencil","end"]
     assert stamps["Rules","start"]>max(stamps["Pencil","end"],stamps["Art","end"])
     assert call("battle")["script"]["model"]=="小飞船.op" and not call("battle")["applied"]
     records=call("schedule",op="history")["history"]
