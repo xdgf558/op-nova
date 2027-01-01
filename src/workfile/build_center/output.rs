@@ -26,14 +26,17 @@ pub struct History {
     pub items: Vec<Build>,
     pub unreadable: usize,
 }
-fn root(lib: &Library, create: bool) -> Result<PathBuf> {
+pub(super) fn root(lib: &Library, create: bool) -> Result<PathBuf> {
     lib.verify_opened()?;
     let root = lib.0.join("Builds");
     if create && !present(&root)? {
         fs::create_dir(&root)?;
     }
     if present(&root)? {
-        ensure!(root.symlink_metadata()?.is_dir() && canonical(&root)? == root, "Invalid Builds directory");
+        ensure!(
+            root.symlink_metadata()?.is_dir() && canonical(&root)? == root,
+            tr("Builds 必须是工程内的普通目录", "Builds must be a local project directory")
+        );
     }
     Ok(root)
 }

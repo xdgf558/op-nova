@@ -104,6 +104,12 @@ def check(tmp):
                 web.write_text(json.dumps(config), encoding="utf-8")
                 assert Path(call(fresh, "preview")["path"]).is_file()
                 before_copy = snapshot(fresh)
+                platforms = call(fresh, "project", dict(op="preflight"))["targets"]
+                web_target = next(p for p in platforms if p["target"] == "web")
+                assert not web_target["ready"] and "web/Builds/scene.js" in web_target["problem"]
+                assert len([p for p in platforms if p["ready"]]) == 1
+                call(fresh, "package", dict(target="web"), fail=True)
+                assert not (fresh / "Builds").exists() and snapshot(fresh) == before_copy
                 for op in ["duplicate", "backup"]:
                     call(fresh, "project", dict(op=op, destination=str(missing)), fail=True)
                     assert not missing.exists() and snapshot(fresh) == before_copy

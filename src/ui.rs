@@ -159,6 +159,7 @@ fn action(
                     || s.versions().is_some_and(|p| p.busy())
                     || s.inbox().is_some_and(|p| p.busy())
                     || s.builds().is_some_and(|p| p.busy())
+                    || (s.build_pending && s.arena.is_some())
                 {
                     return;
                 }

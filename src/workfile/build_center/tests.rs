@@ -57,6 +57,72 @@ fn empty_survival_and_unapplied_battles_have_specific_targets() -> Result<()> {
 }
 
 #[test]
+fn static_preflight_checks_branch_reachability_and_solvable_boards() -> Result<()> {
+    let (_tmp, lib) = project("blank")?;
+    let file = lib.0.join(ENTRY);
+    let mut entry: Value = serde_json::from_slice(&fs::read(&file)?)?;
+    for (game, valid) in [
+        (json!({"kind":"story","scenes":[]}), false),
+        (
+            json!({"kind":"story","scenes":[
+                {"title":"Station","text":"End of shift","choices":[{"label":"Go","to":1},{"label":"Stay","to":2}]},
+                {"title":"Home","text":"Safe","choices":[],"win":true},
+                {"title":"Night","text":"Stranded","choices":[]}
+            ]}),
+            true,
+        ),
+        (json!({"kind":"world","mode":"collect","hero":"A","item":"X","map":[],"limit":20}), false),
+        (
+            json!({"kind":"world","mode":"collect","hero":"A","item":"X","map":["#####","#@*E#","#####"],"limit":1}),
+            false,
+        ),
+        (
+            json!({"kind":"world","mode":"collect","hero":"A","item":"X","map":["#####","#@*E#","#####"],"limit":2}),
+            true,
+        ),
+    ] {
+        entry["game"] = game;
+        fs::write(&file, serde_json::to_vec(&entry)?)?;
+        let report = preflight(&lib)?;
+        assert_eq!(target(&report, HOST).ready, valid, "{entry}");
+        if !valid {
+            let error = package::build(&lib, HOST, None).unwrap_err();
+            assert_eq!(error.to_string(), *target(&report, HOST).problem.as_ref().unwrap());
+        }
+        assert!(!lib.0.join("Builds").exists());
+    }
+    Ok(())
+}
+
+#[test]
+fn excluded_web_dependencies_and_invalid_output_paths_are_rejected_up_front() -> Result<()> {
+    let (_tmp, lib) = project("station")?;
+    let file = lib.0.join("web.json");
+    let original = fs::read(&file)?;
+    for (key, dir) in [("scripts", "web"), ("content", "content")] {
+        let mut config: Value = serde_json::from_slice(&original)?;
+        let name = config[key][0].as_str().unwrap();
+        let missing = format!("node_modules/{name}");
+        fs::create_dir(lib.0.join(dir).join("node_modules"))?;
+        fs::copy(lib.0.join(dir).join(name), lib.0.join(dir).join(&missing))?;
+        config[key][0] = json!(missing);
+        fs::write(&file, serde_json::to_vec(&config)?)?;
+        let report = preflight(&lib)?;
+        assert!(target(&report, HOST).ready);
+        assert!(target(&report, "web").problem.as_deref().unwrap().contains(&missing));
+        assert!(!lib.0.join("Builds").exists());
+    }
+    fs::write(&file, original)?;
+    let builds = lib.0.join("Builds");
+    fs::write(&builds, "keep this file")?;
+    let report = preflight(&lib)?;
+    assert!(report.targets.iter().all(|t| !t.ready));
+    assert!(target(&report, "web").problem.as_deref().unwrap().contains("Builds"));
+    assert_eq!(fs::read_to_string(&builds)?, "keep this file");
+    Ok(())
+}
+
+#[test]
 fn identity_and_revision_must_still_match_when_publishing() -> Result<()> {
     let (tmp, lib) = project("station")?;
     let report = preflight(&lib)?;

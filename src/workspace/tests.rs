@@ -513,6 +513,27 @@ fn workspace_interactions() -> Result<()> {
     click(&mut host, ("ws-tool", Module::Design as usize).into())?;
     assert!(!host.read_entity(&view, |s| s.in_workspace()));
     snap(&mut host, "workspace-design", 1100, 704)?;
+    // Close immediately after starting an export from a tool's menu.
+    // The normal close path drains this job without launching a file manager.
+    click(&mut host, "package".into())?;
+    click(&mut host, ("option", 1).into())?;
+    host.update_entity(&view, |s, _| -> Result<()> {
+        assert!(s.build_pending && s.busy.is_some());
+        s.wait_for_editor_build()?;
+        assert!(!s.build_pending && s.busy.is_none());
+        let builds = workfile::build_center::history(&s.lib)?;
+        assert_eq!(builds.items.len(), 2);
+        let record = &builds.items[0];
+        assert_eq!(record.target, "web");
+        workfile::build_center::verify(&s.lib, &record.id, Some(record))?;
+        let (tx, rx) = std::sync::mpsc::channel();
+        drop(tx);
+        s.busy = Some((rx, Instant::now()));
+        s.wait_for_editor_build()?;
+        assert!(s.busy.is_some(), "Closing must not wait for unrelated jobs");
+        s.busy = None;
+        Ok(())
+    })?;
     click(&mut host, "workbench".into())?;
     ready(&mut host)?;
     click(&mut host, ("ws-filter", 3).into())?;
@@ -570,6 +591,35 @@ fn workspace_interactions() -> Result<()> {
     click(&mut host, ("survival-tune", 1).into())?;
     click(&mut host, "survival-apply".into())?;
     assert_eq!(crate::survival::Config::load(&Library::at(survival.clone()))?.speed, 310.);
+    let blocked = survival.join("Builds");
+    fs::write(&blocked, b"do not overwrite")?;
+    click(&mut host, "survival-edit".into())?;
+    click(&mut host, "survival-export".into())?;
+    ready(&mut host)?;
+    host.read_entity(&view, |s| {
+        let g = s.arena.as_ref().unwrap();
+        assert!(!s.build_pending && !g.editing && g.message.contains("Builds"));
+    });
+    assert_eq!(fs::read(&blocked)?, b"do not overwrite");
+    fs::remove_file(&blocked)?;
+    click(&mut host, "survival-edit".into())?;
+    click(&mut host, ("survival-tune", 1).into())?;
+    click(&mut host, "survival-export".into())?;
+    snap(&mut host, "survival-building", 1100, 704)?;
+    host.update_entity(&view, |s, _| -> Result<()> {
+        assert!(s.build_pending && s.busy.is_some());
+        s.survival_key(winit::keyboard::KeyCode::Escape, true, false);
+        assert!(s.arena.as_ref().unwrap().editing);
+        s.wait_for_editor_build()?;
+        let history = workfile::build_center::history(&s.lib)?;
+        assert_eq!(history.items.len(), 1);
+        let record = &history.items[0];
+        assert_eq!(record.settings.as_ref().unwrap()["speed"], 330.);
+        workfile::build_center::verify(&s.lib, &record.id, Some(record))?;
+        assert_eq!(crate::survival::Config::load(&s.lib)?.speed, 310.);
+        s.survival_key(winit::keyboard::KeyCode::Escape, true, false);
+        Ok(())
+    })?;
     let moved = dir.join("original-survival");
     fs::rename(&survival, &moved)?;
     manage::copy(&Library::open(&moved, false)?, &survival, "backup", None)?;

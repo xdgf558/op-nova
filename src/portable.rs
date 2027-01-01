@@ -314,14 +314,27 @@ struct ScriptPage {
 
 fn script_page(lib: &Library, title: &str, program: &crate::program::Program) -> Result<ScriptPage> {
     program.check()?;
-    script_data(lib, title, program, program.dimension()?)
+    script_data(lib, title, program, program.dimension()?, web::Manifest::load(&lib.0)?)
 }
 
 // Inspect the same assets, scripts, content and preload declarations as
 // the exporter. The project script is never evaluated during preflight.
-pub(crate) fn check_web(lib: &Library, program: &crate::program::Program) -> Result<()> {
+pub(crate) fn check_web(
+    lib: &Library,
+    program: &crate::program::Program,
+    included: impl Fn(&Path) -> bool,
+) -> Result<()> {
     program.check()?;
-    script_data(lib, "", program, crate::design::dimension(lib))?;
+    let manifest = web::Manifest::load(&lib.0)?;
+    if let Some(config) = &manifest {
+        for name in config.declared_sources() {
+            ensure!(
+                included(Path::new(&name)),
+                tr_format!("找不到或未纳入工程的 Web 文件 {name}", "Missing or excluded Web source {name}")
+            );
+        }
+    }
+    script_data(lib, "", program, crate::design::dimension(lib), manifest)?;
     Ok(())
 }
 fn script_data(
@@ -329,8 +342,8 @@ fn script_data(
     title: &str,
     program: &crate::program::Program,
     dim: &'static str,
+    manifest: Option<web::Manifest>,
 ) -> Result<ScriptPage> {
-    let manifest = web::Manifest::load(&lib.0)?;
     let content = manifest.as_ref().map(|m| m.content_json(&lib.0)).transpose()?.flatten();
     let scripts = manifest.as_ref().map(|m| m.load_scripts(&lib.0)).transpose()?.unwrap_or_default();
     let mut files = std::collections::BTreeMap::new();

@@ -32,6 +32,7 @@ pub struct Preflight {
 }
 
 fn prerequisites(lib: &Library, active: &Active, kind: &str) -> Result<()> {
+    output::root(lib, false)?;
     match kind {
         "empty" => bail!(tr(
             "先制作玩法、应用战斗或导入素材",
@@ -49,6 +50,11 @@ fn prerequisites(lib: &Library, active: &Active, kind: &str) -> Result<()> {
             );
         }
         "script" | "story" | "world" => {
+            // Script validation executes JS. Only the data-only variants
+            // can reuse their full reachability checks during preflight.
+            if let Some(game @ (Game::Story { .. } | Game::World { .. })) = &active.plan.game {
+                game.validate(lib)?;
+            }
             let entries = lib.list()?;
             for file in active.art().values() {
                 ensure!(
@@ -94,6 +100,7 @@ fn platform(
     target: &str,
     common: &Result<()>,
     selected: &std::sync::OnceLock<Option<PathBuf>>,
+    files: &transfer::SourceSet,
 ) -> Result<()> {
     ensure!(
         active.meta.allows(target),
@@ -115,7 +122,7 @@ fn platform(
     if let Some(Game::Script { program }) = &active.plan.game
         && target == "web"
     {
-        crate::portable::check_web(lib, program)?;
+        crate::portable::check_web(lib, program, |path| files.contains_key(path))?;
     }
     if matches!(kind, "battle" | "gallery") {
         match target {
@@ -190,7 +197,7 @@ pub fn preflight(lib: &Library) -> Result<Preflight> {
                 _ => package::Action::Export(target).label(),
             }
         };
-        let problem = platform(&lib, &active, &index.kind, target, &common, &selected)
+        let problem = platform(&lib, &active, &index.kind, target, &common, &selected, &files)
             .err()
             .map(|e| format!("{e:#}"));
         targets.push(Target {
