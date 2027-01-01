@@ -200,6 +200,8 @@ jobs:
           $bin = "out/windows/OP Nova/OP Nova.exe"
           node scripts/check-runtime.cjs "$bin"
           if ($LASTEXITCODE -ne 0) {exit $LASTEXITCODE}
+          python scripts/check-workbench.py "$bin"
+          if ($LASTEXITCODE -ne 0) {exit $LASTEXITCODE}
           python scripts/build-samples.py --binary "$bin" --output out/fixtures --gallery
           if ($LASTEXITCODE -ne 0) {exit $LASTEXITCODE}
           Set-Content -Path out/windows/WINDOWS_COMMIT -Value $env:GITHUB_SHA -Encoding ascii -NoNewline

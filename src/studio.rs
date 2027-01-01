@@ -539,13 +539,25 @@ impl Nova {
     }
     pub fn nonbattle(&self) -> bool {
         self.design
-            .plan
-            .as_ref()
+            .playable()
             .and_then(|p| p.game.as_ref())
             .is_some_and(|g| !matches!(g, crate::play::Game::Battle { .. }))
     }
     pub fn build_actions(&self) -> Vec<crate::package::Action> {
-        crate::package::actions(&self.lib, self.design.plan.as_ref().and_then(|p| p.game.as_ref()))
+        let mut actions =
+            crate::package::actions(&self.lib, self.design.playable().and_then(|p| p.game.as_ref()));
+        if let Some(active) = &self.design.active {
+            use crate::package::Action::*;
+            if active.meta.runtime == "survival" {
+                actions = vec![Desktop];
+            }
+            actions.retain(|a| match a {
+                Export(t) => active.meta.allows(t),
+                Desktop => active.meta.allows(std::env::consts::OS),
+                PlayWeb | EditMaps => true,
+            });
+        }
+        actions
     }
     pub fn run_build(&mut self, action: crate::package::Action) -> Result<()> {
         use crate::package::Action;
@@ -702,7 +714,12 @@ impl Nova {
                 self.design = crate::design::Design::load(&self.lib)?;
                 self.design_ready = true;
                 self.mode(0)?;
-                if self.design.plan.as_ref().is_some_and(|p| p.game.is_some()) {
+                if self.design.active.is_some() {
+                    self.note(tr(
+                        "已保存策划草稿，当前可玩版本保持不变",
+                        "Draft saved. Play still uses the active game.",
+                    ));
+                } else if self.design.plan.as_ref().is_some_and(|p| p.game.is_some()) {
                     self.note(tr(
                         "原型已就绪 · 点击右上角播放键或按 F5",
                         "Ready to play. Click the play icon or press F5.",

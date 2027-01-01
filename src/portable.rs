@@ -415,11 +415,17 @@ pub fn has_maps(lib: &Library) -> bool {
     web::Manifest::load(&lib.0).ok().flatten().is_some_and(|m| m.has_maps(&lib.0).unwrap_or(false))
 }
 
+pub fn has_content(lib: &Library) -> Result<bool> {
+    let Some(m) = web::Manifest::load(&lib.0)? else { return Ok(false) };
+    m.load_scripts(&lib.0)?;
+    m.content_json(&lib.0)?;
+    Ok(m.has_content())
+}
+
 pub fn preview(lib: &Library, map: bool) -> Result<PathBuf> {
-    let plan = crate::design::Design::load(lib)?
-        .plan
-        .ok_or_else(|| anyhow::anyhow!(tr("请先生成游戏", "Create a game first")))?;
-    let Some(crate::play::Game::Script { program }) = plan.game else {
+    let doc = crate::design::Design::for_playback(lib)?;
+    let plan = doc.playable().ok_or_else(|| anyhow::anyhow!(tr("请先生成游戏", "Create a game first")))?;
+    let Some(crate::play::Game::Script { program }) = &plan.game else {
         anyhow::bail!("{}", tr("此项目不支持脚本预览", "Expected a script project"));
     };
     let root = lib.0.join(".forge");
@@ -435,7 +441,7 @@ pub fn preview(lib: &Library, map: bool) -> Result<PathBuf> {
             .ok_or_else(|| anyhow::anyhow!(tr("内容包中没有地图", "No map in the content packs")))?;
         crate::library::atomic(&dest, html.as_bytes())?;
     } else {
-        let page = script_page(lib, &plan.title, &program)?;
+        let page = script_page(lib, &plan.title, program)?;
         crate::library::atomic_write(&dest, |out| page.write_preview(out))?;
     }
     Ok(dest)

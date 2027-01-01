@@ -106,7 +106,14 @@ pub fn call(lib: &Library, name: &str, args: &Value) -> Result<Value> {
                 }
                 "plan" => generate(lib, &settings, 4, &doc.text, None)?,
                 "get" => {
-                    json!({"brief":doc.text,"plan":doc.plan,"dimension":crate::design::dimension(lib)})
+                    let mut data =
+                        json!({"brief":doc.text,"plan":doc.plan,"dimension":crate::design::dimension(lib)});
+                    if let Some(active) = &doc.active {
+                        data["active"] = json!(active.plan.game);
+                        data["draftChanged"] = json!(active.changed(lib)?);
+                        data["projectId"] = json!(active.meta.project_id);
+                    }
+                    data
                 }
                 _ => bail!("未知游戏设计操作"),
             }

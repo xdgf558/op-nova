@@ -168,7 +168,7 @@ impl Nova {
                 if self.nonbattle() {
                     tr("试玩与打包", "Play and build")
                 } else if self.lib.0.join(crate::battle::LIVE).exists()
-                    || self.design.plan.as_ref().is_some_and(|p| p.game.is_some())
+                    || self.design.playable().is_some_and(|p| p.game.is_some())
                 {
                     tr("打包应用 · 战斗关卡", "Build game")
                 } else {

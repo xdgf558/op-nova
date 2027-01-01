@@ -295,6 +295,12 @@ pub fn read(lib: &Library, file: &str) -> Result<Option<Rules>> {
     r.validate(lib)?;
     Ok(Some(r))
 }
+pub fn applied(lib: &Library) -> Result<Option<Rules>> {
+    match crate::workfile::active(lib)? {
+        Some(a) => a.battle(lib, LIVE),
+        None => read(lib, LIVE),
+    }
+}
 pub fn current(lib: &Library) -> Result<Rules> {
     Ok(crate::project::authored(lib)?.unwrap_or_default())
 }
@@ -320,7 +326,12 @@ pub fn save(lib: &Library, file: &str, rules: &Rules, expected: Option<&Rules>) 
     if path.exists() {
         fs::copy(&path, lib.0.join(".forge").join(format!("{}-{file}", stamp())))?;
     }
-    atomic(&path, &serde_json::to_vec_pretty(rules)?)
+    let active = crate::workfile::active(lib)?;
+    atomic(&path, &serde_json::to_vec_pretty(rules)?)?;
+    if let Some(a) = active {
+        a.resume_battle(lib, file)?;
+    }
+    Ok(())
 }
 pub fn brief(script: &Rules, request: &str, lib: &Library) -> Result<String> {
     let sprites = lib.list()?.into_iter().filter(|e| e.image).map(|e| e.file).collect::<Vec<_>>();
@@ -347,7 +358,7 @@ pub fn api(lib: &Library, args: &Value) -> Result<Value> {
     match args["op"].as_str().unwrap_or("get") {
         "get" => {
             return Ok(
-                json!({"script":r,"template":crate::project::authored(lib)?.is_none(),"applied":read(lib,LIVE)?.as_ref()==Some(&r)}),
+                json!({"script":r,"template":crate::project::authored(lib)?.is_none(),"applied":applied(lib)?.as_ref()==Some(&r)}),
             );
         }
         "draft" => {
@@ -422,7 +433,7 @@ impl Lab {
             self.undo.clear();
             self.redo.clear();
         }
-        let applied = read(lib, LIVE)?.as_ref() == Some(&self.script);
+        let applied = applied(lib)?.as_ref() == Some(&self.script);
         let dirty = changed || applied != self.applied;
         self.applied = applied;
         Ok(dirty)
@@ -435,7 +446,7 @@ impl Lab {
         self.undo.push(self.script.clone());
         self.redo.clear();
         self.script = next;
-        self.applied = read(lib, LIVE)?.as_ref() == Some(&self.script);
+        self.applied = applied(lib)?.as_ref() == Some(&self.script);
         self.reset();
         Ok(())
     }
@@ -454,7 +465,7 @@ impl Lab {
         }
         self.script = next;
         self.reset();
-        self.applied = read(lib, LIVE)?.as_ref() == Some(&self.script);
+        self.applied = applied(lib)?.as_ref() == Some(&self.script);
         Ok(())
     }
     pub fn strike(&mut self, i: usize) -> Result<()> {

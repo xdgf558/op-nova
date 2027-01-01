@@ -447,7 +447,7 @@ impl Nova {
         }
         if !narrow
             && !self.design.editing
-            && let Some(game) = self.design.plan.as_ref().and_then(|p| p.game.as_ref())
+            && let Some(game) = self.design.playable().and_then(|p| p.game.as_ref())
         {
             let x = left + width + 32.;
             let pw = (w - x - 32.).min(605.);

@@ -137,9 +137,13 @@ impl Library {
         let lib = Self(dunce::canonicalize(dir)?);
         #[cfg(not(windows))]
         let lib = Self(dir.canonicalize()?);
+        crate::workfile::check_root(&lib)?;
+        if crate::workfile::present(&lib.0.join("nova.json"))? {
+            crate::workfile::active(&lib)?;
+        }
         let _lock = lib.lock()?;
         if !lib.0.join(".forge").exists() {
-            if seed && lib.list()?.is_empty() {
+            if seed && !lib.0.join("nova.json").exists() && lib.list()?.is_empty() {
                 for (name, model) in [
                     (tr("01-探索者 EX-07", "01-Explorer EX-07"), samples::probe()),
                     (tr("03-光学相机", "03-Camera"), samples::camera()),

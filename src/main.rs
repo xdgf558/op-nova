@@ -36,6 +36,7 @@ mod survival;
 mod tools;
 mod ui;
 mod update;
+mod workfile;
 use anyhow::Result;
 use library::{Library, default_dir};
 fn main() -> Result<()> {
@@ -70,10 +71,16 @@ fn main() -> Result<()> {
     }
     if matches!(command, "-h" | "--help" | "help") {
         println!(
-            "OP Nova {}\nUsage: op-nova [--project DIR] [gui | play | preview [map] | init | mcp | survival [--auto] | survival-export | demo [2D|3D|station] | COMMAND '[JSON object]']\n{}",
+            "OP Nova {}\nUsage: op-nova [--project DIR] [gui | play | preview [map] | project '[JSON object]' | init | mcp | survival [--auto] | survival-export | demo [2D|3D|station] | COMMAND '[JSON object]']\n{}",
             env!("CARGO_PKG_VERSION"),
             serde_json::to_string_pretty(&api::schema())?
         );
+        return Ok(());
+    }
+    if command == "project" {
+        anyhow::ensure!(args.len() <= 2, "Usage: project '[JSON object]'");
+        let params = serde_json::from_str(args.get(1).map(String::as_str).unwrap_or("{}"))?;
+        println!("{}", workfile::command(&root, &params)?);
         return Ok(());
     }
     if command == "demo" {
