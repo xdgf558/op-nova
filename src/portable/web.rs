@@ -76,23 +76,25 @@ impl Manifest {
         Ok(())
     }
 
-    pub(super) fn write_preview(
-        &self,
-        folder: &Path,
-        dest: &Path,
-        head: &str,
-        assets: &Value,
-    ) -> Result<()> {
+    pub(super) fn has_content(&self) -> bool {
+        !self.content.is_empty()
+    }
+}
+
+impl super::ScriptPage {
+    pub(super) fn write_preview(&self, dest: &mut fs::File) -> Result<()> {
+        let head = &self.head;
+        let assets = &self.assets;
         use base64::{engine::general_purpose::STANDARD, write::EncoderWriter};
         use std::io::{self, Write};
 
-        fn encode(file: std::path::PathBuf, out: &mut impl Write) -> io::Result<()> {
+        fn encode(mut input: impl io::Read, out: &mut impl Write) -> io::Result<()> {
             let mut encoder = EncoderWriter::new(out, &STANDARD);
-            io::copy(&mut fs::File::open(file)?, &mut encoder)?;
+            io::copy(&mut input, &mut encoder)?;
             encoder.finish()?;
             Ok(())
         }
-        let mut out = io::BufWriter::new(fs::File::create(dest)?);
+        let mut out = io::BufWriter::new(dest);
         let (body, _) = head.split_once(r#"<script src="./project_assets.js">"#).context("Web template")?;
         let css = include_str!("../../native/browser/script_screen.css");
         write!(
@@ -127,31 +129,31 @@ impl Manifest {
                 };
                 let key = serde_json::to_string(role)?.replace('<', "\\u003c");
                 write!(out, r#"[{key}]:"data:{mime};base64,"#)?;
-                encode(folder.join(file), &mut out)?;
+                encode(fs::File::open(self.files.get(file).context("Web asset source")?)?, &mut out)?;
                 write!(out, "\"")?;
             }
             write!(out, "}}")?;
         }
-        writeln!(out, "}};</script>")?;
-        let scripts = std::iter::once(folder.join("webgl_player.js"))
-            .chain((!self.content.is_empty()).then(|| folder.join("station.js")))
-            .chain(self.scripts.iter().map(|s| folder.join("web").join(s)))
-            .chain(std::iter::once(folder.join("game.js")));
-        for script in scripts {
+        let errors = if self.scripts.is_empty() { "" } else { SCRIPT_ERRORS };
+        writeln!(out, "}};{errors}</script>")?;
+        let scripts = std::iter::once(("", super::PLAYER))
+            .chain(self.scripts.iter().map(|(name, code)| (name.as_str(), code.as_str())))
+            .chain(std::iter::once(("", self.game.as_str())));
+        for (name, script) in scripts {
             write!(out, r#"<script src="data:text/javascript;charset=utf-8;base64,"#)?;
-            encode(script, &mut out)?;
-            writeln!(out, r#""></script>"#)?;
+            encode(script.as_bytes(), &mut out)?;
+            writeln!(out, r#"" data-nova="{name}"></script>"#)?;
         }
         writeln!(out, "</body></html>")?;
         out.flush()?;
         Ok(())
     }
-
-    pub(super) fn export_scripts(&self, root: &Path, folder: &Path) -> Result<String> {
-        let mut tags = String::new();
-        if !self.content.is_empty() {
-            fs::write(folder.join("station.js"), station::SDK)?;
-            tags.push_str("<script src=\"./station.js\"></script>\n");
+}
+impl Manifest {
+    pub(super) fn load_scripts(&self, root: &Path) -> Result<Vec<(String, String)>> {
+        let mut scripts = Vec::new();
+        if self.has_content() {
+            scripts.push(("station.js".into(), station::SDK.to_owned()));
         }
         let mut seen = HashSet::new();
         let mut remaining = 8 * 1024 * 1024;
@@ -169,12 +171,9 @@ impl Manifest {
             remaining -= meta.len();
             let code =
                 fs::read_to_string(&src).with_context(|| format!("无法读取 UTF-8 脚本 web/{path}"))?;
-            let dest = folder.join("web").join(path);
-            fs::create_dir_all(dest.parent().unwrap())?;
-            fs::write(dest, code)?;
-            tags.push_str(&format!("<script src=\"./web/{path}\"></script>\n"));
+            scripts.push((format!("web/{path}"), code));
         }
-        Ok(tags)
+        Ok(scripts)
     }
 }
 
@@ -191,13 +190,14 @@ fn valid_path(path: &str, suffix: &str) -> bool {
 
 pub(super) const SCRIPT_ERRORS: &str = r#"
 (function () {
-  const prefix = new URL("./web/", document.baseURI).href;
   function failed(event) {
-    const src = event.filename || (event.target instanceof HTMLScriptElement && event.target.src);
-    if (!src || !src.startsWith(prefix)) return;
+    const script = event.target instanceof HTMLScriptElement ? event.target : document.currentScript;
+    const name = script?.dataset.nova || (event.filename &&
+      Array.from(document.scripts).find(el => el.src === event.filename)?.dataset.nova);
+    if (!name) return;
     const box = document.getElementById("err-box");
     if (!box.hidden) return;
-    box.textContent = "无法加载或执行脚本 web/" + src.slice(prefix.length);
+    box.textContent = "无法加载或执行脚本 " + name;
     box.hidden = false;
   }
   window.addEventListener("error", failed, true);
@@ -260,7 +260,7 @@ mod tests {
         fs::write(dir.join("sim.js"), "let n = 1;")?;
         let export = |paths: &[&str]| {
             Manifest { scripts: paths.iter().map(|s| s.to_string()).collect(), ..Default::default() }
-                .export_scripts(&root, &root.join("out"))
+                .load_scripts(&root)
         };
         assert!(export(&["sim.js", "Sim.js"]).unwrap_err().to_string().contains("重复"));
         assert!(export(&["missing.js"]).is_err());

@@ -14,10 +14,13 @@ pub(super) const SDK: &str = concat!(
 );
 
 impl Manifest {
-    pub(in crate::portable) fn content_json(&self, root: &Path) -> Result<Option<String>> {
-        if self.content.is_empty() {
-            return Ok(None);
-        }
+    // Check the same bounded files as export without running QuickJS on the UI thread.
+    pub(in crate::portable) fn has_maps(&self, root: &Path) -> Result<bool> {
+        Ok(self.read_packs(root)?.1)
+    }
+
+    fn read_packs(&self, root: &Path) -> Result<(Vec<String>, bool)> {
+        let mut maps = false;
         ensure!(self.content.len() <= 64, "web.json 最多允许 64 个内容包");
         let mut seen = HashSet::new();
         let mut remaining = 2 * 1024 * 1024;
@@ -35,9 +38,18 @@ impl Manifest {
             ensure!(meta.len() <= remaining, "web.json 内容包总大小超过 2 MiB: {path}");
             remaining -= meta.len();
             let json = fs::read_to_string(src).with_context(|| format!("无法读取 content/{path}"))?;
-            let _: serde_json::Value =
+            let pack: serde_json::Value =
                 serde_json::from_str(&json).with_context(|| format!("无效的 JSON 文件 content/{path}"))?;
+            maps |= contains_maps(&pack);
             packs.push(json);
+        }
+        Ok((packs, maps))
+    }
+
+    pub(in crate::portable) fn content_json(&self, root: &Path) -> Result<Option<String>> {
+        let (packs, _) = self.read_packs(root)?;
+        if packs.is_empty() {
+            return Ok(None);
         }
         // Keep the JSON as data. Both validation and boot use JSON.parse, so
         // metadata like "__proto__" cannot become a JS object literal setter.
@@ -47,11 +59,15 @@ impl Manifest {
     }
 }
 
+fn contains_maps(pack: &serde_json::Value) -> bool {
+    pack["maps"].as_array().is_some_and(|v| !v.is_empty())
+}
+
 // Build the editor *outside* Web.zip from the same validated snapshot as the
 // game, including any dependencies without maps. Substitute user data last.
 pub(in crate::portable) fn editor_html(json: &str) -> Result<Option<String>> {
     let mut packs: Vec<serde_json::Value> = serde_json::from_str(json)?;
-    let Some(i) = packs.iter().position(|p| p["maps"].as_array().is_some_and(|v| !v.is_empty())) else {
+    let Some(i) = packs.iter().position(contains_maps) else {
         return Ok(None);
     };
     packs[..=i].rotate_right(1);

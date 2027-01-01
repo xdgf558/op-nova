@@ -33,10 +33,19 @@ function sample() {
   }
   const manifest=path.join(project,"web.json");
   const pack=JSON.parse(fs.readFileSync(manifest));
+  const preview=(...args)=>JSON.parse(execFileSync(bin,["--project",project,"preview",...args],{
+    encoding:"utf8",env:{...process.env,OP_NOVA_HOME:path.join(parent,".home")},
+  })).path;
+  const play=preview(), editor=preview("map");
+  assert.equal(play,path.join(project,".forge","Preview.html"));
+  assert.equal(editor,path.join(project,".forge","StationMap.html"));
+  assert(!fs.existsSync(path.join(project,"Builds")));
   fs.writeFileSync(manifest,JSON.stringify({...pack,content:["camp.json"]}));
   assert.throws(build, error => error.stderr.includes("bunker4"));
   fs.writeFileSync(manifest,JSON.stringify(pack));
   const game=build();
+  assert.deepEqual(fs.readFileSync(play),fs.readFileSync(game.preview));
+  assert.deepEqual(fs.readFileSync(editor),fs.readFileSync(game.mapEditor));
   assert(fs.existsSync(game.mapEditor));
   assert(!fs.existsSync(path.join(game.folder,"StationMap.html")));
   const html=fs.readFileSync(path.join(game.folder,"index.html"),"utf8");
@@ -48,9 +57,13 @@ function sample() {
       getChargeUnlock:async ({minPrice})=>({status:"ok",data:{unlocked:minPrice<=600}})};
     const boot=window.__OP_NOVA_BOOT__;
     window.__OP_NOVA_BOOT__=(config,init)=>boot(config,g=>{window.api=g.station;return init(g);});`);
-  return {game,toy:build()};
+  const toy=build();
+  fs.writeFileSync(manifest,JSON.stringify({...pack,scripts:["bad.js",...pack.scripts]}));
+  fs.writeFileSync(path.join(project,"web","bad.js"),
+    'window.__OP_NOVA_BOOT__=()=>window.started=true; throw new Error("bad");');
+  return {game,toy,broken:build(),play:preview()};
 }
-async function check(engine,{game,toy}) {
+async function check(engine,{game,toy,broken,play}) {
   const mobile=engine===webkit;
   const browser=await engine.launch(mobile ? {} : {channel:"chrome",args:["--enable-unsafe-swiftshader"]});
   try {
@@ -157,6 +170,13 @@ async function check(engine,{game,toy}) {
     });
     assert.deepEqual(statuses,["unlocked","locked","invalidated","unsupported"]);
     await clean();
+    folder=broken.folder;
+    for (const url of [origin,pathToFileURL(play).href]) {
+      await page.goto(url);
+      await page.waitForSelector("#err-box:not([hidden])",{timeout:5000});
+      assert.match(await page.locator("#err-box").textContent(),/web\/bad\.js/);
+      assert.equal(await page.evaluate(()=>!!window.started),false);
+    }
     console.log(engine.name(),"PASS conversation, loot, pursuit, extraction, checkpoint, future save, offline preview, mock SDK replacement");
   } finally { await browser.close(); }
 }

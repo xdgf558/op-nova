@@ -171,7 +171,13 @@ impl Nova {
         self.session = Some(Session { title, game, machine, board, scene: 0, art });
         Ok(())
     }
+    pub fn play_in_editor(&mut self) -> Result<()> {
+        self.start_project(true)
+    }
     pub fn start_game(&mut self) -> Result<()> {
+        self.start_project(false)
+    }
+    fn start_project(&mut self, editor: bool) -> Result<()> {
         ensure!(self.busy.is_none(), "制作中，请在任务结束后运行");
         ensure!(self.composing.is_empty(), "请先确认正在输入的文字");
         let fresh = design::Design::load(&self.lib)?;
@@ -184,7 +190,14 @@ impl Nova {
         let plan = self.design.plan.as_ref();
         if let Some(game) = plan.and_then(|p| p.game.clone()).filter(|g| !matches!(g, Game::Battle { .. }))
         {
-            self.start_session(plan.unwrap().title.clone(), game, art(&self.lib)?)?;
+            if editor
+                && matches!(game, Game::Script { .. })
+                && self.lib.0.join("web.json").symlink_metadata().is_ok()
+            {
+                self.run_build(crate::package::Action::PlayWeb)?;
+            } else {
+                self.start_session(plan.unwrap().title.clone(), game, art(&self.lib)?)?;
+            }
         } else if authored(&self.lib)?.is_some() {
             let previous = self.return_mode.unwrap_or(self.mode);
             self.mode(3)?;

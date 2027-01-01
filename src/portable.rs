@@ -294,44 +294,40 @@ fn javascript(scene: &Scene, dir: &Path, mini: bool, appid: Option<&str>) -> Res
     Ok((zip, folder))
 }
 
-/// Export a real-time OP Nova `Program` (2D or 3D) as a self-contained offline Web bundle + ZIP.
-/// Strictly uses relative paths and zero external URLs so it uploads cleanly to Bilibili Toy or any static host.
-pub fn build_script_web(
-    lib: &Library,
-    dir: &Path,
-    title: &str,
-    bundle: &str,
-    program: &crate::program::Program,
-) -> Result<Value> {
+const PLAYER: &str = include_str!("../native/browser/script_player.js");
+
+// Both F5 and a release use this same validated script order, asset resolution and boot data.
+// F5 streams source assets straight into a single page and never produces a ZIP.
+struct ScriptPage {
+    head: String,
+    tail: &'static str,
+    scripts: Vec<(String, String)>,
+    files: std::collections::BTreeMap<String, PathBuf>,
+    assets: Value,
+    game: String,
+    content: Option<String>,
+    preview: bool,
+    dimension: &'static str,
+}
+
+fn script_page(lib: &Library, title: &str, program: &crate::program::Program) -> Result<ScriptPage> {
     program.check()?;
     let dim = program.dimension()?;
     let manifest = web::Manifest::load(&lib.0)?;
     let content = manifest.as_ref().map(|m| m.content_json(&lib.0)).transpose()?.flatten();
-    let folder = dir.join("Web");
-    fs::create_dir_all(&folder)?;
-
-    let scripts = match &manifest {
-        Some(m) => m.export_scripts(&lib.0, &folder)?,
-        None => String::new(),
-    };
+    let scripts = manifest.as_ref().map(|m| m.load_scripts(&lib.0)).transpose()?.unwrap_or_default();
+    let mut files = std::collections::BTreeMap::new();
     let safe_title =
         title.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;");
     let (head, tail) = include_str!("../native/browser/script_index.html")
         .split_once("<!-- NOVA_WEB_SCRIPTS -->")
         .expect("script template insertion point");
     let head = head.replace("__NOVA_TITLE__", &safe_title);
-    fs::write(folder.join("index.html"), format!("{head}{scripts}{tail}"))?;
-    fs::write(folder.join("screen.css"), include_str!("../native/browser/script_screen.css"))?;
-    fs::write(folder.join("webgl_player.js"), include_str!("../native/browser/script_player.js"))?;
-
     let mut images = serde_json::Map::new();
     let mut audio = serde_json::Map::new();
-    let mut asset_count = 0usize;
 
-    let art_map = crate::project::art(lib).unwrap_or_default();
+    let art_map = crate::project::art(lib)?;
     if !art_map.is_empty() {
-        let assets_dir = folder.join("assets");
-        fs::create_dir_all(&assets_dir)?;
         for (role, file) in art_map {
             if let Ok(src) = lib.path(&file)
                 && src.is_file()
@@ -340,9 +336,8 @@ pub fn build_script_web(
             {
                 let out_name = format!("{role}.{ext}");
                 crate::library::check(&out_name)?;
-                fs::copy(&src, assets_dir.join(&out_name))?;
+                files.insert(format!("assets/{out_name}"), src);
                 images.insert(role, json!(format!("./assets/{out_name}")));
-                asset_count += 1;
             }
         }
     }
@@ -357,7 +352,6 @@ pub fn build_script_web(
         if source.is_symlink() || !source.is_dir() {
             continue;
         }
-        let dest = folder.join(dir);
         for entry in fs::read_dir(source)? {
             let entry = entry?;
             let path = entry.path();
@@ -374,10 +368,8 @@ pub fn build_script_web(
             {
                 anyhow::bail!("资源名 {stem} 重复，{previous} 和 ./{dir}/{name} 不能共用同一标识");
             }
-            fs::create_dir_all(&dest)?;
-            fs::copy(&path, dest.join(name))?;
+            files.insert(format!("{dir}/{name}"), path.clone());
             entries.insert(stem.to_owned(), json!(format!("./{dir}/{name}")));
-            asset_count += 1;
         }
     }
 
@@ -385,15 +377,6 @@ pub fn build_script_web(
         m.check_preload(&images, &models)?;
     }
     let assets = json!({"images": images, "audio": audio, "models": models});
-    let mut assets_js = format!(
-        "window.OP_SCRIPT_ASSETS = {};\n",
-        serde_json::to_string(&assets)?.replace('\u{2028}', "\\u2028").replace('\u{2029}', "\\u2029")
-    );
-    if !scripts.is_empty() {
-        assets_js.push_str(web::SCRIPT_ERRORS);
-    }
-    fs::write(folder.join("project_assets.js"), assets_js)?;
-
     let (w, h) = program.size();
     let mut cfg = json!({
         "title": title,
@@ -404,8 +387,8 @@ pub fn build_script_web(
     });
     if let Some(m) = &manifest {
         cfg["web"] = serde_json::to_value(m)?;
-        if let Some(json) = content {
-            cfg["web"]["contentJson"] = Value::String(json);
+        if let Some(json) = &content {
+            cfg["web"]["contentJson"] = Value::String(json.clone());
         }
     }
     let guard =
@@ -415,7 +398,88 @@ pub fn build_script_web(
         serde_json::to_string(&cfg)?,
         program.code
     );
-    fs::write(folder.join("game.js"), game_js)?;
+    Ok(ScriptPage {
+        head,
+        tail,
+        scripts,
+        files,
+        assets,
+        game: game_js,
+        content,
+        preview: manifest.is_some_and(|m| m.preview),
+        dimension: dim,
+    })
+}
+
+pub fn has_maps(lib: &Library) -> bool {
+    web::Manifest::load(&lib.0).ok().flatten().is_some_and(|m| m.has_maps(&lib.0).unwrap_or(false))
+}
+
+pub fn preview(lib: &Library, map: bool) -> Result<PathBuf> {
+    let plan = crate::design::Design::load(lib)?
+        .plan
+        .ok_or_else(|| anyhow::anyhow!(tr("请先生成游戏", "Create a game first")))?;
+    let Some(crate::play::Game::Script { program }) = plan.game else {
+        anyhow::bail!("{}", tr("此项目不支持脚本预览", "Expected a script project"));
+    };
+    let root = lib.0.join(".forge");
+    ensure!(root.is_dir() && !root.is_symlink(), "Invalid .forge directory");
+    let dest = root.join(if map { "StationMap.html" } else { "Preview.html" });
+    if map {
+        let contents = web::Manifest::load(&lib.0)?.unwrap_or_default().content_json(&lib.0)?;
+        let html = contents
+            .as_deref()
+            .map(web::editor_html)
+            .transpose()?
+            .flatten()
+            .ok_or_else(|| anyhow::anyhow!(tr("内容包中没有地图", "No map in the content packs")))?;
+        crate::library::atomic(&dest, html.as_bytes())?;
+    } else {
+        let page = script_page(lib, &plan.title, &program)?;
+        crate::library::atomic_write(&dest, |out| page.write_preview(out))?;
+    }
+    Ok(dest)
+}
+
+pub fn build_script_web(
+    lib: &Library,
+    dir: &Path,
+    title: &str,
+    bundle: &str,
+    program: &crate::program::Program,
+) -> Result<Value> {
+    let mut page = script_page(lib, title, program)?;
+    let folder = dir.join("Web");
+    fs::create_dir_all(&folder)?;
+    let mut tags = String::new();
+    for (name, code) in &page.scripts {
+        let dest = folder.join(name);
+        fs::create_dir_all(dest.parent().unwrap())?;
+        fs::write(dest, code)?;
+        tags.push_str(&format!("<script src=\"./{name}\" data-nova=\"{name}\"></script>\n"));
+    }
+    fs::write(folder.join("index.html"), format!("{}{}{}", page.head, tags, page.tail))?;
+    fs::write(folder.join("screen.css"), include_str!("../native/browser/script_screen.css"))?;
+    fs::write(folder.join("webgl_player.js"), PLAYER)?;
+    for (name, src) in &mut page.files {
+        let dest = folder.join(name);
+        fs::create_dir_all(dest.parent().unwrap())?;
+        fs::copy(&*src, &dest)?;
+        // The optional release preview must match the bytes in the package.
+        *src = dest;
+    }
+    let assets = &page.assets;
+    let scripts = &page.scripts;
+    let mut assets_js = format!(
+        "window.OP_SCRIPT_ASSETS = {};\n",
+        serde_json::to_string(&assets)?.replace('\u{2028}', "\\u2028").replace('\u{2029}', "\\u2029")
+    );
+    if !scripts.is_empty() {
+        assets_js.push_str(web::SCRIPT_ERRORS);
+    }
+    fs::write(folder.join("project_assets.js"), assets_js)?;
+
+    fs::write(folder.join("game.js"), &page.game)?;
 
     let zip = dir.join("Web.zip");
     crate::platform::zip_tree(&folder, &zip)?;
@@ -427,16 +491,16 @@ pub fn build_script_web(
         "target": "web",
         "bundle": bundle,
         "script": true,
-        "assets": asset_count,
-        "dimension": dim,
+        "assets": page.files.len(),
+        "dimension": page.dimension,
         "signing": "none",
         "bytes": bytes
     });
-    if let Some(m) = manifest.filter(|m| m.preview) {
+    if page.preview {
         let path = dir.join("Preview.html");
-        m.write_preview(&folder, &path, &head, &assets)?;
+        page.write_preview(&mut fs::File::create_new(&path)?)?;
         info["preview"] = json!(path);
-        if let Some(json) = cfg["web"]["contentJson"].as_str()
+        if let Some(json) = page.content.as_deref()
             && let Some(html) = web::editor_html(json)?
         {
             let editor = dir.join("StationMap.html");

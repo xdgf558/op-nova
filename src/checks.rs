@@ -741,5 +741,39 @@ fn language_picker() -> Result<()> {
     snap(&mut host, "en-orbital")?;
     click(&mut host, "package".into())?;
     snap(&mut host, "en-game-package")?;
+    click(&mut host, "close".into())?;
+    click(&mut host, "project".into())?;
+    snap(&mut host, "en-examples")?;
+    click(&mut host, ("option", 7).into())?;
+    let project = host.read_entity(&view, |s| s.lib.0.clone());
+    assert!(project.join("content/bunker.json").is_file());
+    for language in ["en", "zh"] {
+        if language == "zh" {
+            click(&mut host, "project".into())?;
+            click(&mut host, ("option", 5).into())?;
+            click(&mut host, ("option", 1).into())?;
+        }
+        click(&mut host, "package".into())?;
+        snap(&mut host, &format!("{language}-station-build"))?;
+        for index in 0..4 {
+            let _ = host.render_offscreen_rgba8()?;
+            let bounds = host.window().element_bounds(&("option", index as usize).into()).unwrap();
+            assert!(bounds.origin.y >= 0. && bounds.origin.y + bounds.size.y <= 704.);
+        }
+        click(&mut host, "close".into())?;
+    }
+    // Inspect worker results before tick invokes the system browser or file manager.
+    for (choice, file) in [(None, "Preview.html"), (Some(2), "StationMap.html"), (Some(1), "Web.zip")] {
+        if let Some(index) = choice {
+            click(&mut host, "package".into())?;
+            click(&mut host, ("option", index as usize).into())?;
+        } else {
+            click(&mut host, "run-game".into())?;
+        }
+        let (rx, _) = host.update_entity(&view, |s, _| s.busy.take()).expect("expected a build");
+        let result = rx.recv_timeout(std::time::Duration::from_secs(15))??;
+        let output = std::path::Path::new(result["playPage"].as_str().or(result["path"].as_str()).unwrap());
+        assert!(output.is_file() && output.starts_with(&project) && output.ends_with(file));
+    }
     Ok(())
 }

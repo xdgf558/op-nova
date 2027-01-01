@@ -56,7 +56,7 @@ fn run_button(v: &Entity<Nova>, id: &'static str) -> Div {
             ),
         v,
         id,
-        Nova::start_game,
+        Nova::play_in_editor,
     )
 }
 fn toolbar_icon(d: &'static str) -> Div {

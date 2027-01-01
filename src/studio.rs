@@ -68,6 +68,7 @@ pub struct Nova {
     pub batch_running: bool,
     pub discovery: crate::discovery::Discovery,
     pub menu: Option<Menu>,
+    pub build_menu: Vec<crate::package::Action>,
     pub menu_anchor: Option<Rect>,
     pub immersive: bool,
     pub controls_visible: bool,
@@ -122,6 +123,7 @@ impl Nova {
             batch_running: false,
             discovery: Default::default(),
             menu: None,
+            build_menu: vec![],
             menu_anchor: None,
             immersive: false,
             controls_visible: true,
@@ -272,6 +274,9 @@ impl Nova {
     }
     pub fn open_menu(&mut self, m: Menu) {
         self.menu_anchor = None;
+        if m == Menu::Package {
+            self.build_menu = self.build_actions();
+        }
         self.show_controls();
         if let Menu::Model(_) = m
             && crate::discovery::cached(&self.panel.selected.provider).is_empty()
@@ -539,9 +544,12 @@ impl Nova {
             .and_then(|p| p.game.as_ref())
             .is_some_and(|g| !matches!(g, crate::play::Game::Battle { .. }))
     }
-    pub fn package(&mut self, i: usize) -> Result<()> {
-        let target = if self.nonbattle() { std::env::consts::OS } else { crate::package::TARGETS[i] };
-        if self.mode == 3 {
+    pub fn build_actions(&self) -> Vec<crate::package::Action> {
+        crate::package::actions(&self.lib, self.design.plan.as_ref().and_then(|p| p.game.as_ref()))
+    }
+    pub fn run_build(&mut self, action: crate::package::Action) -> Result<()> {
+        use crate::package::Action;
+        if self.mode == 3 && !self.nonbattle() {
             ensure!(
                 self.lab.applied,
                 tr("先应用战斗脚本，再打包试玩版", "Apply the battle script before building")
@@ -553,7 +561,15 @@ impl Nova {
         self.busy = Some((rx, Instant::now()));
         self.status.clear();
         std::thread::spawn(crate::i18n::inherit(move || {
-            let _ = tx.send(crate::package::build(&lib, target, None));
+            let result = match action {
+                Action::Desktop => crate::package::build(&lib, std::env::consts::OS, None),
+                Action::Export(target) => crate::package::build(&lib, target, None),
+                Action::PlayWeb | Action::EditMaps => {
+                    let map = action == Action::EditMaps;
+                    crate::portable::preview(&lib, map).map(|page| json!({"playPage":page,"map":map}))
+                }
+            };
+            let _ = tx.send(result);
         }));
         Ok(())
     }
@@ -708,6 +724,13 @@ impl Nova {
                 } else {
                     tr("没有通关路线，请检查数值", "No winning path. Check the balance.")
                 });
+            } else if let Some(page) = v["playPage"].as_str() {
+                crate::platform::open(page)?;
+                self.note(if v["map"] == true {
+                    tr("已打开地图工坊 · 修改后请导出地图包", "Map editor opened · Export your changes")
+                } else {
+                    tr("已在浏览器中打开试玩", "Preview opened in browser")
+                })
             } else if let Some(path) = v["path"].as_str() {
                 crate::platform::reveal(path)?;
                 self.note(tr_format!(

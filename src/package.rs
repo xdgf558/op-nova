@@ -39,6 +39,50 @@ pub fn labels() -> [&'static str; TARGETS.len()] {
         tr("微信小程序   /   开发者工具工程  .zip", "WeChat   /   Mini Program  .zip"),
     ]
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Action {
+    Export(&'static str),
+    Desktop,
+    PlayWeb,
+    EditMaps,
+}
+
+impl Action {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::PlayWeb => tr("Web / 浏览器试玩 .html", "Web / Play in browser .html"),
+            Self::EditMaps => tr("地图工坊 / 打开当前地图 .html", "Map editor / Open maps .html"),
+            Self::Desktop => match std::env::consts::OS {
+                "macos" => tr("macOS / 本机原型 .app", "macOS / Native prototype .app"),
+                "windows" => tr("Windows / 本机原型 .zip", "Windows / Native prototype .zip"),
+                _ => tr("Linux / 本机原型 .zip", "Linux / Native prototype .zip"),
+            },
+            Self::Export(target) => TARGETS
+                .iter()
+                .zip(labels())
+                .find(|(key, _)| **key == target)
+                .map_or(target, |(_, label)| label),
+        }
+    }
+}
+
+pub fn actions(lib: &Library, game: Option<&crate::play::Game>) -> Vec<Action> {
+    use crate::play::Game;
+    use Action::*;
+    match game {
+        Some(Game::Script { .. }) => {
+            let mut actions = vec![PlayWeb, Export("web")];
+            if crate::portable::has_maps(lib) {
+                actions.push(EditMaps);
+            }
+            actions.push(Desktop);
+            actions
+        }
+        Some(Game::Story { .. } | Game::World { .. }) => vec![Desktop],
+        Some(Game::Battle { .. }) | None => TARGETS.iter().copied().map(Export).collect(),
+    }
+}
 fn mesh(m: &op_editor_core::model3d::Model3d) -> Result<Vec<u8>> {
     let scene = op_editor_ui::widgets::model3d::scene(m, 1., 0.);
     pack_geometry(scene.objects)

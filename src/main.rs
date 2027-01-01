@@ -70,7 +70,7 @@ fn main() -> Result<()> {
     }
     if matches!(command, "-h" | "--help" | "help") {
         println!(
-            "OP Nova {}\nUsage: op-nova [--project DIR] [gui | play | init | mcp | survival [--auto] | survival-export | demo [2D|3D|station] | COMMAND '[JSON object]']\n{}",
+            "OP Nova {}\nUsage: op-nova [--project DIR] [gui | play | preview [map] | init | mcp | survival [--auto] | survival-export | demo [2D|3D|station] | COMMAND '[JSON object]']\n{}",
             env!("CARGO_PKG_VERSION"),
             serde_json::to_string_pretty(&api::schema())?
         );
@@ -98,6 +98,13 @@ fn main() -> Result<()> {
             Ok(())
         }
         "mcp" => api::serve(&lib),
+        "preview" => {
+            let map = args.get(1).is_some_and(|s| s == "map");
+            anyhow::ensure!(args.len() == 1 || (map && args.len() == 2), "Usage: preview [map]");
+            let path = portable::preview(&lib, map)?;
+            println!("{}", serde_json::json!({"path":path}));
+            Ok(())
+        }
         "play" => desktop::play(lib, args.iter().any(|a| a == "--smoke-test")),
         "gui" => desktop::run(lib, args.iter().any(|a| a == "--smoke-test")),
         "survival-frames" => survival::frames(lib),

@@ -107,12 +107,18 @@ pub fn check(file: &str) -> Result<()> {
     Ok(())
 }
 pub fn atomic(path: &Path, data: &[u8]) -> Result<()> {
+    atomic_write(path, |file| Ok(file.write_all(data)?))
+}
+pub fn atomic_write(path: &Path, write: impl FnOnce(&mut fs::File) -> Result<()>) -> Result<()> {
     let tmp = path.with_file_name(format!(".forge-{}", stamp()));
     let mut f = fs::File::create_new(&tmp)?;
-    f.write_all(data)?;
-    f.sync_all()?;
-    fs::rename(tmp, path)?;
-    Ok(())
+    let result = write(&mut f).and_then(|_| Ok(f.sync_all()?));
+    drop(f);
+    let result = result.and_then(|_| Ok(fs::rename(&tmp, path)?));
+    if result.is_err() {
+        let _ = fs::remove_file(tmp);
+    }
+    result
 }
 pub(crate) fn validate_image(data: &[u8]) -> Result<&'static str> {
     let ext = match image::guess_format(data)? {
