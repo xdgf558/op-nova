@@ -2,6 +2,34 @@
 use super::*;
 use std::ops::Range;
 
+// Show one reversible JSON string per JavaScript line. A CR-only line
+// terminator can end a comment just like LF. Never drop either byte.
+fn script_lines(s: &str) -> Result<String> {
+    let mut result = String::with_capacity(s.len());
+    let mut start = 0;
+    let mut push = |line: &str| -> Result<()> {
+        if !result.is_empty() {
+            result.push('\n');
+        }
+        result.push_str(
+            &serde_json::to_string(line)?.replace('\u{2028}', "\\u2028").replace('\u{2029}', "\\u2029"),
+        );
+        Ok(())
+    };
+    for (i, c) in s.char_indices() {
+        if !matches!(c, '\n' | '\r' | '\u{2028}' | '\u{2029}') || c == '\r' && s[i..].starts_with("\r\n") {
+            continue;
+        }
+        let end = i + c.len_utf8();
+        push(&s[start..end])?;
+        start = end;
+    }
+    if start < s.len() || s.is_empty() {
+        push(&s[start..])?;
+    }
+    Ok(result)
+}
+
 #[derive(Default)]
 pub struct Reader {
     pub sending: bool,
@@ -91,9 +119,7 @@ impl Inbox {
         let value = |v: &Option<serde_json::Value>| -> Result<String> {
             Ok(match v {
                 None => tr("不存在", "Absent").into(),
-                Some(serde_json::Value::String(s)) if field.file == "scripts/main.js" => {
-                    s.replace('\t', "    ").replace('\r', "")
-                }
+                Some(serde_json::Value::String(s)) if field.file == "scripts/main.js" => script_lines(s)?,
                 Some(v) => serde_json::to_string_pretty(v)?,
             })
         };
@@ -150,6 +176,18 @@ impl Inbox {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn script_details_preserve_javascript_line_boundaries_and_bytes() -> Result<()> {
+        let src = "// boost\rscore += 10\r\n\tlet label = \"地堡\";\n// 中文\u{2028}run();\u{2029}// end";
+        let shown = script_lines(src)?;
+        assert_eq!(shown.lines().count(), 6);
+        assert_eq!(shown.lines().next(), Some("\"// boost\\r\""));
+        assert_eq!(shown.lines().nth(1), Some("\"score += 10\\r\\n\""));
+        let lines =
+            shown.lines().map(serde_json::from_str::<String>).collect::<serde_json::Result<Vec<_>>>()?;
+        assert_eq!(lines.concat(), src);
+        Ok(())
+    }
     #[test]
     fn long_recipient_list_is_disclosed_in_order() -> Result<()> {
         let mut inbox = Inbox {
