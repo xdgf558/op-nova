@@ -318,3 +318,41 @@ fn only_recognized_projects_and_complete_web_dependencies_can_be_copied() -> Res
     }
     Ok(())
 }
+
+#[test]
+fn open_and_rename_refuse_a_busy_project_and_its_same_id_replacement() -> Result<()> {
+    let tmp = Temp::new()?;
+    let lib = Library(tmp.0.join("A"));
+    let backup = tmp.0.join("B");
+    let report = manage::create(&lib.0, "blank", Some("A"))?;
+    let id = report["manifest"]["projectId"].as_str();
+    let folder = directory_id(&lib.0)?;
+    manage::copy(&lib, &backup, "backup", None)?;
+    let locked = lib.lock()?;
+    std::thread::scope(|scope| -> Result<()> {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let source = &lib;
+        let key = &folder;
+        scope.spawn(move || {
+            let refused = Library::existing(&source.0, key, id).is_err()
+                && manage::rename(source, "new name", id, Some(key)).is_err();
+            let _ = tx.send(refused);
+        });
+        let result = rx.recv_timeout(std::time::Duration::from_secs(5));
+        drop(locked);
+        assert!(result?, "A busy project must be refused immediately");
+        Ok(())
+    })?;
+    fs::rename(&lib.0, tmp.0.join("moved"))?;
+    fs::rename(&backup, &lib.0)?;
+    assert_ne!(directory_id(&lib.0)?, folder);
+    assert_eq!(inspect(&lib)?["manifest"], report["manifest"]);
+    assert!(Library::existing(&lib.0, &folder, id).is_err());
+    assert!(manage::rename(&lib, "new name", id, Some(&folder)).is_err());
+    assert_eq!(inspect(&lib)?["manifest"], report["manifest"]);
+    assert!(!lib.0.join(".forge.lock").exists());
+    let current = directory_id(&lib.0)?;
+    assert!(Library::existing(&lib.0, &current, Some("replaced")).is_err());
+    assert!(Library::existing(&lib.0, &current, id).is_ok());
+    Ok(())
+}

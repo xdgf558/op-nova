@@ -19,18 +19,21 @@ fn set_name(lib: &Library, meta: &mut Manifest, name: String) -> Result<()> {
     atomic(&lib.0.join(FILE), &serde_json::to_vec_pretty(meta)?)
 }
 
-pub fn rename(lib: &Library, name: &str, expected: Option<&str>) -> Result<Value> {
+pub fn rename(lib: &Library, name: &str, expected: Option<&str>, directory: Option<&str>) -> Result<Value> {
     check_root(lib)?;
     let title = name_for(&lib.0, Some(name))?;
     let load = || manifest(lib)?.context(tr("请先升级旧项目", "Upgrade the legacy project first"));
     let before = load()?;
-    let _lock = lib.lock()?;
-    let mut meta = load()?;
+    let folder = directory_id(&lib.0)?;
     ensure!(
-        before == meta && expected.is_none_or(|v| meta.project_id == v),
+        directory.is_none_or(|d| d == folder) && expected.is_none_or(|v| before.project_id == v),
         tr("项目已更换，请刷新", "Project changed. Refresh first.")
     );
+    let _lock = lib.lock_current(&folder, Some(&before.project_id))?;
+    let mut meta = load()?;
+    ensure!(before == meta, tr("项目已更换，请刷新", "Project changed. Refresh first."));
     let mut report = inspect(lib)?;
+    verify_identity(lib, &folder, Some(&before.project_id))?;
     set_name(lib, &mut meta, title)?;
     report["manifest"] = json!(meta);
     Ok(report)

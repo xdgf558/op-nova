@@ -95,7 +95,7 @@ impl Nova {
     pub fn initialize(lib: Library, player_only: bool) -> Result<Self> {
         let mut s = Self::shell(lib, player_only)?;
         if !player_only {
-            s.opened_directory = crate::center::directory_id(&s.lib.0)?;
+            s.opened_directory = crate::workfile::directory_id(&s.lib.0)?;
         }
         s.design = crate::design::Design::load(&s.lib)?;
         s.load_project(player_only)

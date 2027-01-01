@@ -10,7 +10,6 @@ use crate::{
 };
 use anyhow::{Context, Result, ensure};
 pub use recent::Recent;
-pub(crate) use recent::directory_id;
 use serde_json::Value;
 use std::{
     fs,
@@ -82,7 +81,7 @@ impl Form {
             let row = self.source.context("Select a project")?;
             let lib = row.resolve()?;
             ensure!(row.id.is_some(), "Upgrade this project first");
-            return Ok((self.action, manage::rename(&lib, name, row.id.as_deref())?));
+            return Ok((self.action, manage::rename(&lib, name, row.id.as_deref(), Some(&row.directory))?));
         }
         check_folder(name)?;
         if self.parent == default_parent() {
@@ -182,7 +181,7 @@ impl Nova {
         if center.home {
             return self.switch_project(Library::open(&library::default_dir(), true)?);
         }
-        recent::verify(
+        workfile::verify_identity(
             &self.lib,
             &self.opened_directory,
             self.design.active.as_ref().map(|a| a.meta.project_id.as_str()),
@@ -192,8 +191,7 @@ impl Nova {
     }
     pub fn center_open(&mut self) -> Result<()> {
         let row = self.center.as_ref().and_then(|c| c.current()).context("Select a project")?;
-        let lib = row.resolve()?;
-        self.switch_project(Library::existing(&lib.0)?)
+        self.switch_project(Library::existing(&row.path, &row.directory, row.id.as_deref())?)
     }
     pub fn center_check(&mut self) -> Result<()> {
         let c = self.center.as_mut().context("Project center")?;
@@ -284,7 +282,10 @@ impl Nova {
                 c.selected = c.items.iter().position(|r| r.path == path).unwrap_or(0);
                 self.note(tr("显示名称已更新，文件夹位置不变", "Display name updated. Folder unchanged."));
             }
-            _ => self.switch_project(Library::existing(path)?)?,
+            _ => {
+                let id = info["manifest"]["projectId"].as_str().context("Missing new project identity")?;
+                self.switch_project(Library::existing(path, &workfile::directory_id(path)?, Some(id))?)?
+            }
         }
         Ok(true)
     }
