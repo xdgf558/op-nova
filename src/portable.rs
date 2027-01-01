@@ -344,11 +344,22 @@ fn script_page(lib: &Library, title: &str, program: &crate::program::Program) ->
     }
 
     let mut models = serde_json::Map::new();
+    let workbench = crate::workfile::manifest(lib)?;
+    if workbench.is_some() {
+        let bank = crate::audio::Bank::discover(lib)?;
+        for (role, name) in &bank.files {
+            files.insert(format!("audio/{name}"), bank.path(role)?);
+            audio.insert(role.clone(), json!(format!("./audio/{name}")));
+        }
+    }
     for (dir, extensions, entries) in [
         ("audio", &["ogg", "wav", "mp3", "m4a"][..], &mut audio),
         ("models", &["glb"][..], &mut models),
         ("textures", &["jpg", "jpeg", "png", "webp"][..], &mut images),
     ] {
+        if dir == "audio" && workbench.is_some() {
+            continue;
+        }
         let source = lib.0.join(dir);
         if source.is_symlink() || !source.is_dir() {
             continue;
@@ -392,7 +403,7 @@ fn script_page(lib: &Library, title: &str, program: &crate::program::Program) ->
             cfg["web"]["contentJson"] = Value::String(json.clone());
         }
     }
-    if let Some(meta) = crate::workfile::manifest(lib)? {
+    if let Some(meta) = workbench {
         cfg["runtime"] = serde_json::to_value(crate::runtime::Identity::from(&meta))?;
     }
     Ok(ScriptPage {
@@ -499,10 +510,12 @@ pub fn build_script_web(
     }
     let assets = &page.assets;
     let scripts = &page.scripts;
-    let mut assets_js = format!(
-        "window.OP_SCRIPT_ASSETS = {};\n",
-        serde_json::to_string(&assets)?.replace('\u{2028}', "\\u2028").replace('\u{2029}', "\\u2029")
-    );
+    // Audio stems such as "__proto__" must become own properties, just like
+    // the computed keys used by the embedded preview.
+    let data = serde_json::to_string(&serde_json::to_string(assets)?)?
+        .replace('\u{2028}', "\\u2028")
+        .replace('\u{2029}', "\\u2029");
+    let mut assets_js = format!("window.OP_SCRIPT_ASSETS = JSON.parse({data});\n");
     if !scripts.is_empty() {
         assets_js.push_str(web::SCRIPT_ERRORS);
     }

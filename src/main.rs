@@ -5,6 +5,7 @@ mod acp;
 mod android;
 mod api;
 mod art;
+mod audio;
 mod backdrop;
 mod battle;
 mod center;

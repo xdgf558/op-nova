@@ -142,6 +142,12 @@ def check(tmp):
         if mode == "station":
             for options in [[], ["map"]]:
                 assert Path(call(dest, "preview", *options)["path"]).is_file()
+            audio = dest / "audio"
+            audio.mkdir(exist_ok=True)
+            for name in ["tape.WAV", "TAPE.mp3", "._private.wav", "notes.txt"]:
+                (audio / name).write_bytes(b"test")
+            call(dest, "package", {"target": "web"}, fail=True)
+            (audio / "TAPE.mp3").unlink()
         if mode in ("3D", "2D"):
             moves = json.loads(solutions.read_text(encoding="utf-8"))["solution"]
             final = call(dest, "battle", dict(op="simulate", actions=moves))
@@ -152,6 +158,8 @@ def check(tmp):
                 assert not z.testzip()
                 assert not set(z.namelist()).intersection({"plan.json", "nova.json", "game.md", "game.json"})
                 if mode == "station":
+                    assert z.read("audio/tape.WAV") == b"test"
+                    assert not set(z.namelist()).intersection({"audio/._private.wav", "audio/notes.txt"})
                     def profile(source):
                         js = source.split("window.__OP_NOVA_BOOT__(", 1)[1]
                         return json.JSONDecoder().raw_decode(js)[0]["runtime"]

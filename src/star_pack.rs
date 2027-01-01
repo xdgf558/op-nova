@@ -60,6 +60,9 @@ pub fn prototype(lib: &Library, plan: crate::design::Plan) -> Result<PathBuf> {
             *v = format!("art-{k}.{ext}");
             fs::copy(src, resources.join(v))?;
         }
+        if workbench && matches!(data.game, crate::play::Game::Script { .. }) {
+            crate::audio::Bank::discover(lib)?.copy_to(resources)?;
+        }
         fs::write(resources.join("project.json"), serde_json::to_vec(&data)?)?;
         Ok(())
     })
@@ -130,11 +133,21 @@ fn bundle(
     }
     let archive = dir.join(format!("{stem}.zip"));
     let mut zip = zip::ZipWriter::new(fs::File::create_new(&archive)?);
-    for file in std::iter::once(game.clone()).chain(
-        fs::read_dir(&resources)?
-            .map(|entry| entry.map(|e| e.path()))
-            .collect::<std::io::Result<Vec<_>>>()?,
-    ) {
+    let mut files = vec![game.clone()];
+    for entry in fs::read_dir(&resources)? {
+        let entry = entry?;
+        if entry.file_name() == "audio" && entry.file_type()?.is_dir() {
+            for audio in fs::read_dir(entry.path())? {
+                let audio = audio?;
+                ensure!(audio.file_type()?.is_file(), "Invalid packaged audio");
+                files.push(audio.path());
+            }
+        } else {
+            ensure!(entry.file_type()?.is_file(), "Invalid packaged file");
+            files.push(entry.path());
+        }
+    }
+    for file in files {
         let name = file
             .strip_prefix(&dir)?
             .to_str()

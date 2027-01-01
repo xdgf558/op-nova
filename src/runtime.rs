@@ -49,7 +49,7 @@ impl Profile {
             Some(id) => Self::Preview(id),
         }
     }
-    fn identity(&self) -> Option<&Identity> {
+    pub(crate) fn identity(&self) -> Option<&Identity> {
         match self {
             Self::Preview(id) | Self::Release(id) => Some(id),
             _ => None,
@@ -63,11 +63,11 @@ impl Profile {
             Self::Release(_) => "release",
         }
     }
-    pub fn capabilities(&self, store: &Store) -> serde_json::Value {
+    pub fn capabilities(&self, store: &Store, audio: bool) -> serde_json::Value {
         serde_json::json!({
             "apiVersion":1,"host":"native","mode":self.mode(),
             "saveVersion":self.identity().map_or(0,|id|id.save_version),
-            "persistentSaves":store.disk.is_some(),"finish":true,"audio":false,
+            "persistentSaves":store.disk.is_some(),"finish":true,"audio":audio,
             "station":false,"clipboard":false,"touch":false
         })
     }

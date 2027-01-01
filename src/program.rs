@@ -98,6 +98,7 @@ impl Input {
 pub struct Machine {
     ctx: Context,
     profile: Profile,
+    audio: Option<crate::audio::Player>,
     deadline: Rc<Cell<Instant>>,
     interrupts: Rc<Cell<usize>>,
     pub commands: Rc<Vec<Value>>,
@@ -113,12 +114,32 @@ fn js_err(err: rquickjs::CaughtError<'_>) -> anyhow::Error {
 }
 impl Machine {
     pub fn new(spec: &Program, art: &BTreeMap<String, String>) -> Result<Self> {
-        Self::play(spec, art, Profile::Probe)
+        Self::play(spec, art, Profile::Probe, None)
     }
-    pub fn play(spec: &Program, art: &BTreeMap<String, String>, profile: Profile) -> Result<Self> {
+    pub fn play(
+        spec: &Program,
+        art: &BTreeMap<String, String>,
+        profile: Profile,
+        lib: Option<&crate::library::Library>,
+    ) -> Result<Self> {
+        let audio = if let Some(lib) = lib
+            && profile.identity().is_some()
+        {
+            crate::audio::Player::open(lib)?
+        } else {
+            None
+        };
+        Self::create(spec, art, profile, audio)
+    }
+    pub(crate) fn create(
+        spec: &Program,
+        art: &BTreeMap<String, String>,
+        profile: Profile,
+        audio: Option<crate::audio::Player>,
+    ) -> Result<Self> {
         spec.check()?;
         let store = Store::new(&profile, &crate::tools::support());
-        let caps = profile.capabilities(&store).to_string();
+        let caps = profile.capabilities(&store, audio.is_some()).to_string();
         let store = Rc::new(RefCell::new(store));
         let runtime = Runtime::new().map_err(|e| anyhow::anyhow!("{e}"))?;
         runtime.set_memory_limit(48 * 1024 * 1024);
@@ -159,6 +180,7 @@ impl Machine {
             size: spec.size(),
             ctx,
             profile,
+            audio,
             deadline,
             interrupts,
             commands: Rc::new(vec![]),
@@ -183,8 +205,10 @@ impl Machine {
             f.call((dt, keys)).catch(&cx).map_err(js_err)
         })?;
         ensure!(output.len() < 2_400_000, "帧数据超过上限");
-        let (commands, end): (Vec<Value>, Option<(bool, String)>) =
-            serde_json::from_str(&output).context("游戏帧格式无效")?;
+        #[derive(Deserialize)]
+        struct Frame(Vec<Value>, Option<(bool, String)>, Vec<crate::audio::Command>);
+        let Frame(commands, end, audio) = serde_json::from_str(&output).context("游戏帧格式无效")?;
+        ensure!(audio.len() <= 32, "Too many audio commands");
         ensure!(commands.len() <= 16384, "绘制指令过多");
         for c in &commands {
             let Some(kind) = c.get(0).and_then(Value::as_str) else { bail!("绘制指令无效") };
@@ -202,6 +226,11 @@ impl Machine {
         self.motion.advance(&commands, dt)?;
         self.commands = Rc::new(commands);
         self.end = end;
+        if self.end.is_some() {
+            self.audio = None;
+        } else if let Some(player) = &mut self.audio {
+            player.update(audio);
+        }
         self.input.hit.clear();
         self.input.click = false;
         self.input.dx = 0.;
@@ -216,12 +245,16 @@ impl Machine {
             return false;
         }
         if let Err(e) = self.step(dt) {
+            self.audio = None;
             self.end = Some((false, e.to_string()));
         }
         true
     }
     pub fn pause(&mut self, pause: bool) {
         self.paused = pause;
+        if let Some(player) = &mut self.audio {
+            player.pause(pause);
+        }
         self.previous = Instant::now();
         self.input = Input { mx: self.input.mx, my: self.input.my, ..Default::default() };
     }
@@ -235,7 +268,8 @@ impl crate::studio::Nova {
             && let crate::play::Game::Script { program } = &s.game
         {
             let profile = s.machine.as_ref().context("Script runtime unavailable")?.profile.clone();
-            s.machine = Some(Machine::play(program, &s.art, profile)?);
+            self.lib.verify_opened()?;
+            s.machine = Some(Machine::play(program, &s.art, profile, Some(&self.lib))?);
         }
         Ok(())
     }

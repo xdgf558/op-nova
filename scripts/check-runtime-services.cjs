@@ -19,6 +19,18 @@ function cli(project, command, args) {
 function projects() {
   const a=path.join(root,"game"), b=path.join(root,"copy");
   const id=cli(a,"project",{op:"create",template:"station"}).manifest.projectId;
+  const bank=path.join(a,"audio");
+  fs.mkdirSync(bank,{recursive:true});
+  // A quarter second of PCM silence. Both engines decode the exported bytes
+  // offline. Media element interactions below use a deterministic recorder.
+  const wave=Buffer.alloc(12044);
+  wave.write("RIFF"); wave.writeUInt32LE(wave.length-8,4);
+  wave.write("WAVEfmt ",8); wave.writeUInt32LE(16,16);
+  wave.writeUInt16LE(1,20); wave.writeUInt16LE(1,22);
+  wave.writeUInt32LE(24000,24); wave.writeUInt32LE(48000,28);
+  wave.writeUInt16LE(2,32); wave.writeUInt16LE(16,34);
+  wave.write("data",36); wave.writeUInt32LE(wave.length-44,40);
+  for (const key of ["calm","__proto__","effect #2"]) fs.writeFileSync(path.join(bank,key+".wav"),wave);
   fs.writeFileSync(path.join(a,"scripts/main.js"), [
     'function frame(dt,input,g){',
     '  g.camera(0,8,10,0,0,0); g.box(0,0,0,1,1,1,"#ccc");',
@@ -37,6 +49,67 @@ function projects() {
   const v2=build(a);
   return {key:"opnova.05."+id+".release.v1.script",
           files:{release:original.folder,copy:copy.folder,preview:play,v2:v2.folder}};
+}
+function recordAudio() {
+  window.voices=[];
+  window.Audio=class {
+    constructor(src){this.src=src;this.paused=true;this.plays=0;voices.push(this);}
+    async play(){this.paused=false;this.plays++;}
+    pause(){this.paused=true;}
+    removeAttribute(attr){if(attr==="src") this.src="";}
+    load(){this.released=true;}
+  };
+}
+async function checkAudio(page,inline) {
+  assert.deepEqual(await page.evaluate(async()=>{
+    const bytes=await (await fetch(window.OP_SCRIPT_ASSETS.audio.calm)).arrayBuffer();
+    const sound=await new OfflineAudioContext(1,6000,24000).decodeAudioData(bytes);
+    return [sound.numberOfChannels,sound.length,sound.sampleRate];
+  }),[1,6000,24000]);
+  assert.deepEqual(await page.evaluate(()=>{
+    gfx.bgm("calm",0.6);
+    return [gfx.capabilities.audio,voices[0].loop,voices[0].paused,gfx.sfx("calm")];
+  }),[true,true,true,false]);
+  await page.keyboard.press("ArrowUp");
+  const result=await page.evaluate(()=>{
+    const a=voices[0];
+    const ok=[!a.paused, a.volume===0.6];
+    gfx.bgm("calm"); ok.push(a.plays===1,!gfx.bgm("../calm"));
+    gfx.setVolumes(0,0.6); ok.push(a.paused);
+    gfx.bgm("__proto__");
+    const b=voices[1];
+    ok.push(a.released && b.paused && !b.plays);
+    gfx.setVolumes(0.7); ok.push(!b.paused && b.volume===0.7);
+    gfx.sfx("effect #2",0.5,2);
+    const effect=voices[2];
+    ok.push(effect.volume===0.3 && effect.playbackRate===2 && !effect.paused);
+    const file=effect.src;
+    gfx.setVolumes(undefined,0.4);
+    ok.push(effect.volume===0.2,!gfx.sfx("../calm"));
+    effect.onended();
+    ok.push(effect.released && effect.paused);
+    for(let i=0;i<16;i++) gfx.sfx("calm");
+    ok.push(voices.filter(v=>!v.loop && !v.paused).length===12);
+    window.dispatchEvent(new Event("blur"));
+    ok.push(voices.every(v=>v.paused),!gfx.sfx("calm"));
+    Object.defineProperty(document,"hidden",{configurable:true,value:true});
+    document.dispatchEvent(new Event("visibilitychange"));
+    window.dispatchEvent(new Event("focus"));
+    ok.push(b.paused);
+    delete document.hidden;
+    document.dispatchEvent(new Event("visibilitychange"));
+    ok.push(!b.paused);
+    window.dispatchEvent(new PageTransitionEvent("pagehide",{persisted:true}));
+    ok.push(b.paused);
+    window.dispatchEvent(new PageTransitionEvent("pageshow",{persisted:true}));
+    ok.push(!b.paused);
+    gfx.bgm(); ok.push(b.paused && b.released);
+    gfx.bgm("calm"); gfx.sfx("calm");
+    return {ok,file};
+  });
+  assert(result.ok.every(Boolean),JSON.stringify(result.ok));
+  if (inline) assert.match(result.file,/^data:audio\/wav;base64,/);
+  else assert.equal(result.file,"./audio/effect%20%232.wav");
 }
 async function run(engine, {files,key}) {
   const mobile=engine===webkit;
@@ -57,6 +130,7 @@ async function run(engine, {files,key}) {
       if(!fs.statSync(file,{throwIfNoEntry:false})?.isFile())return route.abort();
       return route.fulfill({path:file});
     });
+    await page.addInitScript(recordAudio);
     await page.addInitScript(()=>{
       window.addEventListener("nova:finish",e=>{ window.resultEvent=e.detail; });
       if(location.search==="?blocked") {
@@ -77,6 +151,7 @@ async function run(engine, {files,key}) {
     assert.equal(caps.apiVersion,1);
     assert.equal(caps.saveVersion,1);
     assert(caps.persistentSaves && caps.station && caps.finish);
+    await checkAudio(page,false);
     assert(await page.evaluate(()=>Object.isFrozen(gfx.capabilities)));
     assert.equal(await load(),null);
     assert(await save(7));
@@ -107,9 +182,11 @@ async function run(engine, {files,key}) {
     assert.equal(await save(14),false);
     assert.equal(await load(),'{"n":14}');
     await open("preview");
+    await checkAudio(page,true);
     await page.evaluate(()=>{window.endNow=true;});
     const button=page.locator("#nova-result button");
     await button.waitFor({timeout:6000});
+    assert(await page.evaluate(()=>voices.every(v=>v.released && v.paused) && !gfx.bgm("calm")));
     assert.match(await button.textContent(),mobile?/再玩一局/:/Play again/);
     assert.equal(await page.locator("#nova-result p").textContent(),"<b>回收完成</b>");
     assert.equal(await page.locator("#nova-result b").count(),0);
@@ -135,7 +212,7 @@ async function run(engine, {files,key}) {
     await page.waitForFunction(()=>window.gfx);
     assert.equal(await load(),'{"n":5}');
     assert.deepEqual(errors,[]);
-    console.log(engine.name(),"PASS same-origin preview vs release, copies, versions, conflicts, quota, restart");
+    console.log(engine.name(),"PASS saves, offline audio decode, gesture, volume, pause, release, restart");
   }finally{await browser.close();}
 }
 (async()=>{

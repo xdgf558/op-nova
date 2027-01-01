@@ -103,12 +103,15 @@ fn literal_references_do_not_execute_code_or_turn_dynamic_names_into_errors() ->
         const a = "g.sprite('inString')";
         g.sprite('hull',x,y); g.model("lift",x,y); g.sfx('lift');
         g.bgm(variable); g.model('fake' + key); g.sprite('optional');
+        g.bgm(); g.sfx('shot'); g.sfx('unknown');
         throw Error("this is a static test");"#,
     )?;
     let c = scan(&lib)?;
     assert_eq!(item(&c, SCRIPT).dependencies.len(), 3);
     assert!(c.issues.iter().any(|i| i.code == "dynamic"));
     assert!(c.issues.iter().any(|i| i.code == "unresolvedLiteral" && i.detail == "optional"));
+    assert!(c.issues.iter().any(|i| i.code == "unresolvedLiteral" && i.detail == "unknown"));
+    assert!(!c.issues.iter().any(|i| i.detail == "shot"));
     assert!(!c.issues.iter().any(|i| i.level == "error"
         || ["fake", "inString", "comment", "alsoComment"].contains(&i.detail.as_str())));
     fs::write(lib.0.join("textures/hull.webp"), b"another")?;

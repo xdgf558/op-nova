@@ -144,6 +144,8 @@ Automatic fallback may send a brief and reference assets to other enabled servic
 
 ## Tests
 
+On Ubuntu, install pkg-config and libasound2-dev before building the 0.5 editor from source.
+
 ```sh
 cargo test --release --locked
 python3 scripts/integration.py target/release/op-nova
