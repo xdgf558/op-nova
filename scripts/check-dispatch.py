@@ -130,3 +130,31 @@ with tempfile.TemporaryDirectory() as wd:
     assert not any(r[1]=="Backup" for r in events())
     assert len(list((base/"project").glob("*.op")))==1
     print("OK: no-retry, disabled-only route, no silent web calls, reference support and concurrent edit guard")
+
+    # A 3D draft in a 2D game must request a model, while the proposed battle
+    # stays out of the playable draft and release until explicitly adopted.
+    source=json.loads(subprocess.check_output([str(binary),"--project",str(base/"old"),"demo","2D"],env=env))["project"]
+    command[-1]=source
+    copy=base/"workbench"
+    call("project",op="upgrade",destination=str(copy))
+    command[-1]=str(copy)
+    configure("model",[("Pencil","first")])
+    configure("image",[("Art","first")])
+    current=call("battle")["script"]
+    proposal=dict(current,hp=current["hp"]-1)
+    (base/"rules.json").write_text(json.dumps(proposal))
+    call("game",op="save",brief="new draft",dimension="3D")
+    assert call("game",op="plan")["draft"]
+    assert [job["kind"] for job in call("schedule",op="queue")["jobs"]]==[2,1,3]
+    result=call("schedule",op="batch")
+    assert result["completed"]==3,result
+    candidate=Path(result["batch"][-1]["proposal"])
+    assert json.loads(candidate.read_bytes())["rules"]["hp"]==proposal["hp"]
+    assert call("battle")["script"]==current and call("battle")["applied"]
+    assert not (copy/"battle.draft.json").exists()
+    assert call("game")["active"]["rules"]==current
+    assert call("package",target="web")["dimension"]=="2D"
+    call("battle",op="draft",script=proposal)
+    call("battle",op="apply")
+    assert call("game")["active"]["rules"]==call("battle")["script"]==proposal
+    print("OK: 3D draft routing, isolated battle proposal, 2D release and explicit edits")

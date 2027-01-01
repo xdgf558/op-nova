@@ -703,7 +703,7 @@ impl Nova {
         for (i, t) in tasks.into_iter().skip(self.panel.page * size).take(size) {
             let k = if t.kind == "battle" {
                 3
-            } else if t.kind == "model" && !self.design.flat {
+            } else if t.kind == "model" && !self.design.draft_flat {
                 2
             } else {
                 1

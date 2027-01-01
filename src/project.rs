@@ -41,6 +41,11 @@ pub fn art(lib: &Library) -> Result<BTreeMap<String, String>> {
     let Some(doc) = document(lib)? else { return Ok(Default::default()) };
     Ok(serde_json::from_value(doc["art"].clone()).unwrap_or_default())
 }
+pub fn valid_role(slot: &str) -> bool {
+    !slot.is_empty()
+        && slot.len() <= 32
+        && slot.bytes().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_')
+}
 pub fn role(t: &Task) -> &str {
     if !t.role.is_empty() {
         return &t.role;
@@ -79,7 +84,7 @@ pub fn attach(lib: &Library, plan: &Plan, index: usize, file: &str) -> Result<()
         return Ok(());
     }
     if let Some(active) = crate::workfile::active(lib)? {
-        if active.accepts(plan)? {
+        if active.accepts(plan)? && !active.changed(lib)? {
             active.bind(lib, slot, file)?;
         }
         return Ok(());
@@ -126,7 +131,12 @@ pub fn authored(lib: &Library) -> Result<Option<Rules>> {
     let game = if let Some(a) = &active {
         a.plan.game.clone()
     } else {
-        doc.as_ref().and_then(|v| v["plan"].get("game")).cloned().map(serde_json::from_value).transpose()?
+        doc.as_ref()
+            .and_then(|v| v["plan"].get("game"))
+            .cloned()
+            .map(serde_json::from_value::<Option<Game>>)
+            .transpose()?
+            .flatten()
     };
     for (i, file) in [battle::DRAFT, battle::LIVE].iter().enumerate() {
         let rules = if let Some(a) = &active {

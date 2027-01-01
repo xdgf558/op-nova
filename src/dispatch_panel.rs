@@ -59,7 +59,7 @@ impl Nova {
             self.panel
                 .queue_plan
                 .as_ref()
-                .and_then(|plan| dispatch::jobs(&self.settings, plan, self.design.flat, &ids).ok())
+                .and_then(|plan| dispatch::jobs(&self.settings, plan, self.design.draft_flat, &ids).ok())
                 .unwrap_or_default()
         };
     }
@@ -96,12 +96,18 @@ impl Nova {
         }
         self.bound.retain(|_, f| self.entries.iter().any(|e| e.file == *f));
         if let Some(plan) = &self.panel.queue_plan {
+            let matches_active = match &self.design.active {
+                Some(active) => active.accepts(plan)? && !active.changed(&self.lib)?,
+                None => true,
+            };
             self.panel.excluded = plan
                 .tasks
                 .iter()
                 .enumerate()
                 .filter_map(|(i, t)| {
-                    let assigned = t.kind != "battle" && self.bound.contains_key(crate::project::role(t));
+                    let assigned = matches_active
+                        && t.kind != "battle"
+                        && self.bound.contains_key(crate::project::role(t));
                     let done = self.panel.results.iter().any(|r| {
                         r["ok"] == true && r["ids"].as_array().is_some_and(|ids| ids.iter().any(|n| n == i))
                     });

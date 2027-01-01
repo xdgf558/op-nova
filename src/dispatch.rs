@@ -71,8 +71,13 @@ fn save(lib: &Library, project: &str, old: Option<&battle::Rules>, product: Prod
             }
         }
         Product::Battle(rules) => {
-            battle::save(lib, battle::DRAFT, &rules, old)?;
-            json!({"battle":rules,"applied":false})
+            if let Some(active) = crate::workfile::active(lib)? {
+                let proposal = active.propose_battle(lib, project, old, &rules)?;
+                json!({"battle":rules,"applied":false,"proposal":proposal})
+            } else {
+                battle::save(lib, battle::DRAFT, &rules, old)?;
+                json!({"battle":rules,"applied":false})
+            }
         }
         Product::Text(t) => json!({"text":t}),
         Product::Model(name, m) => json!({"file":lib.add_model(&name,&m)?}),
@@ -310,7 +315,7 @@ pub fn jobs(s: &Settings, plan: &design::Plan, flat: bool, ids: &[usize]) -> Res
     Ok(assets)
 }
 pub fn batch(lib: &Library, s: &Settings, plan: &design::Plan, ids: &[usize]) -> Result<Value> {
-    batch_jobs(lib, &AtomicUsize::new(s.workers), plan, jobs(s, plan, design::flat(lib), ids)?)
+    batch_jobs(lib, &AtomicUsize::new(s.workers), plan, jobs(s, plan, design::draft_flat(lib), ids)?)
 }
 
 // A lowered limit drains active jobs. Increasing it releases idle lanes
@@ -380,7 +385,7 @@ pub fn batch_jobs(
         };
         let mut result = match execute() {
             Ok(v) => {
-                json!({"ok":v["manual"]!=true,"manual":v["manual"]==true,"provider":v["provider"],"model":v["model"],"file":v["file"],"dispatch":v["dispatch"]})
+                json!({"ok":v["manual"]!=true,"manual":v["manual"]==true,"provider":v["provider"],"model":v["model"],"file":v["file"],"dispatch":v["dispatch"],"proposal":v["proposal"]})
             }
             Err(err) => json!({"ok":false,"error":err.to_string()}),
         };
@@ -424,7 +429,7 @@ pub fn api(lib: &Library, mut s: Settings, args: &Value) -> Result<Value> {
         if op == "batch" {
             return batch(lib, &s, &plan, &ids);
         }
-        return Ok(json!({"jobs":jobs(&s,&plan,design::flat(lib),&ids)?,"workers":s.workers}));
+        return Ok(json!({"jobs":jobs(&s,&plan,design::draft_flat(lib),&ids)?,"workers":s.workers}));
     }
     ensure!(op == "preview", "未知调度操作");
     let mut routes = json!({});

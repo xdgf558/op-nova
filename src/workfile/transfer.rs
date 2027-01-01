@@ -79,6 +79,33 @@ const ROOT_FILES: &[&str] = &[
 const DIRS: &[&str] = &["scripts", "web", "content", "textures", "models", "audio", "assets", ".forge"];
 const ASSETS: &[&str] = &["op", "glb", "gltf", "png", "jpg", "jpeg", "webp", "mp3", "wav", "m4a", "ogg"];
 
+// Normalize reserved names only when the source volume resolves that spelling.
+// Two distinct names for the same slot must never silently shadow one another.
+fn canonical_child(root: &Path, rel: &Path, name: &std::ffi::OsStr) -> Result<PathBuf> {
+    let leaf = name.to_str().context("Project filenames must be UTF-8")?;
+    let names = if rel.as_os_str().is_empty() {
+        ROOT_FILES.iter().chain(DIRS).copied().collect::<Vec<_>>()
+    } else if rel == Path::new("scripts") {
+        vec!["main.js"]
+    } else if rel == Path::new(".forge") {
+        vec!["references"]
+    } else if rel == Path::new(".forge/references") {
+        vec!["list.json"]
+    } else {
+        vec![]
+    };
+    if let Some(expected) = names.iter().find(|reserved| leaf.eq_ignore_ascii_case(reserved)) {
+        let canonical = rel.join(expected);
+        ensure!(
+            *expected == leaf || present(&root.join(&canonical))?,
+            "Check case of {} (expected {expected})",
+            rel.join(name).display()
+        );
+        return Ok(canonical);
+    }
+    Ok(rel.join(name))
+}
+
 fn selected(relative: &Path, dir: bool) -> bool {
     let Some(leaf) = relative.file_name().and_then(|p| p.to_str()) else { return false };
     if relative == Path::new(".forge") {
@@ -129,9 +156,11 @@ pub(crate) type SourceSet = BTreeMap<PathBuf, String>;
 pub(crate) fn sources(lib: &Library) -> Result<SourceSet> {
     fn walk(root: &Path, rel: &Path, entries: &mut SourceSet) -> Result<()> {
         ensure!(rel.components().count() <= 32, "Project nesting is too deep");
+        let mut seen = HashSet::new();
         for e in fs::read_dir(root.join(rel))? {
             let e = e?;
-            let path = rel.join(e.file_name());
+            let path = canonical_child(root, rel, &e.file_name())?;
+            ensure!(seen.insert(path.clone()), "Ambiguous path {}", path.display());
             let kind = e.file_type()?;
             ensure!(!kind.is_symlink(), "Cannot copy symbolic link {}", path.display());
             if !selected(&path, kind.is_dir()) {
@@ -166,6 +195,53 @@ fn destination(dest: &Path) -> Result<PathBuf> {
     Ok(path)
 }
 
+// A preceding exists() check cannot protect an empty directory created by a
+// second editor between verification and publication.
+pub(super) fn publish_new(from: &Path, to: &Path) -> Result<()> {
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    {
+        use std::{ffi::CString, os::unix::ffi::OsStrExt};
+        let src = CString::new(from.as_os_str().as_bytes())?;
+        let dst = CString::new(to.as_os_str().as_bytes())?;
+        // SAFETY: both NUL-terminated strings live for the duration of the call.
+        #[cfg(target_os = "macos")]
+        let result = unsafe { libc::renamex_np(src.as_ptr(), dst.as_ptr(), libc::RENAME_EXCL) };
+        #[cfg(target_os = "linux")]
+        let result = unsafe {
+            libc::renameat2(
+                libc::AT_FDCWD,
+                src.as_ptr(),
+                libc::AT_FDCWD,
+                dst.as_ptr(),
+                libc::RENAME_NOREPLACE,
+            )
+        };
+        if result != 0 {
+            return Err(io::Error::last_os_error().into());
+        }
+        Ok(())
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::ffi::OsStrExt;
+        let wide = |p: &Path| -> Result<Vec<u16>> {
+            let mut s = p.as_os_str().encode_wide().collect::<Vec<_>>();
+            ensure!(!s.contains(&0), "Invalid project path");
+            s.push(0);
+            Ok(s)
+        };
+        let src = wide(from)?;
+        let dst = wide(to)?;
+        // SAFETY: both UTF-16 buffers are NUL-terminated and outlive MoveFileW.
+        if unsafe { windows_sys::Win32::Storage::FileSystem::MoveFileW(src.as_ptr(), dst.as_ptr()) } == 0 {
+            return Err(io::Error::last_os_error().into());
+        }
+        Ok(())
+    }
+    #[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
+    bail!("This platform does not support exclusive project publication")
+}
+
 pub(crate) fn copy_sources(
     src: &Library,
     dest: &Path,
@@ -197,7 +273,7 @@ pub(crate) fn copy_sources(
             "Source changed during copy"
         );
         ensure!(!present(&path)?, "Destination already exists");
-        fs::rename(&stage.0, &path)?;
+        publish_new(&stage.0, &path)?;
         Ok(())
     })();
     if let Err(e) = result {

@@ -335,7 +335,7 @@ impl Nova {
     }
     pub fn task(&mut self, t: &crate::design::Task) -> Result<()> {
         let k = match t.kind.as_str() {
-            "model" if self.design.flat => 1,
+            "model" if self.design.draft_flat => 1,
             "battle" => 3,
             "model" => 2,
             _ => 1,
@@ -730,6 +730,11 @@ impl Nova {
                         "Only tasks were returned. Generate again or add a battle script.",
                     ));
                 }
+            } else if v.get("proposal").is_some() {
+                self.note(tr(
+                    "战斗提案已保存，试玩仍使用当前版本",
+                    "Battle proposal saved. Play still uses the active game.",
+                ));
             } else if v.get("battle").is_some() {
                 self.mode(3)?;
                 self.lab.reset();
@@ -770,7 +775,9 @@ impl Nova {
             if self.panel.open && (self.busy.is_some() || dirty) {
                 self.refresh_dispatch();
             }
-            if self.design.flat != crate::design::flat(&self.lib) {
+            if self.design.flat != crate::design::flat(&self.lib)
+                || self.design.draft_flat != crate::design::draft_flat(&self.lib)
+            {
                 self.design = crate::design::Design::load(&self.lib)?;
                 dirty = true
             }

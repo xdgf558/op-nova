@@ -37,11 +37,7 @@ impl Plan {
             ensure!(self.tasks.iter().all(|t| t.kind != "battle"), "非战斗原型不能添加战斗脚本任务");
         }
         for t in &self.tasks {
-            ensure!(
-                t.role.len() <= 32
-                    && t.role.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_'),
-                "任务的素材用途无效"
-            );
+            ensure!(t.role.is_empty() || crate::project::valid_role(&t.role), "任务的素材用途无效");
             ensure!(
                 ["image", "model", "battle"].contains(&t.kind.as_str())
                     && !t.name.trim().is_empty()
@@ -74,7 +70,7 @@ pub fn flat(lib: &Library) -> bool {
     }
     draft_flat(lib)
 }
-fn draft_flat(lib: &Library) -> bool {
+pub fn draft_flat(lib: &Library) -> bool {
     match preference(lib) {
         "2D" => true,
         "3D" => false,
@@ -198,6 +194,7 @@ pub struct Design {
     pub preview_ref: usize,
     pub idea: usize,
     pub flat: bool,
+    pub draft_flat: bool,
     pub text: String,
     pub caret: usize,
     pub plan: Option<Plan>,
@@ -226,6 +223,7 @@ impl Design {
         Ok(Self {
             refs: crate::references::previews(lib)?,
             flat: flat(lib),
+            draft_flat: draft_flat(lib),
             editing: plan.is_none(),
             active: crate::workfile::active(lib)?,
             plan,

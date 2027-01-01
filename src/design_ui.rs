@@ -499,6 +499,7 @@ impl Nova {
                                 move |s| {
                                     crate::design::change_dimension(&s.lib, name)?;
                                     s.design.flat = crate::design::flat(&s.lib);
+                                    s.design.draft_flat = crate::design::draft_flat(&s.lib);
                                     s.design.plan = crate::design::read_plan(&s.lib, &s.design.text);
                                     Ok(())
                                 },

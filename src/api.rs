@@ -109,7 +109,7 @@ pub fn call(lib: &Library, name: &str, args: &Value) -> Result<Value> {
                     let mut data =
                         json!({"brief":doc.text,"plan":doc.plan,"dimension":crate::design::dimension(lib)});
                     if let Some(active) = &doc.active {
-                        data["active"] = json!(active.plan.game);
+                        data["active"] = json!(active.effective_game(lib)?);
                         data["draftChanged"] = json!(active.changed(lib)?);
                         data["projectId"] = json!(active.meta.project_id);
                     }

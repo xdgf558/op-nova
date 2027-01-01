@@ -180,6 +180,15 @@ pub struct Active {
     entry: Entry,
 }
 impl Active {
+    pub fn effective_game(&self, lib: &Library) -> Result<Option<Game>> {
+        match (&self.plan.game, self.meta.runtime.as_str()) {
+            (None, "survival") => Ok(None),
+            (Some(Game::Battle { .. }) | None, _) => {
+                Ok(crate::project::authored(lib)?.map(|rules| Game::Battle { rules: Box::new(rules) }))
+            }
+            _ => Ok(self.plan.game.clone()),
+        }
+    }
     pub fn art(&self) -> &BTreeMap<String, String> {
         &self.entry.art
     }
@@ -200,6 +209,34 @@ impl Active {
     pub fn bind(mut self, lib: &Library, slot: &str, file: &str) -> Result<()> {
         self.entry.art.insert(slot.into(), file.into());
         atomic(&lib.0.join(ENTRY), &serde_json::to_vec_pretty(&self.entry)?)
+    }
+    // AI-generated combat is a proposal. Only a deliberate manual edit to the
+    // battle lab can replace the playable draft used by F5.
+    pub fn propose_battle(
+        &self,
+        lib: &Library,
+        brief: &str,
+        before: Option<&battle::Rules>,
+        rules: &battle::Rules,
+    ) -> Result<PathBuf> {
+        rules.validate(lib)?;
+        let _lock = lib.lock()?;
+        ensure!(
+            design::brief(lib)? == brief && Some(&battle::current(lib)?) == before,
+            "Battle or brief changed"
+        );
+        ensure!(manifest(lib)?.as_ref() == Some(&self.meta), "Project changed");
+        let dir = lib.0.join(".forge/proposals");
+        check_root(lib)?;
+        if !present(&dir)? {
+            fs::create_dir(&dir)?;
+        }
+        ensure!(dir.symlink_metadata()?.is_dir(), "Invalid proposal directory");
+        let dest = dir.join(format!("{}-battle.json", library::stamp()));
+        let data = json!({"projectId":self.meta.project_id,"kind":"battle","briefHash":brief_hash(lib)?,
+            "before":before,"rules":rules});
+        atomic(&dest, &serde_json::to_vec_pretty(&data)?)?;
+        Ok(dest)
     }
     pub fn resume_battle(mut self, lib: &Library, file: &str) -> Result<()> {
         if self.entry.superseded.remove(file).is_some() {
@@ -224,7 +261,7 @@ pub fn active(lib: &Library) -> Result<Option<Active>> {
     ensure!(entry.format == FORMAT, "game.json format");
     ensure!(crate::play::valid(&entry.title, 128) && entry.pitch.len() < 1800, "game.json title / pitch");
     for (slot, file) in &entry.art {
-        ensure!(identifier(slot), "game.json art key");
+        ensure!(crate::project::valid_role(slot), "game.json invalid art role {slot}");
         library::check(file)?;
     }
     let game = if let Some(mut value) = entry.game.clone() {
@@ -276,12 +313,13 @@ fn kind(game: Option<&Game>) -> &'static str {
 pub fn inspect(lib: &Library) -> Result<Value> {
     check_root(lib)?;
     if let Some(active) = active(lib)? {
+        let effective = active.effective_game(lib)?;
         let game = if active.meta.runtime == "survival" {
             "survival"
-        } else if active.plan.game.is_none() && !lib.list()?.is_empty() {
+        } else if effective.is_none() && !lib.list()?.is_empty() {
             "gallery"
         } else {
-            kind(active.plan.game.as_ref())
+            kind(effective.as_ref())
         };
         return Ok(json!({"format":"workbench","project":lib.0,"manifest":active.meta,
             "kind":game,"title":active.plan.title,"draftChanged":active.changed(lib)?}));

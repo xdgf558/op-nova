@@ -3,6 +3,57 @@ use super::*;
 use crate::{project, references, studio::Nova};
 
 struct Temp(PathBuf);
+
+#[test]
+fn publish_never_replaces_an_existing_empty_directory() -> Result<()> {
+    let d = Temp::new()?;
+    let a = d.0.join("stage");
+    let b = d.0.join("racing editor");
+    fs::create_dir(&a)?;
+    fs::write(a.join(FILE), "private work")?;
+    fs::create_dir(&b)?;
+    assert!(transfer::publish_new(&a, &b).is_err());
+    assert!(a.join(FILE).is_file() && b.is_dir() && !b.join(FILE).exists());
+    Ok(())
+}
+
+#[test]
+fn reserved_names_follow_the_source_volume_and_never_disappear() -> Result<()> {
+    let d = Temp::new()?;
+    let lib = crate::demo::station(&d.0)?;
+    fs::rename(lib.0.join("web.json"), lib.0.join("renaming"))?;
+    fs::rename(lib.0.join("renaming"), lib.0.join("Web.json"))?;
+    if lib.0.join("web.json").is_file() {
+        let copy = upgrade(&lib, &d)?;
+        assert!(copy.0.join("web.json").is_file());
+        assert_eq!(inspect(&copy)?["manifest"]["runtime"], "web");
+        assert!(crate::portable::preview(&copy, true)?.is_file());
+    } else {
+        assert!(upgrade(&lib, &d).is_err());
+        fs::write(lib.0.join("web.json"), "{}")?;
+        assert!(upgrade(&lib, &d).is_err());
+    }
+    Ok(())
+}
+
+#[test]
+fn null_game_falls_through_to_existing_battle_and_slots_must_be_portable() -> Result<()> {
+    let d = Temp::new()?;
+    let lib = crate::demo::create(&d.0, true)?;
+    let path = lib.0.join("plan.json");
+    let mut doc: Value = serde_json::from_slice(&fs::read(&path)?)?;
+    doc["plan"]["game"] = Value::Null;
+    fs::write(&path, doc.to_string())?;
+    assert_eq!(inspect(&lib)?["kind"], "battle");
+    let copy = upgrade(&lib, &d)?;
+    assert_eq!(project::authored(&lib)?, project::authored(&copy)?);
+    let path = copy.0.join(ENTRY);
+    let mut entry: Value = serde_json::from_slice(&fs::read(&path)?)?;
+    entry["art"]["Boss-1"] = json!("hero.png");
+    fs::write(&path, entry.to_string())?;
+    assert!(active(&copy).err().unwrap().to_string().contains("Boss-1"));
+    Ok(())
+}
 impl Temp {
     fn new() -> Result<Self> {
         let dir = std::env::temp_dir().join(format!("nova-upgrade-{}", library::stamp()));
