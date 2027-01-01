@@ -45,7 +45,14 @@ pub(super) fn build(h: &History, files: &Files, payload: Payload) -> Result<Cand
                 matches!(active.plan.game, Some(Game::Battle { .. }) | None) && meta.runtime != "survival",
                 tr("请在战斗或空白工程中使用战斗提案", "Use a battle or blank project for battle rules.")
             );
-            ensure!(battle::current(lib)? == *before, stale());
+            // Old proposals serialized a localized starter even when no
+            // authored battle existed. New ones record the absence explicitly.
+            let authored = project::authored(lib)?;
+            let matches = match (authored.as_ref(), before.as_deref()) {
+                (None, Some(old)) => [false, true].into_iter().any(|en| *old == battle::Rules::starter(en)),
+                (current, baseline) => current == baseline,
+            };
+            ensure!(matches, stale());
             if !meta.modules.iter().any(|m| m == "battle") {
                 meta.modules.push("battle".into());
             }
@@ -166,7 +173,14 @@ pub(super) fn describe(
     if file.starts_with("content/") {
         for field in &mut fields[start..] {
             if let Some((parent, _)) = field.pointer.rsplit_once('/') {
-                field.subject = new.pointer(parent).and_then(|row| row["id"].as_str()).map(str::to_owned);
+                field.subject = new.pointer(parent).and_then(|row| row["id"].as_str()).map(|id| {
+                    if let Some((reward, _)) = parent.rsplit_once("/items/")
+                        && let Some(label) = new.pointer(reward).and_then(|row| row["id"].as_str())
+                    {
+                        return format!("{label} / {id}");
+                    }
+                    id.to_owned()
+                });
             }
         }
     }

@@ -49,8 +49,11 @@ impl Nova {
         let y = if compact { 112. } else { 64. };
         let height = h - y - 48.;
         let p = self.inbox_mut().unwrap();
+        if p.reader.is_some() {
+            return p.read_screen(v, w, h);
+        }
         p.per_page = (((height - 157.) / 66.).floor() as usize).max(1);
-        p.page_size = (((height - 201.) / 93.).floor() as usize).max(1);
+        p.page_size = (((height - 201.) / 114.).floor() as usize).max(1);
         let p = self.inbox().unwrap();
         let inset = self.title_inset;
         let mut title = row()
@@ -167,11 +170,14 @@ impl Nova {
                 Ok(())
             },
         );
-        let names = p.route.candidates.iter().map(|t| t.provider.as_str()).collect::<Vec<_>>().join(" → ");
-        let provider = if names.is_empty() {
-            tr("未配置文本工具", "No text tool configured")
-        } else {
-            names.as_str()
+        let count = p.route.candidates.len();
+        let provider = match count {
+            0 => tr("未配置文本工具", "No text tool configured").to_owned(),
+            1 => tr("下一页核对工具及模型", "Review the tool and model next").to_owned(),
+            _ => tr_format!(
+                "下一页核对全部 {count} 个工具及模型",
+                "Review all {count} tools and models next"
+            ),
         };
         for (y, text, color, size) in [
             (20., tr("用 AI 调整数值", "AI balance request").to_owned(), INK, 17.),
@@ -179,7 +185,7 @@ impl Nova {
             (126., tr("调整要求", "What would you change?").to_owned(), INK, 14.),
             (212., tip.to_owned(), MUTED, 13.),
             (281., tr("文本工具", "Text tools").to_owned(), INK, 14.),
-            (312., provider.to_owned(), LILAC, 13.),
+            (312., provider, LILAC, 13.),
             (
                 367.,
                 tr("发送你的要求、对象 ID 与可调数值。", "Sends your request, IDs and editable stats.")
@@ -207,16 +213,98 @@ impl Nova {
                     Nova::proposal_back,
                 ))
                 .child(action(
-                    button(tr("发送并生成", "Send request"), 146., PRIMARY, PROPOSAL),
+                    button(tr("核对请求", "Review request"), 157., PRIMARY, PROPOSAL),
                     v,
-                    "inbox-send",
-                    |s| s.proposal_request(Request::Generate),
+                    "inbox-inspect",
+                    |s| {
+                        s.inbox_mut()?.inspect_request()?;
+                        s.typing = false;
+                        s.composing.clear();
+                        Ok(())
+                    },
                 )),
         )
     }
 }
 
 impl Inbox {
+    fn read_screen(&mut self, v: &Entity<Nova>, width: f32, height: f32) -> Div {
+        let r = self.reader.as_mut().unwrap();
+        let (w, h) = ((width - 24.).min(930.), height - 78.);
+        r.layout(((w - 56.) / 14.).floor() as usize, ((h - 191.) / 21.).floor() as usize);
+        let title = if r.sending {
+            tr("确认发送范围", "Review recipients")
+        } else {
+            tr("完整字段变化", "Full change")
+        };
+        let mut card = frame(w, h).child(pos(20., 17., w - 40., 26.).child(txt(title, 17., INK, 630)));
+        for (i, line) in r.visible().enumerate() {
+            let (color, weight) = if !r.sending && line == tr("采用后", "After") {
+                (GREEN, 610)
+            } else if !r.sending
+                && [
+                    tr("文件", "File"),
+                    tr("字段位置", "Field path"),
+                    tr("对象", "Object"),
+                    tr("当前", "Before"),
+                ]
+                .contains(&line)
+            {
+                (LILAC, 610)
+            } else if r.sending && line.starts_with("   ") {
+                (LILAC, 500)
+            } else if r.sending && line.split_once(". ").is_some_and(|(n, _)| n.parse::<usize>().is_ok()) {
+                (INK, 640)
+            } else {
+                (INK, 490)
+            };
+            card = card
+                .child(pos(20., 59. + i as f32 * 21., w - 40., 21.).child(txt(line, 13., color, weight)));
+        }
+        let last = r.page + 1 == r.count();
+        let turn = |next| {
+            move |s: &mut Nova| {
+                if let Some(r) = &mut s.inbox_mut()?.reader {
+                    r.turn(next);
+                }
+                Ok(())
+            }
+        };
+        let pages = row()
+            .child(action(
+                ico_btn(PREV).when(r.page == 0, |b| b.opacity(0.35)),
+                v,
+                "reader-prev",
+                turn(false),
+            ))
+            .child(txt(format!("{} / {}", r.page + 1, r.count()), 13., LILAC, 560))
+            .child(action(ico_btn(FORWARD).when(last, |b| b.opacity(0.35)), v, "reader-next", turn(true)));
+        card = card.child(pos(14., h - 118., w - 28., 37.).justify_center().child(pages));
+        let mut controls = row().w(w - 36.).justify_between().child(action(
+            button(tr("返回", "Back"), 96., FIELD, PREV),
+            v,
+            "reader-close",
+            Nova::proposal_back,
+        ));
+        if r.sending && last {
+            controls = controls.child(action(
+                button(tr("发送并生成", "Send request"), 151., PRIMARY, PROPOSAL),
+                v,
+                "inbox-send",
+                |s| s.proposal_request(Request::Generate),
+            ));
+        } else if !last {
+            controls = controls.child(action(
+                button(tr("下一页", "Next page"), 137., FIELD, FORWARD),
+                v,
+                "reader-more",
+                turn(true),
+            ));
+        }
+        card = card.child(pos(18., h - 58., w - 36., 37.).child(controls));
+        div().size_full().bg(c(BG)).child(pos((width - w) * 0.5, 58., w, h).child(card))
+    }
+
     fn pending_list(&self, v: &Entity<Nova>, w: f32, h: f32) -> Div {
         let entries = &self.queue.items;
         let mut pane = frame(w, h).child(pos(19., 15., w - 38., 25.).child(txt(
@@ -397,30 +485,31 @@ impl Inbox {
                         "capacity" => tr("弹匣容量", "Capacity"),
                         key => key,
                     };
-                    let file = if w < 480. {
-                        field.file.rsplit('/').next().unwrap_or_default()
-                    } else {
-                        &field.file
+                    let category = match field.pointer.split('/').nth(1) {
+                        Some("rewards") => tr("奖励", "Reward"),
+                        Some("enemies") => tr("敌人", "Enemy"),
+                        Some("weapons") => tr("武器", "Weapon"),
+                        _ => "NPC",
                     };
-                    format!("{file}  ·  {subject}  ·  {name}")
+                    format!("{category}  ·  {subject}  ·  {name}")
                 } else if field.pointer.is_empty() {
                     field.file.clone()
                 } else {
                     format!("{}  ·  {}", field.file, field.pointer)
                 };
-                let block = subtle(v_flex().gap(6.).px(13.).py(10.).w(w - 26.).h(86.).overflow_hidden())
+                let file = diff.files.iter().position(|f| f.path == field.file).unwrap_or(0) + 1;
+                let location = format!("#{file}  {}  ·  {}", field.pointer, field.file);
+                let block = subtle(v_flex().gap(6.).px(13.).py(10.).w(w - 26.).h(107.).overflow_hidden())
                     .bg(c(if self.field == i { ACTIVE } else { FIELD }))
-                    .child(txt(tail(&path, w - 52.), 13., INK, 610))
+                    .child(txt(cap(&path, w - 52.), 13., INK, 610))
+                    .child(txt(cap(&location, w - 52.), 12., LILAC, 480))
                     .child(line(tr("当前", "Before"), MUTED, &field.before))
                     .child(line(tr("采用后", "After"), GREEN, &field.after));
-                pane = pane.child(pos(12., 74. + (i - start) as f32 * 93., w - 24., 87.).child(action(
+                pane = pane.child(pos(12., 74. + (i - start) as f32 * 114., w - 24., 108.).child(action(
                     block,
                     v,
                     ("inbox-field", i),
-                    move |s| {
-                        s.inbox_mut()?.field = i;
-                        Ok(())
-                    },
+                    move |s| s.inbox_mut()?.inspect_field(i),
                 )));
             }
             pane = pane.child(pos(12., h - 124., w - 24., 34.).justify_center().child(pages(
@@ -497,7 +586,7 @@ impl Inbox {
                 tr("采用所有页的变化，先保存安全快照", "Apply all pages. Save a snapshot first.")
             }
             _ if self.review.is_none() => "",
-            _ => tr("右上角可复制完整变更", "Copy all changes from the top right"),
+            _ => tr("点击字段查看详情，右上角复制全部", "Select a change for details"),
         };
         pane.child(pos(18., h - 81., w - 36., 20.).child(txt(
             info,

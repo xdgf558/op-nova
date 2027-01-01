@@ -134,6 +134,7 @@ pub fn status(value: &str) -> &str {
         "等待" => "Waiting",
         "运行中" => "Running",
         "输出已验证" => "Validated",
+        "已接收文本" => "Reply received",
         "项目更新或保存失败" => "Save failed",
         "失败" => "Failed",
         "待手动导入" => "Awaiting import",

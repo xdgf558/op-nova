@@ -3,6 +3,14 @@
 use super::*;
 use serde_json::{Number, value::RawValue};
 
+pub(super) fn check_game(lib: &Library) -> Result<()> {
+    ensure!(
+        active(lib)?.is_some_and(|a| matches!(a.plan.game, Some(Game::Script { .. }))),
+        tr("请在脚本游戏中调整内容包数值", "Select a script game to tune a content pack.")
+    );
+    Ok(())
+}
+
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Edit {
@@ -129,6 +137,7 @@ pub fn generate(
     let prompt = prompt.trim();
     ensure!(crate::play::valid(prompt, 400), tr("请输入 1 至 400 字的调整要求", "Enter 1–400 characters"));
     let files = h.current()?;
+    check_game(&h.lib)?;
     let brief = brief_hash(&h.lib)?;
     ensure!(
         file.starts_with("content/") && file.ends_with(".json") && files.contains_key(file),

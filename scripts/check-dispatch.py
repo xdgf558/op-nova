@@ -29,7 +29,13 @@ if len(sys.argv)>1 and sys.argv[1]=="worker":
         sys.exit(7)
     if who=="Changed":
         (folder/"project/game.md").write_text("外部新描述")
-    if who=="Tuner":
+    if who in ("SwapPlan","SwapBattle"):
+        (folder/"swap").rename(folder/"saved-original")
+        (folder/"other").rename(folder/"swap")
+    if who=="SwapBattle":
+        result=json.loads((folder/"baseline.json").read_text())
+        result["hp"]+=1
+    elif who=="Tuner":
         assert data["kind"]=="text" and "OP Nova balance proposal" in data["brief"]
         assert "crawler" in data["brief"] and "/enemies/0/hp" in data["brief"]
         assert not any(word in data["brief"] for word in ["private-brief","web/demo", "actor.js", "content/", "camp", "bunker4"])
@@ -41,7 +47,7 @@ if len(sys.argv)>1 and sys.argv[1]=="worker":
         if "changed-pack" in data["brief"]:
             with (folder/"station/content/bunker.json").open("ab") as f:
                 f.write(b" ")
-    elif who=="Starter":
+    elif who in ("Starter","SwapPlan"):
         game=dict(kind="script", goal="Move", controls="Click", systems=["Movement"],
                   code="function frame(dt,i,g){g.circle(22,22,9,'#ffffff')}")
         result=dict(title="Blue dot",pitch="Explore",game=game,
@@ -87,7 +93,7 @@ with tempfile.TemporaryDirectory() as wd:
         return sorted(json.loads(row) for file in base.glob("events-*") for row in file.read_text().splitlines())
     mapping={"Planner":"text","Pencil":"model","Art":"image","Rules":"battle","Busy":"model",
              "Malformed":"model","Off":"model","Changed":"model","Polish":"text","Backup":"model",
-             "Tuner":"text","Starter":"text"}
+             "Tuner":"text","Starter":"text","SwapPlan":"text","SwapBattle":"battle"}
     tools=[dict(name=n,kind=k,command=sys.executable,args=[str(Path(__file__).resolve()),"worker",n],
                 models=["first","second"]) for n,k in mapping.items()]
     tools.append(dict(name="Missing",kind="model",command=str(base/"unavailable")))
@@ -208,3 +214,37 @@ with tempfile.TemporaryDirectory() as wd:
     call("project",op="accept",id=item["id"],expectedRevision=compare["expectedRevision"])
     assert path.read_bytes()==old.replace(b'"hp":70',b'"hp":100').replace(b'"qty":4',b'"qty":6')
     print("OK: playable draft, scoped balance prompts, conflicting edits, explicit approval and export")
+
+    # A valid pack alone is insufficient. Unsupported games cannot send a prompt.
+    command[-1]=str(base/"unsupported")
+    call("project",op="create",template="blank")
+    shutil.copytree(base/"station/content",base/"unsupported/content")
+    shutil.copyfile(base/"station/web.json",base/"unsupported/web.json")
+    before=events()
+    call("project",op="propose",kind="generateBalance",file=target,prompt="no request",fail=True)
+    call("project",op="propose",kind="balance",label="no proposal",edits=[
+        dict(file=target,pointer="/enemies/0/hp",before=100,after=90)],fail=True)
+    assert events()==before and not call("project",op="proposals")["items"]
+
+    # A tool may take minutes. Replacing the directory, even with a backup
+    # with the same project ID and source, must never retarget a running job.
+    for kind,tool in [("plan","SwapPlan"),("battle","SwapBattle")]:
+        a=base/"swap"
+        command[-1]=str(a)
+        call("project",op="create",template="blank")
+        call("game",op="save",brief="engine test",dimension="2D")
+        (base/"baseline.json").write_text(json.dumps(call("battle")["script"]))
+        call("project",op="backup",destination=str(base/"other"))
+        configure(kind,[(tool,"first")])
+        def contents(root):
+            return {p.relative_to(root):p.read_bytes() for p in root.rglob("*") if p.is_file()}
+        before=contents(base/"other")
+        if kind=="plan":
+            call("game",op="plan",fail=True)
+        else:
+            call("generate",kind=kind,prompt="more HP",fail=True)
+        assert (base/"saved-original").exists()
+        assert contents(a)==before
+        a.rename(base/("replacement-"+kind))
+        (base/"saved-original").rename(base/("original-"+kind))
+    print("OK: no tool call for incompatible games and no dispatch writes into replacement projects")

@@ -294,7 +294,7 @@ impl Nova {
             return;
         }
         if let Some(panel) = self.workspace.as_mut().and_then(|w| w.inbox.as_mut()) {
-            if panel.busy() || panel.mode != inbox::Mode::Compose {
+            if panel.busy() || panel.reader.is_some() || panel.mode != inbox::Mode::Compose {
                 return;
             }
             if self.select_all {

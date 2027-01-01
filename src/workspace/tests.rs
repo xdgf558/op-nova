@@ -329,6 +329,14 @@ fn workspace_interactions() -> Result<()> {
                 click(&mut host, "inbox-compose".into())?;
                 host.update_entity(&view, |s, cx| {
                     cx.notify();
+                    s.inbox_mut().unwrap().route.candidates = (1..=16)
+                        .map(|i| {
+                            crate::routing::Target::new(
+                                &format!("Test provider {i}"),
+                                &format!("test-model-{i}"),
+                            )
+                        })
+                        .collect();
                     s.select_all = true;
                     s.type_str(tr(
                         "潜伏者生命提高到 100，掉落 6 个零件",
@@ -336,7 +344,25 @@ fn workspace_interactions() -> Result<()> {
                     ));
                 });
                 snap(&mut host, &format!("balance-{code}-{w}"), w, h)?;
+                click(&mut host, "inbox-inspect".into())?;
+                snap(&mut host, &format!("recipients-{code}-{w}"), w, h)?;
+                assert!(host.window().element_bounds(&"inbox-send".into()).is_none());
+                assert!(
+                    host.update_entity(&view, |s, _| s.proposal_request(inbox::Request::Generate)).is_err()
+                );
+                let pages =
+                    host.read_entity(&view, |s| s.inbox().unwrap().reader.as_ref().unwrap().count());
+                for _ in 1..pages {
+                    click(&mut host, "reader-next".into())?;
+                }
+                snap(&mut host, &format!("recipients-last-{code}-{w}"), w, h)?;
+                let send = host.window().element_bounds(&"inbox-send".into()).unwrap();
+                assert!(send.origin.y + send.size.y <= h as f32);
+                click(&mut host, "reader-close".into())?;
                 click(&mut host, "inbox-compose-cancel".into())?;
+                click(&mut host, ("inbox-field", 0).into())?;
+                snap(&mut host, &format!("field-{code}-{w}"), w, h)?;
+                click(&mut host, "reader-close".into())?;
                 snap(&mut host, &format!("proposal-{code}-{w}"), w, h)?;
                 let size = host.read_entity(&view, |s| s.inbox().unwrap().page_size);
                 let last = host.window().element_bounds(&("inbox-field", size - 1).into()).unwrap();

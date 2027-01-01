@@ -1,6 +1,7 @@
 //! Proposal requests run on a worker, separate from editor tool dispatch.
 use super::*;
 use crate::workfile::proposals::{self, Item, Queue, Review};
+mod reader;
 
 #[derive(Clone, Copy, PartialEq, Eq, Default)]
 pub enum Mode {
@@ -12,6 +13,7 @@ pub enum Mode {
 }
 #[derive(Default)]
 pub struct Inbox {
+    pub reader: Option<reader::Reader>,
     pub queue: Queue,
     pub selected: usize,
     pub per_page: usize,
@@ -79,6 +81,9 @@ impl Nova {
         if p.busy() {
             return Ok(());
         }
+        if p.reader.take().is_some() {
+            return Ok(());
+        }
         if p.mode != Mode::Read {
             p.mode = Mode::Read;
         } else {
@@ -94,6 +99,12 @@ impl Nova {
         let p = self.inbox().context("Open proposals first")?;
         if p.busy() {
             return Ok(());
+        }
+        if matches!(request, Request::Generate) {
+            ensure!(
+                p.reader.as_ref().is_some_and(|r| r.sending && r.page + 1 == r.count()),
+                tr("请先核对所有接收工具", "Review all recipient tools first")
+            );
         }
         let lib = self.lib.clone();
         let route = p.route.clone();
@@ -113,6 +124,7 @@ impl Nova {
         self.status.clear();
         let p = self.inbox_mut()?;
         p.error = None;
+        p.reader = None;
         p.pending = Some(rx);
         if matches!(request, Request::Draft | Request::Generate | Request::Select(_)) {
             p.details = true;
@@ -204,6 +216,19 @@ impl Nova {
         let shortcut = mods.super_key() || mods.control_key();
         let p = self.inbox().context("Open proposals first")?;
         if p.busy() || !self.composing.is_empty() {
+            return Ok(());
+        }
+        if p.reader.is_some() {
+            match key {
+                Key::Named(NamedKey::Escape) => return self.proposal_back(),
+                Key::Named(NamedKey::ArrowLeft | NamedKey::PageUp) => {
+                    self.inbox_mut()?.reader.as_mut().unwrap().turn(false)
+                }
+                Key::Named(NamedKey::ArrowRight | NamedKey::PageDown) => {
+                    self.inbox_mut()?.reader.as_mut().unwrap().turn(true)
+                }
+                _ => (),
+            }
             return Ok(());
         }
         if self.typing && p.mode == Mode::Compose {

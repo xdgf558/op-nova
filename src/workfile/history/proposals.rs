@@ -23,7 +23,7 @@ pub enum Kind {
 #[derive(Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
 enum Payload {
-    Battle { before: Box<battle::Rules>, rules: Box<battle::Rules> },
+    Battle { before: Option<Box<battle::Rules>>, rules: Box<battle::Rules> },
     Draft,
     Balance { edits: Vec<balance::Edit> },
 }
@@ -147,7 +147,10 @@ impl History {
         let stem = path.file_stem().and_then(|v| v.to_str()).context("Proposal filename")?;
         ensure!(data.project_id == self.project && hash_id(&data.brief_hash), "Foreign proposal");
         let (stamp, label) = if let Some(raw) = stem.strip_suffix("-battle") {
-            ensure!(data.basis.is_none() && data.payload.kind() == Kind::Battle, "Invalid legacy proposal");
+            ensure!(
+                data.basis.is_none() && matches!(&data.payload, Payload::Battle { before: Some(_), .. }),
+                "Invalid legacy proposal"
+            );
             (raw, tr("战斗规则", "Battle rules").to_owned())
         } else {
             ensure!(id == stem && data.basis.as_deref().is_some_and(hash_id), "Proposal data changed");
@@ -204,10 +207,13 @@ impl History {
 }
 pub(crate) fn save_battle(lib: &Library, before: &battle::Rules, rules: &battle::Rules) -> Result<PathBuf> {
     let h = History::open(lib)?;
+    let files = h.current()?;
+    let baseline = crate::project::authored(&h.lib)?;
+    ensure!(baseline.clone().unwrap_or_default() == *before, stale());
     let item = h.submit(
         &rules.title,
-        Payload::Battle { before: Box::new(before.clone()), rules: Box::new(rules.clone()) },
-        h.current()?,
+        Payload::Battle { before: baseline.map(Box::new), rules: Box::new(rules.clone()) },
+        files,
     )?;
     Ok(h.inbox(false)?.join(format!("{}.json", item.id)))
 }
@@ -225,6 +231,7 @@ pub fn propose_draft(lib: &Library, expected: Option<&Plan>) -> Result<Item> {
 pub fn propose_balance(lib: &Library, label: &str, edits: &Value) -> Result<Item> {
     let h = History::open(lib)?;
     let _lock = h.lib.lock()?;
+    balance::check_game(&h.lib)?;
     h.submit(label.trim(), Payload::Balance { edits: serde_json::from_value(edits.clone())? }, h.current()?)
 }
 pub fn list(lib: &Library) -> Result<Queue> {

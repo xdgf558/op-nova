@@ -41,6 +41,7 @@ impl Record {
         let dir = lib.0.join(".forge/dispatch");
         fs::create_dir_all(&dir)?;
         ensure!(dir.symlink_metadata()?.is_dir(), "Invalid dispatch directory");
+        lib.verify_opened()?;
         atomic(&dir.join(format!("{}.json", self.id)), &serde_json::to_vec_pretty(self)?)
     }
 }
@@ -63,6 +64,7 @@ pub fn history(lib: &Library) -> Vec<Record> {
         .collect()
 }
 fn save(lib: &Library, project: &str, old: Option<&battle::Rules>, product: Product) -> Result<Value> {
+    lib.verify_opened()?;
     Ok(match product {
         Product::Plan(plan) => {
             design::publish(lib, project, &plan)?;
@@ -108,7 +110,14 @@ pub struct Job {
     balance: bool,
 }
 impl Job {
-    fn run(&self, lib: &Library, source: Option<&str>, project: &str, dimension: &str) -> Result<Value> {
+    fn run(
+        &self,
+        lib: &Library,
+        source: Option<&str>,
+        project: &str,
+        dimension: &str,
+        writer: &Mutex<()>,
+    ) -> Result<Value> {
         let mut record = Record {
             id: self.trace.clone(),
             kind: self.kind,
@@ -118,7 +127,7 @@ impl Job {
             status: "等待".into(),
             output: None,
         };
-        let result = self.try_next(lib, source, project, dimension, &mut record);
+        let result = self.try_next(lib, source, project, dimension, &mut record, writer);
         if result.is_err() {
             if let Some(last) = record.attempts.last_mut()
                 && matches!(last.status.as_str(), "运行中" | "输出已验证")
@@ -140,6 +149,7 @@ impl Job {
         project: &str,
         dimension: &str,
         record: &mut Record,
+        writer: &Mutex<()>,
     ) -> Result<Value> {
         ensure!(
             !self.prompt.trim().is_empty() && self.prompt.len() <= 24000,
@@ -151,6 +161,7 @@ impl Job {
         let refs = if self.kind == 4 { Some(crate::references::list(lib)?) } else { None };
         let preference = design::preference(lib);
         let check = || -> Result<()> {
+            lib.verify_opened()?;
             if let Some(snapshot) = &refs {
                 ensure!(
                     snapshot == &crate::references::list(lib)? && preference == design::preference(lib),
@@ -208,12 +219,15 @@ impl Job {
             attempt.ms = start.elapsed().as_millis() as u64;
             match output {
                 Ok(output) => {
+                    // Keep independent providers concurrent but serialize their
+                    // short commits. Pinned project locks never block the UI.
+                    let _writer = writer.lock().map_err(|_| anyhow::anyhow!("Batch writer stopped"))?;
                     check()?;
                     // Persist only after a validated result. A local conflict is terminal.
                     attempt.status = "输出已验证".into();
                     let mut value = save(lib, project, old.as_ref(), output)?;
-                    attempt.status = "完成".into();
-                    record.status = "完成".into();
+                    attempt.status = if self.balance { "已接收文本" } else { "完成" }.into();
+                    record.status.clone_from(&attempt.status);
                     record.output = value["file"].as_str().map(str::to_owned);
                     value["provider"] = json!(t.provider);
                     value["model"] = json!(t.model);
@@ -282,7 +296,7 @@ pub fn generate(
         prompt: prompt.into(),
         balance: false,
     }
-    .run(lib, source, &design::brief(lib)?, design::draft_dimension(lib))
+    .run(lib, source, &design::brief(lib)?, design::draft_dimension(lib), &Mutex::new(()))
 }
 
 pub(crate) fn balance(lib: &Library, route: Route, prompt: String) -> Result<String> {
@@ -295,7 +309,7 @@ pub(crate) fn balance(lib: &Library, route: Route, prompt: String) -> Result<Str
         prompt,
         balance: true,
     };
-    let out = job.run(lib, None, &design::brief(lib)?, design::draft_dimension(lib))?;
+    let out = job.run(lib, None, &design::brief(lib)?, design::draft_dimension(lib), &Mutex::new(()))?;
     Ok(out["text"].as_str().context("No balance reply")?.to_owned())
 }
 
@@ -369,6 +383,7 @@ fn parallel(indices: &[usize], limit: &AtomicUsize, perform: impl Fn(usize) + Sy
 }
 
 fn reserve(lib: &Library, jobs: &[Job]) -> Result<Vec<fs::File>> {
+    lib.verify_opened()?;
     let folder = lib.0.join(".forge");
     let mut reservations = Vec::new();
     for job in jobs {
@@ -399,6 +414,7 @@ pub fn batch_jobs(
     let _reservations = reserve(lib, &jobs)?;
     let original = crate::project::revisions(lib);
     let results = Mutex::new(vec![Value::Null; jobs.len()]);
+    let writer = Mutex::new(());
     let perform = |i: usize| {
         let j = &jobs[i];
         let execute = || -> Result<Value> {
@@ -406,8 +422,9 @@ pub fn batch_jobs(
                 ensure!(original == crate::project::revisions(lib), "队列运行期间战斗草稿已更改，未覆盖");
             }
             ensure!(design::read_plan(lib, &project).as_ref() == Some(plan), "制作清单已更新");
-            let value = j.run(lib, None, &project, dimension)?;
+            let value = j.run(lib, None, &project, dimension, &writer)?;
             if let Some(file) = value["file"].as_str() {
+                let _writer = writer.lock().map_err(|_| anyhow::anyhow!("Batch writer stopped"))?;
                 crate::project::attach(lib, plan, j.ids[0], file)?;
             }
             Ok(value)

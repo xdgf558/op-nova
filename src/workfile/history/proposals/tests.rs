@@ -42,6 +42,17 @@ fn tuning_only_replaces_selected_numbers_and_is_undoable() -> Result<()> {
     Ok(())
 }
 #[test]
+fn reward_changes_name_the_parent_and_item() -> Result<()> {
+    let old = br#"{"rewards":[{"id":"safe","items":[{"id":"scrap","qty":1}]},{"id":"boss","items":[{"id":"scrap","qty":1}]}]}"#;
+    let new = std::str::from_utf8(old)?.replace(":1", ":2");
+    let mut changes = vec![];
+    candidate::describe(MAP, Some(old), new.as_bytes(), &mut changes)?;
+    assert_eq!(changes[0].subject.as_deref(), Some("safe / scrap"));
+    assert_eq!(changes[1].subject.as_deref(), Some("boss / scrap"));
+    Ok(())
+}
+
+#[test]
 fn stale_inputs_foreign_ids_and_locks_never_apply() -> Result<()> {
     let (_tmp, lib) = project()?;
     let file = lib.0.join(MAP);
@@ -114,6 +125,39 @@ fn new_project(kind: &str) -> Result<(super::super::tests::Fixture, Library)> {
     let path = dir.0.join("other");
     manage::create(&path, kind, None)?;
     Ok((dir, Library::open(&path, false)?))
+}
+
+#[test]
+fn blank_battle_baseline_is_independent_of_editor_language() -> Result<()> {
+    for legacy in [true, false] {
+        let (_tmp, lib) = new_project("blank")?;
+        let active = active(&lib)?.unwrap();
+        let before = battle::Rules::starter(!crate::i18n::english());
+        let mut new = before.clone();
+        new.hp += 2;
+        assert!(crate::project::authored(&lib)?.is_none());
+        assert_ne!(battle::current(&lib)?, before);
+        if legacy {
+            let dir = lib.0.join(".forge/proposals");
+            fs::create_dir_all(&dir)?;
+            fs::write(
+                dir.join(format!("{}-battle.json", library::stamp())),
+                serde_json::to_vec(
+                    &json!({"projectId":active.meta.project_id,"kind":"battle","briefHash":brief_hash(&lib)?,"before":before,"rules":new}),
+                )?,
+            )?;
+        } else {
+            let current = battle::current(&lib)?;
+            let path = active.propose_battle(&lib, &design::brief(&lib)?, Some(&current), &new)?;
+            let record: Value = serde_json::from_slice(&fs::read(path)?)?;
+            assert_eq!(record.get("before"), Some(&Value::Null));
+        }
+        let id = list(&lib)?.items[0].id.clone();
+        let cmp = review(&lib, &id)?;
+        accept(&lib, &id, &cmp.expected_revision)?;
+        assert_eq!(battle::applied(&lib)?, Some(new));
+    }
+    Ok(())
 }
 
 #[test]
