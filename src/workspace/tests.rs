@@ -30,7 +30,10 @@ fn workspace_interactions() -> Result<()> {
     }
     let dir = crate::tools::support();
     assert_eq!(Some(dir.as_os_str()), std::env::var_os("NOVA_WORKSPACE_FIXTURE").as_deref());
-    let root = dir.join("Bunker Four");
+    // Windows may give us an 8.3 spelling for TEMP. Exercise a
+    // noncanonical project path on every host, even with a plain TEMP.
+    fs::create_dir(dir.join("navigation"))?;
+    let root = dir.join("navigation/../Bunker Four");
     i18n::select(Language::Chinese)?;
     manage::create(&root, "station", Some("信号回收 · 四号地堡"))?;
     let lib = Library::open(&root, false)?;
@@ -69,9 +72,13 @@ fn workspace_interactions() -> Result<()> {
                 cx.notify();
                 s.tick()?;
                 Ok::<_, anyhow::Error>(
-                    s.busy.is_none()
+                    s.center.is_none()
+                        && s.busy.is_none()
                         && s.workspace.as_ref().is_some_and(|ws| {
-                            !ws.scanning() && ws.index.is_some() && ws.preview_job.is_none()
+                            !ws.scanning()
+                                && ws.index.is_some()
+                                && ws.preview_job.is_none()
+                                && ws.versions.as_ref().is_none_or(|p| !p.busy())
                         }),
                 )
             })? {
@@ -157,6 +164,133 @@ fn workspace_interactions() -> Result<()> {
     }
     assert_eq!(fs::read(root.join("game.md"))?, original);
     host.resize(1100, 704, 1.)?;
+    {
+        // Match the UI, including the canonical path and identity it pinned.
+        let project = host.read_entity(&view, |s| s.lib.clone());
+        assert_eq!(project.0, workfile::canonical(&root)?);
+        assert!(project.project_id().is_some());
+        for i in 1..=10 {
+            workfile::history::snapshot(&project, &format!("地堡测试  {i}"))?;
+        }
+        click(&mut host, "ws-history".into())?;
+        ready(&mut host)?;
+        click(&mut host, "history-name".into())?;
+        host.update_entity(&view, |s, cx| {
+            s.type_str("敌人平衡调整前");
+            cx.notify();
+        });
+        click(&mut host, "history-save".into())?;
+        ready(&mut host)?;
+        assert_eq!(workfile::history::list(&project)?.snapshots[0].note, "敌人平衡调整前");
+        let edited = root.join("content/bunker.json");
+        let saved = fs::read(&edited)?;
+        let changed = String::from_utf8(saved.clone())?.replacen("70", "100", 1);
+        assert_ne!(changed.as_bytes(), saved);
+        fs::write(&edited, &changed)?;
+        for i in 0..16 {
+            fs::write(root.join(format!("content/补给品 {i:02}.json")), r#"{"test":1}"#)?;
+        }
+        click(&mut host, "history-refresh".into())?;
+        ready(&mut host)?;
+        assert_eq!(host.read_entity(&view, |s| s.versions().unwrap().count()), 17);
+        for (w, h) in [(1100, 704), (704, 1100), (390, 844), (1320, 816)] {
+            host.resize(w, h, 1.)?;
+            for (lang, code) in [(Language::Chinese, "zh"), (Language::English, "en")] {
+                i18n::select(lang)?;
+                if w < 826 {
+                    click(&mut host, "history-show-list".into())?;
+                }
+                snap(&mut host, &format!("history-{code}-{w}"), w, h)?;
+                if w < 826 {
+                    click(&mut host, "history-show-diff".into())?;
+                }
+                snap(&mut host, &format!("changes-{code}-{w}"), w, h)?;
+                let rows = host.read_entity(&view, |s| s.versions().unwrap().diff_size);
+                let last = host.window().element_bounds(&("history-edit", rows - 1).into()).unwrap();
+                let next = host.window().element_bounds(&("history-changes", 1).into()).unwrap();
+                assert!(last.origin.y + last.size.y <= next.origin.y);
+                click(&mut host, ("history-changes", 1).into())?;
+                assert_eq!(host.read_entity(&view, |s| s.versions().unwrap().change), rows);
+                click(&mut host, ("history-changes", 0).into())?;
+                click(&mut host, "history-restore".into())?;
+                snap(&mut host, &format!("restore-{code}-{w}"), w, h)?;
+                for id in ["history-confirm", "history-cancel"] {
+                    let r = host.window().element_bounds(&id.into()).unwrap();
+                    assert!(
+                        r.origin.x >= 0.
+                            && r.origin.x + r.size.x <= w as f32
+                            && r.origin.y + r.size.y <= h as f32
+                    );
+                }
+                click(&mut host, "history-cancel".into())?;
+                assert_eq!(fs::read_to_string(&edited)?, changed);
+            }
+        }
+        host.resize(1100, 704, 1.)?;
+        click(&mut host, ("history-pages", 1).into())?;
+        ready(&mut host)?;
+        assert!(host.read_entity(&view, |s| s.versions().unwrap().selected) > 0);
+        click(&mut host, ("history-pages", 0).into())?;
+        ready(&mut host)?;
+        click(&mut host, "history-restore".into())?;
+        fs::write(&edited, "externally changed")?;
+        click(&mut host, "history-confirm".into())?;
+        ready(&mut host)?;
+        assert!(host.read_entity(&view, |s| s.versions().unwrap().error.is_some()));
+        assert_eq!(fs::read_to_string(&edited)?, "externally changed");
+        click(&mut host, "history-refresh".into())?;
+        ready(&mut host)?;
+        click(&mut host, "history-restore".into())?;
+        click(&mut host, "history-confirm".into())?;
+        ready(&mut host)?;
+        assert!(host.read_entity(&view, |s| s.versions().is_none() && s.in_workspace()));
+        assert_eq!(fs::read(&edited)?, saved);
+        assert_eq!(
+            workfile::history::list(&project)?.snapshots[0].cause,
+            workfile::history::Cause::BeforeRestore
+        );
+        host.update_entity(&view, |s, cx| {
+            cx.notify();
+            s.show_center(false)
+        })?;
+        let target = workfile::history::list(&project)?.snapshots[0].id.clone();
+        workfile::history::interrupt_restore(&project, &target)?;
+        assert_ne!(fs::read(&edited)?, saved);
+        for (lang, code, w, h) in
+            [(Language::English, "en", 390, 844), (Language::Chinese, "zh", 1100, 704)]
+        {
+            host.resize(w, h, 1.)?;
+            i18n::select(lang)?;
+            click(&mut host, "center-open".into())?;
+            snap(&mut host, &format!("recovery-{code}-{w}"), w, h)?;
+            click(&mut host, "recover-cancel".into())?;
+            assert_ne!(fs::read(&edited)?, saved);
+        }
+        click(&mut host, "center-open".into())?;
+        click(&mut host, "recover-confirm".into())?;
+        ready(&mut host)?;
+        assert_eq!(fs::read(&edited)?, saved);
+        assert!(host.read_entity(&view, |s| s.in_workspace()));
+        // Losing one object in the newest snapshot must not strand a
+        // healthy older version behind a failed initial comparison.
+        let brief = root.join("game.md");
+        let private = b"object that will be lost";
+        fs::write(&brief, private)?;
+        workfile::history::snapshot(&project, "broken")?;
+        fs::write(&brief, &original)?;
+        fs::remove_file(root.join(".forge/history/objects").join(workfile::digest(private)))?;
+        click(&mut host, "ws-history".into())?;
+        ready(&mut host)?;
+        assert!(host.read_entity(&view, |s| {
+            let p = s.versions().unwrap();
+            p.comparison.is_none() && p.error.is_some() && p.list.snapshots.len() >= 2
+        }));
+        click(&mut host, ("history-item", 1).into())?;
+        ready(&mut host)?;
+        assert!(host.read_entity(&view, |s| s.versions().unwrap().comparison.is_some()));
+        click(&mut host, "history-back".into())?;
+        ready(&mut host)?;
+    }
     click(&mut host, ("ws-tool", Module::Design as usize).into())?;
     assert!(!host.read_entity(&view, |s| s.in_workspace()));
     snap(&mut host, "workspace-design", 1100, 704)?;

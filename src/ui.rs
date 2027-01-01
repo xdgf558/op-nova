@@ -155,7 +155,9 @@ fn action(
         .active(|a| a.opacity(0.78))
         .on_click(move |_, _, app| {
             state.update(app, |s, cx| {
-                if s.center.as_ref().is_some_and(|c| c.worker.is_some()) {
+                if s.center.as_ref().is_some_and(|c| c.worker.is_some())
+                    || s.versions().is_some_and(|p| p.busy())
+                {
                     return;
                 }
                 s.typing = false;

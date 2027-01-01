@@ -106,7 +106,7 @@ fn canonical_child(root: &Path, rel: &Path, name: &std::ffi::OsStr) -> Result<Pa
     Ok(rel.join(name))
 }
 
-fn selected(relative: &Path, dir: bool) -> bool {
+pub(super) fn selected(relative: &Path, dir: bool) -> bool {
     let Some(leaf) = relative.file_name().and_then(|p| p.to_str()) else { return false };
     if relative == Path::new(".forge") {
         return dir;

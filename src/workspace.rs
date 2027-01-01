@@ -18,6 +18,7 @@ use std::{
 use winit::keyboard::{Key, ModifiersState, NamedKey};
 #[cfg(test)]
 mod tests;
+pub mod versions;
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 pub enum Tab {
@@ -30,6 +31,7 @@ pub enum Tab {
 
 #[derive(Default)]
 pub struct Workspace {
+    pub versions: Option<versions::Versions>,
     pub index: Option<Catalog>,
     pending: Option<mpsc::Receiver<Result<Catalog>>>,
     pub tab: Tab,
@@ -182,6 +184,9 @@ impl Nova {
         if !self.in_workspace() {
             return Ok(false);
         }
+        if self.versions().is_some() {
+            return self.poll_versions();
+        }
         let changed = self.workspace.as_mut().unwrap().poll()?;
         if changed {
             self.check_workspace()?;
@@ -204,6 +209,7 @@ impl Nova {
         self.workspace.as_mut().context("Open the workspace first")
     }
     pub fn workspace_import(&mut self, path: &Path) -> Result<()> {
+        ensure!(self.versions().is_none(), tr("请先返回工作台", "Return to the workspace first"));
         self.check_workspace()?;
         ensure!(!self.workspace()?.scanning(), tr("正在索引，请稍候", "Indexing. Try again shortly."));
         ensure!(self.busy.is_none(), tr("请等待当前任务结束", "Wait for the current task to finish"));
@@ -279,6 +285,21 @@ impl Nova {
         if !self.typing || text.is_empty() {
             return;
         }
+        if let Some(panel) = self.workspace.as_mut().and_then(|w| w.versions.as_mut()) {
+            if panel.busy() || panel.confirm {
+                return;
+            }
+            if self.select_all {
+                panel.note.clear();
+                self.select_all = false;
+            }
+            panel.note.extend(
+                text.chars()
+                    .filter(|c| !c.is_control())
+                    .take(80usize.saturating_sub(panel.note.chars().count())),
+            );
+            return;
+        }
         if let Some(ws) = &mut self.workspace {
             if self.select_all {
                 ws.search.clear();
@@ -293,6 +314,9 @@ impl Nova {
         }
     }
     pub fn workspace_key(&mut self, key: &Key, text: Option<&str>, mods: ModifiersState) -> Result<()> {
+        if self.versions().is_some() {
+            return self.version_key(key, text, mods);
+        }
         let shortcut = mods.super_key() || mods.control_key();
         let ws = self.workspace.as_mut().context("Workspace")?;
         if self.typing {
@@ -320,6 +344,7 @@ impl Nova {
             match key {
                 Key::Named(NamedKey::Escape) => ws.tab = Tab::Files,
                 Key::Named(NamedKey::F5) => self.play_in_editor()?,
+                Key::Character(s) if shortcut && s.eq_ignore_ascii_case("h") => self.show_versions()?,
                 Key::Character(s) if shortcut && s.eq_ignore_ascii_case("r") => self.show_workspace()?,
                 Key::Character(s) if shortcut && s.eq_ignore_ascii_case("f") => {
                     self.typing = true;

@@ -2,6 +2,9 @@
 //! use the very same controls, one fixed-size panel at a time.
 use super::center_ui::{button, tail};
 use super::*;
+#[path = "versions_ui.rs"]
+mod versions_ui;
+const CLOCK: &str = "M3 12a9 9 0 1 0 3-6L3 9M3 4v5h5M12 7v6l4 2";
 use crate::{
     workfile::catalog::{Issue, Kind, Module},
     workspace::{Tab, Workspace},
@@ -129,6 +132,9 @@ fn pager(v: &Entity<Nova>, group: Pager, page: usize, n: usize, size: usize) -> 
 
 impl Nova {
     pub(super) fn workspace_screen(&mut self, v: &Entity<Self>, w: f32, h: f32) -> Div {
+        if self.versions().is_some() {
+            return self.versions_screen(v, w, h);
+        }
         let narrow = w < 968.;
         let y = if narrow { 116. } else { 64. };
         let height = h - y - 53.;
@@ -283,8 +289,19 @@ impl Nova {
                 Ok(())
             },
         );
-        row().w(w).h(40.).justify_between().child(button).child(txt(
-            tail(&status, w - 140.),
+        let history = action(
+            subtle(row().h(34.).px(9.)).child(ico(CLOCK, 16., LILAC)).child(txt(
+                tr("历史", "History"),
+                13.,
+                INK,
+                530,
+            )),
+            v,
+            "ws-history",
+            Nova::show_versions,
+        );
+        row().w(w).h(40.).justify_between().child(row().child(button).child(history)).child(txt(
+            tail(&status, w - 237.),
             13.,
             if self.alert || ws.failed.is_some() { 0xffa58b } else { MUTED },
             510,
