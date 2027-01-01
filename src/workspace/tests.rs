@@ -30,7 +30,10 @@ fn workspace_interactions() -> Result<()> {
     }
     let dir = crate::tools::support();
     assert_eq!(Some(dir.as_os_str()), std::env::var_os("NOVA_WORKSPACE_FIXTURE").as_deref());
-    let root = dir.join("Bunker Four");
+    // Windows may give us an 8.3 spelling for TEMP. Exercise a
+    // noncanonical project path on every host, even with a plain TEMP.
+    fs::create_dir(dir.join("navigation"))?;
+    let root = dir.join("navigation/../Bunker Four");
     i18n::select(Language::Chinese)?;
     manage::create(&root, "station", Some("信号回收 · 四号地堡"))?;
     let lib = Library::open(&root, false)?;
@@ -162,7 +165,10 @@ fn workspace_interactions() -> Result<()> {
     assert_eq!(fs::read(root.join("game.md"))?, original);
     host.resize(1100, 704, 1.)?;
     {
-        let project = Library::at(root.clone());
+        // Match the UI, including the canonical path and identity it pinned.
+        let project = host.read_entity(&view, |s| s.lib.clone());
+        assert_eq!(project.0, workfile::canonical(&root)?);
+        assert!(project.project_id().is_some());
         for i in 1..=10 {
             workfile::history::snapshot(&project, &format!("地堡测试  {i}"))?;
         }
