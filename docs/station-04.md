@@ -119,11 +119,9 @@ if (current) {
 ```sh
 cargo test --locked
 cargo build --release --locked
-for test in scripts/station/*.cjs; do node --unhandled-rejections=strict "$test" || exit 1; done
-node scripts/check-runtime.cjs target/release/op-nova
-node scripts/check-station-web.cjs target/release/op-nova
-node scripts/check-station-04.cjs target/release/op-nova
-node tools/station-map/check.cjs
+bash scripts/check-station.sh
 ```
+
+完整检查默认使用 `CARGO_TARGET_DIR` 下的 release 程序，未设时使用 `target/release/op-nova`。也可以把已打包的程序路径作为参数。只跑无需浏览器和编辑器的 Station 单元测试时用 `bash scripts/check-station.sh --unit`。macOS CI 也执行这组单元测试。
 
 Apple Silicon 的独立打包命令为 `OP_NOVA_STATIONCAT=1 bash scripts/bundle.sh`。产物在 `out/stationcat-0.4.0/`，使用本地临时签名。

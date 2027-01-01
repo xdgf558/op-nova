@@ -51,7 +51,10 @@ impl Program {
             )?;
         }
         let objects = run.commands.iter().any(|c| {
-            matches!(c[0].as_str(), Some("box" | "sphere" | "cylinder" | "cone" | "ring3d" | "model" | "actor"))
+            matches!(
+                c[0].as_str(),
+                Some("box" | "sphere" | "cylinder" | "cone" | "ring3d" | "model" | "actor")
+            )
         });
         ensure!(camera == objects, "3D 场景的首帧需要同时设置相机和几何体");
         Ok(if camera { "3D" } else { "2D" })
@@ -167,8 +170,8 @@ impl Machine {
         for c in &commands {
             let Some(kind) = c.get(0).and_then(Value::as_str) else { bail!("绘制指令无效") };
             let valid = match kind {
-                "camera" | "box" | "sphere" | "cylinder" | "cone" | "ring3d" | "model"
-                | "groundTex" | "light" | "actor" => true,
+                "camera" | "box" | "sphere" | "cylinder" | "cone" | "ring3d" | "model" | "groundTex"
+                | "light" | "actor" => true,
                 "rect" | "strokeRect" | "line" | "sprite" => {
                     c[1].is_number() || kind == "sprite" && c[1].is_string()
                 }

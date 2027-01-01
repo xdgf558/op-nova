@@ -39,6 +39,11 @@ rfd = { version = "0.14", default-features = false }
 
 [profile.dev]
 debug = 0
+
+# Keep host proc-macro metadata even when the dev profile omits debug info.
+[profile.dev.build-override]
+strip = "none"
+
 [profile.release]
 strip = true
 opt-level = 2

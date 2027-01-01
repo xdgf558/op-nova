@@ -9,6 +9,7 @@ mkdir -p out/ci
 version=$(awk -F'"' '/^version = /{print $2;exit}' Cargo.toml)
 scripts/prepare.sh
 cargo fmt --check
+bash scripts/check-station.sh --unit
 scripts/bundle.sh
 app="out/OP Nova.app"
 bin="$app/Contents/MacOS/op-nova"

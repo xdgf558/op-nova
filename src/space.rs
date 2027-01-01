@@ -42,29 +42,40 @@ fn cylinder_mesh() -> Mesh3d {
         let (mut pos, mut norm, mut idx) = (vec![], vec![], vec![]);
         for i in 0..=N {
             let (s, c) = (std::f32::consts::TAU * i as f32 / N as f32).sin_cos();
-            pos.push([c * 0.5, 0.5, s * 0.5]); norm.push([c, 0., s]);
-            pos.push([c * 0.5, -0.5, s * 0.5]); norm.push([c, 0., s]);
+            pos.push([c * 0.5, 0.5, s * 0.5]);
+            norm.push([c, 0., s]);
+            pos.push([c * 0.5, -0.5, s * 0.5]);
+            norm.push([c, 0., s]);
         }
         for i in 0..N {
             let a = i * 2;
             idx.extend([a, a + 2, a + 1, a + 1, a + 2, a + 3]);
         }
         let tc = pos.len() as u32;
-        pos.push([0., 0.5, 0.]); norm.push([0., 1., 0.]);
+        pos.push([0., 0.5, 0.]);
+        norm.push([0., 1., 0.]);
         for i in 0..=N {
             let (s, c) = (std::f32::consts::TAU * i as f32 / N as f32).sin_cos();
-            pos.push([c * 0.5, 0.5, s * 0.5]); norm.push([0., 1., 0.]);
+            pos.push([c * 0.5, 0.5, s * 0.5]);
+            norm.push([0., 1., 0.]);
         }
-        for i in 0..N { idx.extend([tc, tc + 2 + i, tc + 1 + i]); }
+        for i in 0..N {
+            idx.extend([tc, tc + 2 + i, tc + 1 + i]);
+        }
         let bc = pos.len() as u32;
-        pos.push([0., -0.5, 0.]); norm.push([0., -1., 0.]);
+        pos.push([0., -0.5, 0.]);
+        norm.push([0., -1., 0.]);
         for i in 0..=N {
             let (s, c) = (std::f32::consts::TAU * i as f32 / N as f32).sin_cos();
-            pos.push([c * 0.5, -0.5, s * 0.5]); norm.push([0., -1., 0.]);
+            pos.push([c * 0.5, -0.5, s * 0.5]);
+            norm.push([0., -1., 0.]);
         }
-        for i in 0..N { idx.extend([bc, bc + 1 + i, bc + 2 + i]); }
+        for i in 0..N {
+            idx.extend([bc, bc + 1 + i, bc + 2 + i]);
+        }
         Mesh3d::new(pos, idx).unwrap().with_normals(norm).unwrap()
-    }).clone()
+    })
+    .clone()
 }
 fn cone_mesh() -> Mesh3d {
     static CONE: OnceLock<Mesh3d> = OnceLock::new();
@@ -80,13 +91,17 @@ fn cone_mesh() -> Mesh3d {
             let (s1, c1) = a1.sin_cos();
             let (sm, cm) = ((a0 + a1) * 0.5).sin_cos();
             let v = pos.len() as u32;
-            pos.push([0., 0.5, 0.]); norm.push([cm * up, slope, sm * up]);
-            pos.push([c1 * 0.5, -0.5, s1 * 0.5]); norm.push([c1 * up, slope, s1 * up]);
-            pos.push([c0 * 0.5, -0.5, s0 * 0.5]); norm.push([c0 * up, slope, s0 * up]);
+            pos.push([0., 0.5, 0.]);
+            norm.push([cm * up, slope, sm * up]);
+            pos.push([c1 * 0.5, -0.5, s1 * 0.5]);
+            norm.push([c1 * up, slope, s1 * up]);
+            pos.push([c0 * 0.5, -0.5, s0 * 0.5]);
+            norm.push([c0 * up, slope, s0 * up]);
             idx.extend([v, v + 1, v + 2]);
         }
         Mesh3d::new(pos, idx).unwrap().with_normals(norm).unwrap()
-    }).clone()
+    })
+    .clone()
 }
 fn ring_mesh() -> Mesh3d {
     static RING: OnceLock<Mesh3d> = OnceLock::new();
@@ -95,15 +110,18 @@ fn ring_mesh() -> Mesh3d {
         let (mut pos, mut norm, mut idx) = (vec![], vec![], vec![]);
         for i in 0..=N {
             let (s, c) = (std::f32::consts::TAU * i as f32 / N as f32).sin_cos();
-            pos.push([c, 0.5, s]); norm.push([0., 1., 0.]);
-            pos.push([c * 0.78, 0.5, s * 0.78]); norm.push([0., 1., 0.]);
+            pos.push([c, 0.5, s]);
+            norm.push([0., 1., 0.]);
+            pos.push([c * 0.78, 0.5, s * 0.78]);
+            norm.push([0., 1., 0.]);
         }
         for i in 0..N {
             let a = i * 2;
             idx.extend([a, a + 1, a + 2, a + 2, a + 1, a + 3]);
         }
         Mesh3d::new(pos, idx).unwrap().with_normals(norm).unwrap()
-    }).clone()
+    })
+    .clone()
 }
 pub fn build(
     commands: &[Value],
@@ -165,7 +183,8 @@ pub fn build(
                 if r <= 0. || h <= 0. {
                     continue;
                 }
-                let scale = if kind == "ring3d" { Vec3::new(r, h, r) } else { Vec3::new(r * 2., h, r * 2.) };
+                let scale =
+                    if kind == "ring3d" { Vec3::new(r, h, r) } else { Vec3::new(r * 2., h, r * 2.) };
                 let rot = Quat::from_euler(EulerRot::YXZ, number(&v[7]), number(&v[8]), number(&v[9]));
                 let transform = Mat4::from_scale_rotation_translation(scale, rot, vec3(v, 1));
                 let mesh = match kind {

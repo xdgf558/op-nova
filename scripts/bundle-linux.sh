@@ -6,7 +6,7 @@ version=$(awk -F'"' '/^version = /{print $2;exit}' Cargo.toml)
 cargo build --locked --release
 app=out/linux/op-nova
 mkdir -p "$app/Resources"
-install -m755 target/release/op-nova "$app/op-nova"
+install -m755 "${CARGO_TARGET_DIR:-target}/release/op-nova" "$app/op-nova"
 cp out/players/NovaPlayer{.exe,-linux-x64} "$app/Resources/"
 cp LICENSE THIRD_PARTY_NOTICES.txt assets/nova.png "$app/Resources/"
 cp .deps/op/LICENSE "$app/Resources/LICENSE-OP"
