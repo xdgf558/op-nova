@@ -260,3 +260,38 @@ fn held_descriptors_preserve_edits_before_and_after_commit() -> Result<()> {
     }
     Ok(())
 }
+
+#[test]
+fn aliased_parent_folders_are_detected_before_any_moves() -> Result<()> {
+    for empty in [true, false] {
+        let (_tmp, lib) = project()?;
+        let dir = lib.0.join("content/Room");
+        let other = dir.with_file_name("room");
+        fs::create_dir_all(dir.join("maps"))?;
+        fs::write(dir.join("maps/a.json"), b"target")?;
+        let target = snapshot(&lib, "room")?;
+        fs::rename(&dir, dir.with_file_name("intermediate"))?;
+        fs::rename(dir.with_file_name("intermediate"), &other)?;
+        if empty {
+            fs::remove_file(other.join("maps/a.json"))?;
+        } else {
+            fs::write(other.join("maps/a.json"), b"changed")?;
+        }
+        let aliases = dir.exists();
+        let previous = transfer::project_sources(&lib, false)?;
+        let revision = diff(&lib, &target.id)?.current_revision;
+        let result = restore(&lib, &target.id, &revision);
+        if aliases {
+            assert!(result.is_err());
+            assert_eq!(transfer::project_sources(&lib, false)?, previous);
+            assert_eq!(fs::read_dir(retained(&lib)?)?.count(), 0);
+        } else {
+            result?;
+            assert_eq!(fs::read(dir.join("maps/a.json"))?, b"target");
+            assert!(!other.join("maps/a.json").exists());
+        }
+        assert!(Recovery::load(&lib)?.is_none());
+        check_root(&lib)?;
+    }
+    Ok(())
+}

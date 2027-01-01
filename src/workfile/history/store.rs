@@ -91,6 +91,9 @@ pub(super) fn relative(key: &str) -> Result<PathBuf> {
             );
         }
         path.push(part);
+        if path.parent() == Some(Path::new("scripts")) && part.eq_ignore_ascii_case("main.js") {
+            ensure!(part == "main.js", "Use canonical script entry {SCRIPT}");
+        }
         ensure!(
             path.components().count() <= 33 && transfer::selected(&path, parts.peek().is_some()),
             "Invalid history source {key}"
@@ -180,10 +183,29 @@ impl History {
         let relative = relative(key)?;
         let mut parent = self.lib.0.clone();
         if let Some(rel) = relative.parent() {
-            for part in rel {
+            for (depth, part) in rel.iter().enumerate() {
                 parent.push(part);
                 if create || present(&parent)? {
                     directory(&parent, create)?;
+                    // The scanner normalizes the reserved top-level folders.
+                    // Nested folders keep their on-disk names. An alias would
+                    // be invisible under the requested key during rollback.
+                    if depth > 0 {
+                        let mut exact = false;
+                        for entry in fs::read_dir(parent.parent().context("Missing parent")?)? {
+                            if entry?.file_name() == part {
+                                exact = true;
+                                break;
+                            }
+                        }
+                        ensure!(
+                            exact,
+                            tr_format!(
+                                "文件夹名称拼写冲突，请先核对大小写后重试 · {key}",
+                                "Check the folder name and capitalization before retrying · {key}"
+                            )
+                        );
+                    }
                 }
             }
         }
