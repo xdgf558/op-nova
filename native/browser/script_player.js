@@ -1470,65 +1470,124 @@
   }
 
   // Offline Web Audio Synth + Bundled BGM/SFX Audio Engine
-  function createAudio(audioFiles) {
-    let ctx = null;
-    let bgmEl = null;
-    let curTrack = "";
-    let bgmVol = 0.52;
-    let sfxVol = 0.72;
-    let unlocked = false;
+  function createAudio(audioFiles, scoped) {
+    let ctx = null, bgmEl = null, curTrack = "";
+    let bgmVol = 0.52, sfxVol = 0.72;
+    let unlocked = false, paused = document.hidden, closed = false;
+    const effects = new Set();
+    const gain = v => Math.min(1, Math.max(0, v));
 
-    function ensureCtx() {
-      if (!ctx) {
-        const AC = window.AudioContext || window.webkitAudioContext;
-        if (AC) ctx = new AC();
-      }
-      if (ctx && ctx.state === "suspended") ctx.resume().catch(() => {});
-      return ctx;
+    function file(name) {
+      if (typeof name !== "string" || !Object.prototype.hasOwnProperty.call(audioFiles, name)) return null;
+      const url = audioFiles[name];
+      if (typeof url !== "string") return null;
+      if (url.startsWith("./audio/")) return "./audio/" + encodeURIComponent(url.slice(8));
+      return url;
     }
-
+    function play(el, onFail) {
+      try { el.play().catch(onFail); } catch (_) { onFail(); }
+    }
+    function release(el) {
+      el.onended = el.onerror = null;
+      el.pause();
+      el.removeAttribute("src");
+      el.load();
+    }
+    function forget(voice) {
+      if (!effects.delete(voice)) return;
+      if (voice.el) release(voice.el);
+      else {
+        voice.osc.onended = null;
+        try { voice.osc.stop(); } catch (_) {}
+        voice.osc.disconnect();
+        voice.bus.disconnect();
+      }
+    }
+    function stopEffects() {
+      for (const voice of effects) forget(voice);
+    }
+    function ensureCtx() {
+      if (paused || closed) return null;
+      try {
+        if (!ctx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (AC) ctx = new AC();
+        }
+        if (ctx?.state === "suspended") ctx.resume().catch(() => {});
+        return ctx;
+      } catch (_) { return null; }
+    }
+    function syncMusic() {
+      if (!bgmEl) return;
+      bgmEl.volume = bgmVol;
+      if (!unlocked || paused || closed || bgmVol <= 0.001) {
+        bgmEl.pause();
+      } else if (bgmEl.paused) {
+        play(bgmEl, () => {});
+      }
+    }
     function unlock() {
+      if (closed || paused || document.hidden) return;
       unlocked = true;
       ensureCtx();
-      if (bgmEl && bgmEl.paused && bgmVol > 0.001 && curTrack) {
-        bgmEl.play().catch(() => {});
-      }
+      syncMusic();
     }
-
     function playBgm(track, vol) {
-      if (typeof vol === "number") bgmVol = Math.max(0, Math.min(1, vol));
-      if (!track || bgmVol <= 0.001) {
-        curTrack = track || "";
-        if (bgmEl) { bgmEl.pause(); }
-        return;
+      if (track == null) track = "";
+      if (closed || typeof track !== "string") return false;
+      const url = file(track);
+      if (track && !url) return false;
+      if (Number.isFinite(vol)) bgmVol = gain(vol);
+      if (track !== curTrack) {
+        if (bgmEl) release(bgmEl);
+        bgmEl = null;
+        curTrack = "";
+        if (url) {
+          try {
+            bgmEl = new Audio(url);
+            bgmEl.loop = true;
+            curTrack = track;
+          } catch (_) { return false; }
+        }
       }
-      const url = audioFiles && audioFiles[track];
-      if (!url) return;
-      if (curTrack === track && bgmEl) {
-        bgmEl.volume = bgmVol;
-        if (unlocked && bgmEl.paused) bgmEl.play().catch(() => {});
-        return;
-      }
-      curTrack = track;
-      if (bgmEl) { bgmEl.pause(); bgmEl.src = ""; }
-      bgmEl = new Audio(url);
-      bgmEl.loop = true;
-      bgmEl.volume = bgmVol;
-      if (unlocked) bgmEl.play().catch(() => {});
+      syncMusic();
+      return true;
     }
 
     function playSfx(name, vol, pitch) {
-      const v = (typeof vol === "number" ? vol : 1) * sfxVol;
-      if (v <= 0.005 || !unlocked) return;
+      if (closed || paused || !unlocked || typeof name !== "string" || !name) return false;
+      const v = Number.isFinite(vol) ? gain(vol) : 1;
+      if (v * sfxVol <= 0.001) return false;
+      const p = Number.isFinite(pitch) ? Math.max(0.25, Math.min(4, pitch)) : 1;
+      const url = scoped && file(name);
+      if (scoped && !url && !/^(shot|rail|flame|boom|barrel|kill|pickup|upgrade|odReady|hurt|win|lose|click)$/.test(name)) return false;
+      if (effects.size >= 12) forget(effects.values().next().value);
+      if (url) {
+        try {
+          const el = new Audio(url), voice = {el, volume: v};
+          el.volume = v * sfxVol;
+          el.playbackRate = p;
+          el.preservesPitch = false;
+          effects.add(voice);
+          el.onended = el.onerror = () => forget(voice);
+          play(el, () => forget(voice));
+          return true;
+        } catch (_) { return false; }
+      }
       const ac = ensureCtx();
-      if (!ac) return;
+      if (!ac) return false;
       const now = ac.currentTime;
-      const p = pitch || 1;
+      let voice;
       try {
-        const g = ac.createGain();
-        g.connect(ac.destination);
+        const bus = ac.createGain(), g = ac.createGain();
+        bus.gain.value = sfxVol;
+        bus.connect(ac.destination);
+        g.connect(bus);
         const osc = ac.createOscillator();
         osc.connect(g);
+        voice = {osc, bus};
+        effects.add(voice);
+        osc.onended = () => forget(voice);
         if (name === "shot") {
           osc.type = "sawtooth";
           osc.frequency.setValueAtTime(240 * p, now);
@@ -1592,29 +1651,49 @@
           g.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
           osc.start(now); osc.stop(now + 0.06);
         }
-      } catch (_) {}
+      } catch (_) {
+        if (voice) forget(voice);
+        return false;
+      }
+      return true;
     }
 
-    function setVolumes(bv, sv) {
-      if (typeof bv === "number") {
-        bgmVol = Math.max(0, Math.min(1, bv));
-        if (bgmEl) {
-          bgmEl.volume = bgmVol;
-          if (bgmVol <= 0.001) bgmEl.pause();
-          else if (unlocked && curTrack && bgmEl.paused) bgmEl.play().catch(() => {});
+    function setVolumes(music, sounds) {
+      if (closed) return false;
+      if (Number.isFinite(music)) {
+        bgmVol = gain(music);
+        syncMusic();
+      }
+      if (Number.isFinite(sounds)) {
+        sfxVol = gain(sounds);
+        if (sfxVol <= 0.001) stopEffects();
+        for (const voice of effects) {
+          if (voice.el) voice.el.volume = voice.volume * sfxVol;
+          else voice.bus.gain.value = sfxVol;
         }
       }
-      if (typeof sv === "number") sfxVol = Math.max(0, Math.min(1, sv));
+      return true;
     }
 
+    function pause(value) {
+      if (closed) return;
+      paused = value;
+      if (paused) {
+        stopEffects();
+        if (ctx?.state === "running") ctx.suspend().catch(() => {});
+      } else if (unlocked && ctx) ensureCtx();
+      syncMusic();
+    }
     function stop() {
-      unlocked = false;
+      if (closed) return;
+      closed = true;
+      stopEffects();
       curTrack = "";
-      if (bgmEl) { bgmEl.pause(); bgmEl.removeAttribute("src"); bgmEl = null; }
+      if (bgmEl) { release(bgmEl); bgmEl = null; }
       if (ctx && ctx.state !== "closed") ctx.close().catch(() => {});
       ctx = null;
     }
-    return { unlock, playBgm, playSfx, setVolumes, stop };
+    return { unlock, playBgm, playSfx, setVolumes, pause, stop };
   }
 
   // Safe localStorage + Clipboard helpers
@@ -1873,8 +1952,8 @@
       Object.keys(assets.models || {}).forEach(key => models.get(key));
     }
 
-    const audio = createAudio(assets.audio || {});
     const profile = config.runtime;
+    const audio = createAudio(assets.audio || {}, !!profile);
     const saves = createSaves(profile);
     let result = null;
 
@@ -1979,10 +2058,20 @@
       input.dx = input.dy = 0;
       input.touch.length = 0;
     }
-    window.addEventListener("blur", resetInput);
-    document.addEventListener("visibilitychange", () => {
-      if (document.hidden) resetInput();
+    let blurred = false, away = false;
+    function syncActivity() {
+      const inactive = blurred || away || document.hidden;
+      if (inactive) resetInput();
+      audio.pause(inactive);
+    }
+    window.addEventListener("blur", () => { blurred = true; syncActivity(); });
+    window.addEventListener("focus", () => { blurred = false; syncActivity(); });
+    window.addEventListener("pagehide", event => {
+      away = true;
+      if (event.persisted) syncActivity(); else audio.stop();
     });
+    window.addEventListener("pageshow", () => { away = false; syncActivity(); });
+    document.addEventListener("visibilitychange", syncActivity);
     window.addEventListener("resize", resize);
     if (typeof ResizeObserver !== "undefined") {
       new ResizeObserver(resize).observe(stageWrap);

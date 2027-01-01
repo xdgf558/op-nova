@@ -145,7 +145,7 @@ fn quickjs_supports_scoped_persistent_saves_without_probe_effects() -> Result<()
     assert_eq!(spec.dimension()?, "2D");
     let frame = |profile| -> Result<String> {
         let roles = BTreeMap::from([("__NOVA_PROGRAM__".into(), "role.png".into())]);
-        let m = Machine::play(&spec, &roles, profile)?;
+        let m = Machine::play(&spec, &roles, profile, None)?;
         Ok(m.commands[0][1].as_str().unwrap().into())
     };
     let a = preview("game", 1);

@@ -60,7 +60,7 @@ python3 scripts/check-wechat.py out/expanded
 
 准备 Git、Rust stable 和 Python 3.11 或更新版本。先在 Bash 里运行 `scripts/prepare.sh` 拉取项目锁定的依赖，Windows 可用 Git Bash。直接运行 `cargo run --release --locked` 可以开发编辑器。
 
-本地调试完整导出功能时，在 Linux 上安装 GTK 3 开发包、pkg-config 和 x86-64 MinGW GCC，运行 `scripts/build-players.sh`。将生成的 `out/players` 目录放在目标主机的源码目录下。Apple 芯片 Mac 运行 `scripts/bundle.sh`，Windows x64 安装 MSVC 和 Windows SDK 后运行 `python scripts/bundle-windows.py`，Linux 运行 `scripts/bundle-linux.sh`。
+本地调试完整导出功能时，在 Linux 上安装 GTK 3 开发包、ALSA 开发包（libasound2-dev）、pkg-config 和 x86-64 MinGW GCC，运行 `scripts/build-players.sh`。将生成的 `out/players` 目录放在目标主机的源码目录下。Apple 芯片 Mac 运行 `scripts/bundle.sh`，Windows x64 安装 MSVC 和 Windows SDK 后运行 `python scripts/bundle-windows.py`，Linux 运行 `scripts/bundle-linux.sh`。
 
 ## 发布流程
 

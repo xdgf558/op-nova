@@ -157,7 +157,7 @@ scripts/bundle.sh
 open "out/OP Nova.app"
 ```
 
-Windows 和 Linux 的源码构建步骤见[导出指南](docs/exports.md)。只编译或测试 Rust 代码时，先执行 `scripts/prepare.sh`。已有上游仓库时可设置 `OP_REPO` 和 `JIAN_REPO` 指向本地 Git 仓库。外部精修可通过 `OP_STUDIO_BIN` 指定 OP Studio 可执行文件。
+在 Ubuntu 上从源码构建 0.5 编辑器还需安装 pkg-config 和 libasound2-dev。Windows 和 Linux 的源码构建步骤见[导出指南](docs/exports.md)。只编译或测试 Rust 代码时，先执行 `scripts/prepare.sh`。已有上游仓库时可设置 `OP_REPO` 和 `JIAN_REPO` 指向本地 Git 仓库。外部精修可通过 `OP_STUDIO_BIN` 指定 OP Studio 可执行文件。
 
 ```sh
 cargo test --release --locked

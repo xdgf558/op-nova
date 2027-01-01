@@ -194,7 +194,7 @@ impl Nova {
             self.ensure_loaded(file)?;
         }
         let machine = if let Game::Script { program } = &game {
-            Some(crate::program::Machine::play(program, &art, profile)?)
+            Some(crate::program::Machine::play(program, &art, profile, Some(&self.lib))?)
         } else {
             None
         };

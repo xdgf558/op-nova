@@ -255,6 +255,9 @@ impl Builder {
                 continue;
             };
             let arg = tail[2 + method.len()..].trim_ascii_start();
+            if method == "bgm(" && arg.first() == Some(&b')') {
+                continue;
+            }
             if let Some(&quote @ (b'\'' | b'"')) = arg.first()
                 && let Some(end) = arg[1..].iter().take(255).position(|&b| b == quote)
                 && !arg[1..1 + end].contains(&b'\\')
@@ -266,7 +269,9 @@ impl Builder {
                 }
                 if let Some(path) = self.aliases.get(&(kind, name.into())).cloned() {
                     self.link(from, &path, method.trim_end_matches('('));
-                } else if !matches!(method, "modelReady(" | "imageReady(" | "sfx(") {
+                } else if !(matches!(method, "modelReady(" | "imageReady(")
+                    || (method == "sfx(" && crate::audio::builtin(name)))
+                {
                     self.report("info", "unresolvedLiteral", from, name);
                 }
             } else {

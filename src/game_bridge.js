@@ -64,6 +64,14 @@
             return capabilities.saveVersion>0?(readSlot(k)??null):memStore[k]??null;
         } catch (_) { return null; }
     }
+    const audio=[];
+    const gain=v=>Number.isFinite(v)?Math.min(1,Math.max(0,v)):null;
+    function sound(event) {
+        if (!capabilities.audio || audio.length>=32) return false;
+        if (event.name !== undefined && (typeof event.name!=="string" || event.name.length>180)) return false;
+        audio.push(event);
+        return true;
+    }
     const gfx=Object.freeze({
         capabilities,
         width:W, height:H, isWeb:false, has:role=>art.has(role), ray,
@@ -92,7 +100,12 @@
         poly:(points,color)=>emit("poly",points.slice(0,128),color),
         text:(label,x,y,size=18,color="#ffffff",align="left")=>emit("text",String(label).slice(0,96),x,y,size,color,align),
         sprite:(role,x,y,w,h=w,angle=0)=>emit("sprite",String(role).slice(0,40),x,y,w,h,angle),
-        sfx:()=>{}, bgm:()=>{}, setVolumes:()=>{},
+        sfx:(name,volume,pitch)=>typeof name==="string" && name.length>0 && sound({
+            op:"sfx", name, volume:gain(volume)??1,
+            pitch:Number.isFinite(pitch)?Math.max(0.25,Math.min(4,pitch)):1
+        }),
+        bgm:(name,volume)=>sound({op:"bgm",name:name??"",volume:gain(volume)}),
+        setVolumes:(music,effects)=>sound({op:"volumes",music:gain(music),effects:gain(effects)}),
         save,load,
         copy:()=>false,
         finish:(won,message="")=>{if(!done)done=[!!won,Array.from(String(message).slice(0,100)).slice(0,50).join("")];}
@@ -104,6 +117,8 @@
     return function(dt, keys) {
         output.length=0;
         step(dt,decode(keys),gfx);
-        return encode([output,done]);
+        const result=encode([output,done,audio]);
+        audio.length=0;
+        return result;
     };
 })
