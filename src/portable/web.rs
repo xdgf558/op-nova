@@ -136,9 +136,10 @@ impl super::ScriptPage {
         }
         let errors = if self.scripts.is_empty() { "" } else { SCRIPT_ERRORS };
         writeln!(out, "}};{errors}</script>")?;
+        let game = self.game(true)?;
         let scripts = std::iter::once(("", super::PLAYER))
             .chain(self.scripts.iter().map(|(name, code)| (name.as_str(), code.as_str())))
-            .chain(std::iter::once(("", self.game.as_str())));
+            .chain(std::iter::once(("", game.as_str())));
         for (name, script) in scripts {
             write!(out, r#"<script src="data:text/javascript;charset=utf-8;base64,"#)?;
             encode(script.as_bytes(), &mut out)?;

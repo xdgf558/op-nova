@@ -40,7 +40,11 @@ pub fn launch(lib: Library, smoke: bool, arena: Option<bool>) -> Result<()> {
 }
 pub fn play(lib: Library, smoke: bool) -> Result<()> {
     let mut app = Nova::new(lib)?;
-    app.start_game()?;
+    if smoke {
+        app.probe_game()?;
+    } else {
+        app.start_game()?;
+    }
     run_state(app, smoke)
 }
 pub fn standalone(lib: Library, smoke: bool) -> Result<()> {
@@ -49,7 +53,12 @@ pub fn standalone(lib: Library, smoke: bool) -> Result<()> {
         let data: crate::star_pack::Project =
             serde_json::from_slice(&std::fs::read(state.lib.path("project.json")?)?)?;
         state.entries = state.lib.list()?;
-        state.start_session(data.title, data.game, data.art)?;
+        state.start_session(
+            data.title,
+            data.game,
+            data.art,
+            crate::runtime::Profile::playback(data.runtime, true, smoke),
+        )?;
     } else {
         state.start_survival(false)?;
     }
@@ -751,7 +760,7 @@ pub fn capture(lib: Library, out: &str, small: bool, mode: Option<usize>) -> Res
     if let Some(k) = mode {
         anyhow::ensure!(k <= 8, "无效工作区");
         if k == 8 {
-            studio.start_game()?;
+            studio.probe_game()?;
         } else if k >= 4 {
             studio.show_dispatch(k - 4);
         } else {

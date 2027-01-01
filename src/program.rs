@@ -1,11 +1,12 @@
 //! Each playable project owns an isolated JavaScript context. Only an input
-//! snapshot and a bounded drawing command list cross the runtime boundary.
+//! snapshot, bounded drawing commands and scoped services cross the runtime boundary.
+use crate::runtime::{Profile, Store};
 use anyhow::{Context as _, Result, bail, ensure};
 use rquickjs::{CatchResultExt, Context, Function, Runtime};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{
-    cell::Cell,
+    cell::{Cell, RefCell},
     collections::BTreeMap,
     rc::Rc,
     time::{Duration, Instant},
@@ -96,6 +97,7 @@ impl Input {
 }
 pub struct Machine {
     ctx: Context,
+    profile: Profile,
     deadline: Rc<Cell<Instant>>,
     interrupts: Rc<Cell<usize>>,
     pub commands: Rc<Vec<Value>>,
@@ -111,7 +113,13 @@ fn js_err(err: rquickjs::CaughtError<'_>) -> anyhow::Error {
 }
 impl Machine {
     pub fn new(spec: &Program, art: &BTreeMap<String, String>) -> Result<Self> {
+        Self::play(spec, art, Profile::Probe)
+    }
+    pub fn play(spec: &Program, art: &BTreeMap<String, String>, profile: Profile) -> Result<Self> {
         spec.check()?;
+        let store = Store::new(&profile, &crate::tools::support());
+        let caps = profile.capabilities(&store).to_string();
+        let store = Rc::new(RefCell::new(store));
         let runtime = Runtime::new().map_err(|e| anyhow::anyhow!("{e}"))?;
         runtime.set_memory_limit(48 * 1024 * 1024);
         runtime.set_max_stack_size(384 * 1024);
@@ -127,19 +135,30 @@ impl Machine {
             n > 4096 || (n > 128 && Instant::now() >= limit.get())
         })));
         let ctx = Context::full(&runtime).map_err(|e| anyhow::anyhow!("{e}"))?;
+        let roles = serde_json::to_string(&art.keys().collect::<Vec<_>>())?;
         let source = include_str!("game_bridge.js")
             .replace("__NOVA_W__", &spec.size().0.to_string())
             .replace("__NOVA_H__", &spec.size().1.to_string())
-            .replace("__NOVA_ASSETS__", &serde_json::to_string(&art.keys().collect::<Vec<_>>())?)
             .replace("__NOVA_PROGRAM__", &spec.code);
         ctx.with(|cx| -> Result<()> {
-            let function: Function = cx.eval(source).catch(&cx).map_err(js_err)?;
+            let boot: Function = cx.eval(source).catch(&cx).map_err(js_err)?;
+            let read = store.clone();
+            let load = Function::new(cx.clone(), move |key: String| read.borrow().load(&key))
+                .catch(&cx)
+                .map_err(js_err)?;
+            let save = Function::new(cx.clone(), move |key: String, value: String| {
+                store.borrow_mut().save(key, value)
+            })
+            .catch(&cx)
+            .map_err(js_err)?;
+            let function: Function = boot.call((caps, roles, load, save)).catch(&cx).map_err(js_err)?;
             cx.globals().set("__step", function).catch(&cx).map_err(js_err)?;
             Ok(())
         })?;
         let mut m = Self {
             size: spec.size(),
             ctx,
+            profile,
             deadline,
             interrupts,
             commands: Rc::new(vec![]),
@@ -215,7 +234,8 @@ impl crate::studio::Nova {
         if let Some(s) = &mut self.session
             && let crate::play::Game::Script { program } = &s.game
         {
-            s.machine = Some(Machine::new(program, &s.art)?);
+            let profile = s.machine.as_ref().context("Script runtime unavailable")?.profile.clone();
+            s.machine = Some(Machine::play(program, &s.art, profile)?);
         }
         Ok(())
     }

@@ -29,6 +29,8 @@ pub fn pack(lib: &Library, config: &Config) -> Result<PathBuf> {
 #[derive(serde::Serialize, serde::Deserialize)]
 pub struct Project {
     pub title: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub runtime: Option<crate::runtime::Identity>,
     pub game: crate::play::Game,
     pub art: std::collections::BTreeMap<String, String>,
 }
@@ -38,10 +40,12 @@ pub fn prototype(lib: &Library, plan: crate::design::Plan) -> Result<PathBuf> {
     let title = plan.title;
     let filename = title.chars().filter(|c| c.is_alphanumeric() || *c == '-').take(32).collect::<String>();
     let name = if filename.is_empty() { "Nova Game" } else { &filename };
-    let mut data = Project { title, game, art: crate::project::art(lib)? };
+    let manifest = crate::workfile::manifest(lib)?;
+    let runtime = manifest.as_ref().map(crate::runtime::Identity::from);
+    let mut data = Project { title, runtime, game, art: crate::project::art(lib)? };
     // Only ship artwork referenced by the runtime. Never copy prompts or the workspace.
     let entries = lib.list()?;
-    let workbench = crate::workfile::manifest(lib)?.is_some();
+    let workbench = manifest.is_some();
     data.art.retain(|k, _| {
         crate::project::valid_role(k)
             && (workbench

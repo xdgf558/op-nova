@@ -186,6 +186,7 @@ impl Nova {
         title: String,
         game: Game,
         art: BTreeMap<String, String>,
+        profile: crate::runtime::Profile,
     ) -> Result<()> {
         game.validate(&self.lib)?;
         let board = if matches!(game, Game::World { .. }) { Some(Board::new(&game)?) } else { None };
@@ -193,7 +194,7 @@ impl Nova {
             self.ensure_loaded(file)?;
         }
         let machine = if let Game::Script { program } = &game {
-            Some(crate::program::Machine::new(program, &art)?)
+            Some(crate::program::Machine::play(program, &art, profile)?)
         } else {
             None
         };
@@ -201,12 +202,15 @@ impl Nova {
         Ok(())
     }
     pub fn play_in_editor(&mut self) -> Result<()> {
-        self.start_project(true)
+        self.start_project(true, false)
     }
     pub fn start_game(&mut self) -> Result<()> {
-        self.start_project(false)
+        self.start_project(false, false)
     }
-    fn start_project(&mut self, editor: bool) -> Result<()> {
+    pub fn probe_game(&mut self) -> Result<()> {
+        self.start_project(false, true)
+    }
+    fn start_project(&mut self, editor: bool, dry_run: bool) -> Result<()> {
         ensure!(self.busy.is_none(), "制作中，请在任务结束后运行");
         ensure!(self.composing.is_empty(), "请先确认正在输入的文字");
         self.lib.verify_opened()?;
@@ -230,7 +234,13 @@ impl Nova {
             {
                 self.run_build(crate::package::Action::PlayWeb)?;
             } else {
-                self.start_session(plan.unwrap().title.clone(), game, art(&self.lib)?)?;
+                let id = self.design.active.as_ref().map(|a| crate::runtime::Identity::from(&a.meta));
+                self.start_session(
+                    plan.unwrap().title.clone(),
+                    game,
+                    art(&self.lib)?,
+                    crate::runtime::Profile::playback(id, false, dry_run),
+                )?;
             }
         } else if self.design.active.as_ref().is_some_and(|a| a.meta.runtime == "survival") {
             self.start_survival(false)?;

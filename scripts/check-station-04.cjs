@@ -14,7 +14,7 @@ const parent = fs.mkdtempSync(path.join(os.tmpdir(),"op-nova-station04-"));
 let project;
 const origin = "http://station.test/";
 const shots = process.env.STATION_SHOTS;
-const slot = "opnova.station04.signal";
+let slot = "opnova.station04.signal";
 
 function build() {
   return JSON.parse(execFileSync(bin,["--project",project,"package",'{"target":"web"}'],{
@@ -30,6 +30,18 @@ function sample() {
   for(const name of ["plan.json","web/demo.js","web/scene.js","web.json","game.md","dimension.txt",
                      "content/camp.json","content/bunker.json"]) {
     assert.deepEqual(fs.readFileSync(path.join(project,name)),fs.readFileSync(path.join(root,name)));
+  }
+  if (process.argv.includes("--workbench")) {
+    const copy=path.join(parent,"Migrated station");
+    const cli=(cmd,args)=>JSON.parse(execFileSync(bin,["--project",project,cmd,JSON.stringify(args)],{
+      encoding:"utf8",env:{...process.env,OP_NOVA_HOME:path.join(parent,".home")},
+    }));
+    const meta=cli("project",{op:"upgrade",destination:copy});
+    assert.equal(meta.format,"workbench");
+    project=copy;
+    cli("game",{op:"save",brief:"下一章，不改变游戏",dimension:"2D"});
+    assert.equal(cli("game",{}).draftChanged,true);
+    slot="opnova.05."+meta.manifest.projectId+".release.v1.station."+slot;
   }
   const manifest=path.join(project,"web.json");
   const pack=JSON.parse(fs.readFileSync(manifest));

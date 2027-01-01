@@ -304,7 +304,8 @@ struct ScriptPage {
     scripts: Vec<(String, String)>,
     files: std::collections::BTreeMap<String, PathBuf>,
     assets: Value,
-    game: String,
+    boot: Value,
+    code: String,
     content: Option<String>,
     preview: bool,
     dimension: &'static str,
@@ -391,24 +392,40 @@ fn script_page(lib: &Library, title: &str, program: &crate::program::Program) ->
             cfg["web"]["contentJson"] = Value::String(json.clone());
         }
     }
-    let guard =
-        if scripts.is_empty() { "" } else { "if (!document.getElementById('err-box').hidden) return;\n" };
-    let game_js = format!(
-        "(function(){{\n\"use strict\";\n{guard}window.__OP_NOVA_BOOT__({}, function(g){{\n{}\nreturn frame;\n}});\n}})();\n",
-        serde_json::to_string(&cfg)?,
-        program.code
-    );
+    if let Some(meta) = crate::workfile::manifest(lib)? {
+        cfg["runtime"] = serde_json::to_value(crate::runtime::Identity::from(&meta))?;
+    }
     Ok(ScriptPage {
         head,
         tail,
         scripts,
         files,
         assets,
-        game: game_js,
+        boot: cfg,
+        code: program.code.clone(),
         content,
         preview: manifest.is_some_and(|m| m.preview),
         dimension: dim,
     })
+}
+
+impl ScriptPage {
+    fn game(&self, preview: bool) -> Result<String> {
+        let mut cfg = self.boot.clone();
+        if let Some(runtime) = cfg.get_mut("runtime") {
+            runtime["mode"] = json!(if preview { "preview" } else { "release" });
+        }
+        let guard = if self.scripts.is_empty() {
+            ""
+        } else {
+            "if (!document.getElementById('err-box').hidden) return;\n"
+        };
+        Ok(format!(
+            "(function(){{\n\"use strict\";\n{guard}window.__OP_NOVA_BOOT__({}, function(g){{\n{}\nreturn frame;\n}});\n}})();\n",
+            serde_json::to_string(&cfg)?,
+            self.code
+        ))
+    }
 }
 
 pub fn has_maps(lib: &Library) -> bool {
@@ -491,7 +508,7 @@ pub fn build_script_web(
     }
     fs::write(folder.join("project_assets.js"), assets_js)?;
 
-    fs::write(folder.join("game.js"), &page.game)?;
+    fs::write(folder.join("game.js"), page.game(false)?)?;
 
     let zip = dir.join("Web.zip");
     crate::platform::zip_tree(&folder, &zip)?;

@@ -1607,7 +1607,14 @@
       if (typeof sv === "number") sfxVol = Math.max(0, Math.min(1, sv));
     }
 
-    return { unlock, playBgm, playSfx, setVolumes };
+    function stop() {
+      unlocked = false;
+      curTrack = "";
+      if (bgmEl) { bgmEl.pause(); bgmEl.removeAttribute("src"); bgmEl = null; }
+      if (ctx && ctx.state !== "closed") ctx.close().catch(() => {});
+      ctx = null;
+    }
+    return { unlock, playBgm, playSfx, setVolumes, stop };
   }
 
   // Safe localStorage + Clipboard helpers
@@ -1626,6 +1633,84 @@
     } catch (_) {}
     return memStore[k] != null ? memStore[k] : null;
   }
+  // Project/project-copy and preview/release boundaries are independent of
+  // the hosting origin. Legacy games retain their exact 0.4 storage keys.
+  function createSaves(profile) {
+    if (!profile) {
+      let available;
+      try { available = !!window.localStorage; } catch (_) { available = false; }
+      return {save: safeSave, load: safeLoad, available, stationPrefix: ""};
+    }
+    const {projectId, saveVersion, mode} = profile;
+    if (typeof projectId !== "string" || !/^[a-zA-Z0-9_-]{1,80}$/.test(projectId) || !Number.isSafeInteger(saveVersion) ||
+        saveVersion <= 0 || !["preview", "release"].includes(mode)) {
+      throw new TypeError("Invalid save identity");
+    }
+    const prefix = "opnova.05." + projectId + "." + mode + ".v" + saveVersion + ".";
+    const name = prefix + "script";
+    const bytes = new TextEncoder();
+    const size = text => bytes.encode(text).length;
+    const valid = (k, v) => k.trim() && size(k) <= 128 && typeof v === "string" && size(v) <= 262144;
+    const slots = Object.create(null);
+    let storage, expected = null, available = false;
+    try {
+      storage = window.localStorage;
+      expected = storage.getItem(name);
+      if (expected !== null) {
+        if (size(expected) > 1048576) throw new RangeError("Save too large");
+        const data = JSON.parse(expected);
+        if (!data || typeof data !== "object" || Array.isArray(data) ||
+            Object.keys(data).length > 64 || !Object.entries(data).every(([k,v]) => valid(k, v))) {
+          throw new TypeError("Invalid save data");
+        }
+        Object.assign(slots, data);
+      }
+      available = true;
+    } catch (_) {
+      // Denied storage and damaged data are session-only. Never attempt repair.
+    }
+    function load(key) {
+      try { return slots[String(key)] ?? null; } catch (_) { return null; }
+    }
+    function save(key, value) {
+      try {
+        const k = String(key), v = typeof value === "string" ? value : JSON.stringify(value);
+        if (!valid(k, v) || (!(k in slots) && Object.keys(slots).length >= 64)) return false;
+        const next = JSON.stringify({...slots, [k]: v});
+        if (size(next) > 1048576) return false;
+        slots[k] = v;
+        if (!available || storage.getItem(name) !== expected) return false;
+        if (next !== expected) storage.setItem(name, next);
+        expected = next;
+        return true;
+      } catch (_) { return false; }
+    }
+    return {save, load, available, stationPrefix: prefix + "station."};
+  }
+
+  function showResult(stage, result) {
+    const zh = (navigator.language || "en").toLowerCase().startsWith("zh");
+    const dialog = document.createElement("section");
+    dialog.id = "nova-result";
+    dialog.setAttribute("role", "dialog");
+    dialog.setAttribute("aria-modal", "true");
+    dialog.setAttribute("aria-labelledby", "nova-ending");
+    const panel = document.createElement("div");
+    const title = document.createElement("h2");
+    title.id = "nova-ending";
+    title.textContent = result.won ? (zh ? "挑战成功" : "Victory") : (zh ? "本局结束" : "Game over");
+    const message = document.createElement("p");
+    message.textContent = result.message;
+    const button = document.createElement("button");
+    button.textContent = zh ? "再玩一局" : "Play again";
+    button.onclick = () => window.location.reload();
+    panel.append(title, message, button);
+    dialog.append(panel);
+    stage.append(dialog);
+    button.focus({preventScroll: true});
+    window.dispatchEvent(new CustomEvent("nova:finish", {detail: result}));
+  }
+
   function safeCopy(text) {
     try {
       if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -1789,6 +1874,9 @@
     }
 
     const audio = createAudio(assets.audio || {});
+    const profile = config.runtime;
+    const saves = createSaves(profile);
+    let result = null;
 
     const sides = ["top", "right", "bottom", "left"];
     for (const side of sides) {
@@ -1863,6 +1951,7 @@
       return (e.code || "").toLowerCase();
     }
     window.addEventListener("keydown", (e) => {
+      if (result) return;
       audio.unlock();
       const k = normKey(e);
       if (["up","down","left","right","space","tab"].includes(k)) e.preventDefault();
@@ -1979,14 +2068,21 @@
     if (config.web?.contentJson) {
       try {
         if (!window.OPStation?.create) throw new Error("station.js 未加载");
-        station = window.OPStation.create(JSON.parse(config.web.contentJson), platform.api);
+        station = window.OPStation.create(JSON.parse(config.web.contentJson), platform.api, saves.stationPrefix);
       } catch (e) {
         errBox.hidden = false;
         errBox.textContent = "无法加载 Station 内容包 · " + (e?.message || String(e));
         return;
       }
     }
+    const capabilities = Object.freeze({
+      apiVersion: 1, host: "web", mode: profile?.mode || "legacy", saveVersion: profile?.saveVersion || 0,
+      persistentSaves: saves.available, finish: !!profile, station: !!station,
+      audio: !!(window.AudioContext || window.webkitAudioContext || window.Audio),
+      clipboard: !!navigator.clipboard?.writeText, touch: navigator.maxTouchPoints > 0,
+    });
     const gfx = Object.freeze({
+      capabilities,
       get width() { return W; },
       get height() { return H; },
       get viewport() { return viewport; },
@@ -2024,10 +2120,14 @@
       sfx: (name, vol, pitch) => audio.playSfx(name, vol, pitch),
       bgm: (track, vol) => audio.playBgm(track, vol),
       setVolumes: (bv, sv) => audio.setVolumes(bv, sv),
-      save: safeSave,
-      load: safeLoad,
+      save: saves.save,
+      load: saves.load,
       copy: safeCopy,
-      finish: () => {},
+      finish(won, message = "") {
+        if (profile && !result) {
+          result = Object.freeze({won: !!won, message: Array.from(String(message).slice(0, 100)).slice(0, 50).join("")});
+        }
+      },
     });
 
     let frameFn;
@@ -2035,6 +2135,7 @@
       frameFn = initProgram(gfx);
     } catch (e) {
       errBox.hidden = false;
+      audio.stop();
       errBox.textContent = "游戏脚本初始化异常：\n" + (e && e.stack ? e.stack : String(e));
       return;
     }
@@ -2043,16 +2144,24 @@
     function loop(now) {
       const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
       last = now;
+      if (profile && document.hidden) { requestAnimationFrame(loop); return; }
       output.length = 0;
       try {
         platform.sync();
-        frameFn(dt, input, gfx);
+        if (!result) frameFn(dt, input, gfx);
         r3d.render(output, glCanvas.width, glCanvas.height);
         r2d.render(output, W, H, window.devicePixelRatio || 1);
       } catch (e) {
         errBox.hidden = false;
+        audio.stop();
         errBox.textContent = "运行异常：\n" + (e?.message || String(e));
         console.error(e);
+        return;
+      }
+      if (result) {
+        resetInput();
+        audio.stop();
+        showResult(stageWrap, result);
         return;
       }
       for (const k of Object.keys(input.hit)) delete input.hit[k];

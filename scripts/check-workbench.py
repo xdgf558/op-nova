@@ -1,4 +1,5 @@
 """Exercise the public CLI with independent source, migrated, and build directories."""
+import base64
 import hashlib
 import json
 import os
@@ -150,6 +151,16 @@ def check(tmp):
             with zipfile.ZipFile(info["path"]) as z:
                 assert not z.testzip()
                 assert not set(z.namelist()).intersection({"plan.json", "nova.json", "game.md", "game.json"})
+                if mode == "station":
+                    def profile(source):
+                        js = source.split("window.__OP_NOVA_BOOT__(", 1)[1]
+                        return json.JSONDecoder().raw_decode(js)[0]["runtime"]
+                    identity = dict(projectId=project_id, saveVersion=1)
+                    assert profile(z.read("game.js").decode("utf-8")) == dict(identity, mode="release")
+                    html = Path(info["preview"]).read_text(encoding="utf-8")
+                    data = html.rsplit("base64,", 1)[1].split('"', 1)[0]
+                    assert profile(base64.b64decode(data).decode("utf-8")) == dict(identity, mode="preview")
+                    assert not (tmp / "settings" / "saves").exists()
             if mode in ("2D", "3D"):
                 assert info["dimension"] == mode
         else:

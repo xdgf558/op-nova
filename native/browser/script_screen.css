@@ -62,3 +62,39 @@ html, body {
   white-space: pre-wrap;
   box-shadow: 0 18px 48px rgba(0, 0, 0, 0.6);
 }
+
+#nova-result {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  place-items: center;
+  padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
+           max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  background: rgba(4, 7, 20, 0.72);
+}
+#nova-result > div {
+  display: grid;
+  width: min(100%, 360px);
+  gap: clamp(9px, 3vh, 18px);
+  padding: clamp(16px, 4vh, 28px);
+  text-align: center;
+  background: #1a1c2a;
+  border: 1px solid #434560;
+  border-radius: 16px;
+}
+#nova-result h2 { font-size: clamp(20px, 5vh, 25px); }
+#nova-result p { color: #c7cadd; font-size: 15px; line-height: 1.4; overflow-wrap: anywhere; }
+#nova-result p:empty { display: none; }
+#nova-result button {
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  border-radius: 9px;
+  min-height: 44px;
+  border: 0;
+  color: #fff;
+  cursor: pointer;
+  background: #664bcf;
+}
+#nova-result button:focus-visible { outline: 2px solid #cec4ff; outline-offset: 3px; }
