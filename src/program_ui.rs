@@ -267,34 +267,49 @@ impl Nova {
             )
             .child(controls);
         if m.paused || m.end.is_some() {
+            let language = m.end.as_ref().and_then(|result| result.language.as_deref());
+            let label = |zh: &'static str, en: &'static str| match language {
+                Some("zh") => zh,
+                Some("en") => en,
+                _ => tr(zh, en),
+            };
             let (headline, note) = match &m.end {
-                Some((ok, msg)) => (
-                    if *ok {
-                        tr("目标达成", "Objective complete")
+                Some(result) => (
+                    if result.won {
+                        label("目标达成", "Objective complete")
                     } else {
-                        tr("本局结束", "Game over")
+                        label("本局结束", "Game over")
                     },
-                    msg.as_str(),
+                    result.message.as_str(),
                 ),
                 None => (tr("已暂停", "Paused"), program.goal.as_str()),
             };
             let mut panel = glass(v_flex().w(530.).p(32.).gap(17.).items_center(), 0.98)
                 .child(txt(headline, 26., INK, 700))
-                .child(txt(short(note, 32), 14., 0xe0d9ff, 550))
-                .child(line(458.));
-            for span in design_ui::wrap(&program.controls, 32.).into_iter().take(4) {
-                panel = panel.child(txt(&program.controls[span], 14., 0xc2c9dc, 460));
+                .child(txt(short(note, 32), 14., 0xe0d9ff, 550));
+            if language.is_none() {
+                // Legacy controls have one static language. They remain on pause.
+                panel = panel.child(line(458.));
+                for span in design_ui::wrap(&program.controls, 32.).into_iter().take(4) {
+                    panel = panel.child(txt(&program.controls[span], 14., 0xc2c9dc, 460));
+                }
             }
-            let resume = chip(165., 41., PRIMARY).child(ico(PLAY, 16., INK)).child(txt(
-                if m.end.is_some() {
-                    tr("再玩一局", "Play again")
-                } else {
-                    tr("继续游戏", "Resume")
-                },
-                14.,
-                INK,
-                630,
-            ));
+            let session_only =
+                m.end.as_ref().and_then(|result| result.restart) == Some(crate::program::Restart::Session);
+            let resume = chip(if session_only { 230. } else { 165. }, 41., PRIMARY)
+                .child(ico(PLAY, 16., INK))
+                .child(txt(
+                    if session_only {
+                        label("重玩（不保存）", "Play again (unsaved)")
+                    } else if m.end.is_some() {
+                        label("再玩一局", "Play again")
+                    } else {
+                        tr("继续游戏", "Resume")
+                    },
+                    14.,
+                    INK,
+                    630,
+                ));
             panel = panel.child(action(resume, v, "resume-script", |s| {
                 if let Some(m) = s.machine_mut()
                     && m.end.is_none()

@@ -10,6 +10,33 @@ use crate::{
 use anyhow::{Result, ensure};
 use std::{fs, path::Path, time::Instant};
 
+pub fn harbor(lib: &Library) -> Result<crate::play::Game> {
+    let goal = tr("在 12 次行动内赚取 90 枚金币", "Earn 90 coins in 12 moves.");
+    let controls = tr(
+        "点货物补货，点委托交付。1–3 补货，Q/W/E 交付，左右键翻页，U 撤销。",
+        "Tap goods to restock or orders to ship. Keys 1–3, Q/W/E, arrows for pages, U to undo.",
+    );
+    let mut code = include_str!("../examples/harbor-shift/main.js").to_owned();
+    if crate::i18n::english() {
+        code = code.replacen("const LANGUAGE = \"zh\";", "const LANGUAGE = \"en\";", 1);
+    }
+    let program = crate::program::Program {
+        portrait: false,
+        goal: goal.into(),
+        controls: controls.into(),
+        systems: vec![tr("港口仓库", "Inventory").into(), tr("海运委托", "Shipping orders").into()],
+        code,
+    };
+    design::change_dimension(lib, "2D")?;
+    fs::write(lib.0.join(design::BRIEF), format!("{goal}\n{controls}"))?;
+    fs::write(lib.0.join("web.json"), include_bytes!("../examples/harbor-shift/web.json"))?;
+    let audio = lib.0.join("audio");
+    fs::create_dir_all(&audio)?;
+    fs::write(audio.join("load.wav"), include_bytes!("../examples/harbor-shift/audio/load.wav"))?;
+    fs::write(audio.join("ship.wav"), include_bytes!("../examples/harbor-shift/audio/ship.wav"))?;
+    Ok(crate::play::Game::Script { program })
+}
+
 /// Extract the editable Web sample from an installed binary, without Node or a checkout.
 pub fn station(parent: &Path) -> Result<Library> {
     fs::create_dir_all(parent)?;

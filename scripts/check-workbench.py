@@ -42,6 +42,43 @@ def check(tmp):
     before = snapshot(ordinary)
     call(ordinary, "project", dict(op="backup", destination=str(missing)), fail=True)
     assert not missing.exists() and snapshot(ordinary) == before
+    # A new 0.5 project has a single editable script. A fresh duplicate
+    # can preview, build, edit and restore without an accompanying draft.
+    harbor = tmp / "Harbor"
+    fresh = call(harbor, "project", dict(op="create", template="harbor"))
+    assert fresh["kind"] == "script" and fresh["manifest"]["dimension"] == "2D"
+    assert not fresh["draftChanged"] and not (harbor / "plan.json").exists()
+    duplicate = tmp / "new-harbor"
+    copied = call(harbor, "project", dict(op="duplicate", destination=str(duplicate)))
+    assert copied["manifest"]["projectId"] != fresh["manifest"]["projectId"]
+
+    def harbor_project(**kw):
+        return call(duplicate, "project", kw)
+
+    catalog = harbor_project(op="index")
+    assert not catalog["issues"]
+    script = next(f for f in catalog["files"] if f["path"] == "scripts/main.js")
+    assert {f["path"] for f in script["dependencies"]} == {"audio/load.wav", "audio/ship.wav"}
+    saved = harbor_project(op="snapshot", note="First shift")["id"]
+    entry = duplicate / "scripts/main.js"
+    original = entry.read_bytes()
+    edit = original.replace(b"GOAL = 90", b"GOAL = 80")
+    assert edit != original
+    entry.write_bytes(edit)
+    preview = Path(call(duplicate, "preview")["path"])
+    info = call(duplicate, "package", {"target": "web"})
+    assert preview.read_bytes() == Path(info["preview"]).read_bytes()
+    verify = dict(op="verifyBuild", id=info["build"]["id"])
+    assert harbor_project(**verify)["verified"]
+    with zipfile.ZipFile(info["path"]) as z:
+        assert not z.testzip() and edit in z.read("game.js")
+        for key in ("audio/load.wav", "audio/ship.wav"):
+            assert (harbor / key).read_bytes() == z.read(key)
+    revision = harbor_project(op="diff", snapshot=saved)["currentRevision"]
+    harbor_project(op="restore", snapshot=saved, expectedRevision=revision)
+    assert original == entry.read_bytes() == (harbor / "scripts/main.js").read_bytes()
+    assert harbor_project(**verify)["verified"]
+    print("Harbor Shift source, editable duplicate, preview, build and restore passed", flush=True)
     seen = set()
     kinds = dict(station="script", gallery="gallery", survival="survival",
                  blank="empty", **{"2D": "battle", "3D": "battle"})
