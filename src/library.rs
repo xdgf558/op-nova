@@ -133,6 +133,12 @@ pub(crate) fn validate_image(data: &[u8]) -> Result<&'static str> {
 impl Library {
     pub fn open(dir: &Path, seed: bool) -> Result<Self> {
         fs::create_dir_all(dir)?;
+        Self::open_dir(dir, seed, None)
+    }
+    pub fn existing(dir: &Path, folder: &str, id: Option<&str>) -> Result<Self> {
+        Self::open_dir(dir, false, Some((folder, id)))
+    }
+    fn open_dir(dir: &Path, seed: bool, expected: Option<(&str, Option<&str>)>) -> Result<Self> {
         #[cfg(windows)]
         let lib = Self(dunce::canonicalize(dir)?);
         #[cfg(not(windows))]
@@ -141,7 +147,12 @@ impl Library {
         if crate::workfile::present(&lib.0.join("nova.json"))? {
             crate::workfile::active(&lib)?;
         }
-        let _lock = lib.lock()?;
+        let _lock = if let Some((folder, id)) = expected {
+            ensure!(lib.0 == dir, "Project path changed");
+            lib.lock_current(folder, id)?
+        } else {
+            lib.lock()?
+        };
         if !lib.0.join(".forge").exists() {
             if seed && !lib.0.join("nova.json").exists() && lib.list()?.is_empty() {
                 for (name, model) in [
@@ -165,12 +176,24 @@ impl Library {
         }
         Ok(lib)
     }
-    pub(crate) fn lock(&self) -> Result<fs::File> {
-        let f = fs::OpenOptions::new()
+    fn lock_file(&self) -> Result<fs::File> {
+        Ok(fs::OpenOptions::new()
             .create(true)
             .truncate(false)
             .write(true)
-            .open(self.0.join(".forge.lock"))?;
+            .open(self.0.join(".forge.lock"))?)
+    }
+    pub(crate) fn lock_current(&self, folder: &str, id: Option<&str>) -> Result<fs::File> {
+        // Never stall the project center on another editor. The lock may
+        // belong to an earlier folder at this path, so verify on both sides.
+        crate::workfile::verify_identity(self, folder, id)?;
+        let f = self.lock_file()?;
+        f.try_lock().context(tr("工程正被占用，请稍后重试", "Project busy. Try again."))?;
+        crate::workfile::verify_identity(self, folder, id)?;
+        Ok(f)
+    }
+    pub(crate) fn lock(&self) -> Result<fs::File> {
+        let f = self.lock_file()?;
         f.lock()?;
         Ok(f)
     }

@@ -285,3 +285,74 @@ fn damaged_battle_cannot_leave_a_published_directory() -> Result<()> {
     assert_eq!(result["kind"], "battle");
     Ok(())
 }
+
+#[test]
+fn only_recognized_projects_and_complete_web_dependencies_can_be_copied() -> Result<()> {
+    let tmp = Temp::new()?;
+    let bad = Library(tmp.0.join("notes"));
+    fs::create_dir(&bad.0)?;
+    fs::write(bad.0.join("notes.txt"), "unrelated")?;
+    let dest = tmp.0.join("copy");
+    assert_eq!(inspect(&bad)?["format"], "unknown");
+    assert!(manage::copy(&bad, &dest, "backup", None).is_err());
+    assert!(!dest.exists() && !bad.0.join(".forge").exists());
+    let lib = Library(tmp.0.join("bunker"));
+    manage::create(&lib.0, "station", None)?;
+    let web = lib.0.join("web.json");
+    let mut doc: Value = serde_json::from_slice(&fs::read(&web)?)?;
+    for (key, folder, name) in [("scripts", "web", "scene.js"), ("content", "content", "camp.json")] {
+        let excluded = lib.0.join(folder).join("Builds");
+        fs::create_dir(&excluded)?;
+        let file = lib.0.join(folder).join(name);
+        let moved = excluded.join(name);
+        fs::rename(&file, &moved)?;
+        doc[key][0] = json!(format!("Builds/{name}"));
+        fs::write(&web, doc.to_string())?;
+        assert!(crate::portable::has_content(&lib)?);
+        for op in ["backup", "duplicate"] {
+            let err = manage::copy(&lib, &dest, op, None).unwrap_err();
+            assert!(format!("{err:#}").contains(name) && !dest.exists(), "{err:#}");
+        }
+        fs::rename(&moved, &file)?;
+        doc[key][0] = json!(name);
+    }
+    Ok(())
+}
+
+#[test]
+fn open_and_rename_refuse_a_busy_project_and_its_same_id_replacement() -> Result<()> {
+    let tmp = Temp::new()?;
+    let lib = Library(tmp.0.join("A"));
+    let backup = tmp.0.join("B");
+    let report = manage::create(&lib.0, "blank", Some("A"))?;
+    let id = report["manifest"]["projectId"].as_str();
+    let folder = directory_id(&lib.0)?;
+    manage::copy(&lib, &backup, "backup", None)?;
+    let locked = lib.lock()?;
+    std::thread::scope(|scope| -> Result<()> {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let source = &lib;
+        let key = &folder;
+        scope.spawn(move || {
+            let refused = Library::existing(&source.0, key, id).is_err()
+                && manage::rename(source, "new name", id, Some(key)).is_err();
+            let _ = tx.send(refused);
+        });
+        let result = rx.recv_timeout(std::time::Duration::from_secs(5));
+        drop(locked);
+        assert!(result?, "A busy project must be refused immediately");
+        Ok(())
+    })?;
+    fs::rename(&lib.0, tmp.0.join("moved"))?;
+    fs::rename(&backup, &lib.0)?;
+    assert_ne!(directory_id(&lib.0)?, folder);
+    assert_eq!(inspect(&lib)?["manifest"], report["manifest"]);
+    assert!(Library::existing(&lib.0, &folder, id).is_err());
+    assert!(manage::rename(&lib, "new name", id, Some(&folder)).is_err());
+    assert_eq!(inspect(&lib)?["manifest"], report["manifest"]);
+    assert!(!lib.0.join(".forge.lock").exists());
+    let current = directory_id(&lib.0)?;
+    assert!(Library::existing(&lib.0, &current, Some("replaced")).is_err());
+    assert!(Library::existing(&lib.0, &current, id).is_ok());
+    Ok(())
+}

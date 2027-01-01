@@ -8,6 +8,8 @@ use anyhow::Result;
 use jian_ui::prelude::*;
 use serde_json::json;
 use std::process::Command;
+#[path = "center_ui.rs"]
+mod center_ui;
 #[path = "combat_ui.rs"]
 mod combat_ui;
 #[path = "composer.rs"]
@@ -151,6 +153,9 @@ fn action(
         .active(|a| a.opacity(0.78))
         .on_click(move |_, _, app| {
             state.update(app, |s, cx| {
+                if s.center.as_ref().is_some_and(|c| c.worker.is_some()) {
+                    return;
+                }
                 s.typing = false;
                 s.select_all = false;
                 s.menu = None;
@@ -217,7 +222,9 @@ fn short(s: &str, n: usize) -> String {
 }
 impl Nova {
     fn bar(&self, v: &Entity<Self>, w: f32) -> Div {
-        let folder = if self.default_project {
+        let folder = if let Some(active) = &self.design.active {
+            std::borrow::Cow::Borrowed(active.meta.name.as_str())
+        } else if self.default_project {
             tr("设计实验室", "Design Lab").into()
         } else {
             self.lib.0.file_name().unwrap_or_default().to_string_lossy()
@@ -753,6 +760,9 @@ impl Render for Nova {
     fn render(&mut self, win: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let v = cx.entity();
         let (w, h) = win.viewport_size();
+        if self.center.is_some() {
+            return self.center_screen(&v, w, h);
+        }
         if let Some(session) = &self.session {
             return self.play_screen(&v, w, h, session);
         }

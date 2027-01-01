@@ -1,5 +1,8 @@
 //! The opt-in workbench format. Reading an active game never executes project JS,
 //! reads credentials, writes a lock, or infers gameplay from a changed brief.
+mod identity;
+pub mod manage;
+pub(crate) use identity::{directory_id, verify_identity};
 #[cfg(test)]
 mod tests;
 mod transfer;
@@ -334,14 +337,25 @@ pub fn command(path: &Path, args: &Value) -> Result<Value> {
         args.is_object() && args.get("op").is_none_or(Value::is_string),
         "Expected a project operation"
     );
+    for key in ["name", "template", "destination", "projectId"] {
+        ensure!(args.get(key).is_none_or(Value::is_string), "Expected string for {key}");
+    }
+    if args["op"] == "create" {
+        return manage::create(path, args["template"].as_str().unwrap_or("blank"), args["name"].as_str());
+    }
     let lib = Library(canonical(path)?);
     ensure!(lib.0.is_dir(), "Expected a project folder");
     match args["op"].as_str().unwrap_or("inspect") {
         "inspect" => inspect(&lib),
-        "upgrade" => {
+        "rename" => manage::rename(
+            &lib,
+            args["name"].as_str().context("Missing name")?,
+            args["projectId"].as_str(),
+            None,
+        ),
+        "upgrade" | "duplicate" | "backup" => {
             let dest = Path::new(args["destination"].as_str().context("Missing destination")?);
-            let (_, report) = transfer::upgrade(&lib, dest)?;
-            Ok(report)
+            manage::copy(&lib, dest, args["op"].as_str().unwrap(), args["name"].as_str())
         }
         _ => bail!("Unknown project operation"),
     }

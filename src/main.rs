@@ -7,6 +7,7 @@ mod api;
 mod art;
 mod backdrop;
 mod battle;
+mod center;
 mod demo;
 mod design;
 mod desktop;
@@ -57,7 +58,8 @@ fn main() -> Result<()> {
         return desktop::standalone(Library(dir), args.iter().any(|v| v == "--smoke-test"));
     }
     let mut root = default_dir();
-    if args.first().is_some_and(|a| a == "--project") {
+    let explicit = args.first().is_some_and(|a| a == "--project");
+    if explicit {
         anyhow::ensure!(args.len() > 1, "缺少项目路径");
         root = args[1].clone().into();
         args.drain(..2);
@@ -91,6 +93,9 @@ fn main() -> Result<()> {
         };
         println!("{}", serde_json::json!({"project":sample.0}));
         return Ok(());
+    }
+    if command == "gui" && !explicit {
+        return desktop::landing(args.iter().any(|a| a == "--smoke-test"));
     }
     let lib = Library::open(&root, root == default_dir() || command == "init")?;
     match command {

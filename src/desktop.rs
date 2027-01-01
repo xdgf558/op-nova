@@ -14,12 +14,20 @@ use winit::{
     window::{Window, WindowId},
 };
 
+pub fn landing(smoke: bool) -> Result<()> {
+    let mut s = Nova::landing()?;
+    s.updater.init(!smoke);
+    run_state(s, smoke)
+}
 pub fn run(lib: Library, smoke: bool) -> Result<()> {
     launch(lib, smoke, None)
 }
 pub fn launch(lib: Library, smoke: bool, arena: Option<bool>) -> Result<()> {
     let mut state = Nova::new(lib)?;
     state.updater.init(!smoke && arena.is_none());
+    if !smoke && arena.is_none() {
+        state.remember_project();
+    }
     if let Some(auto) = arena {
         state.start_survival(auto)?;
     }
@@ -62,6 +70,10 @@ fn run_state(state: Nova, smoke: bool) -> Result<()> {
     EventLoop::new()?.run_app(&mut desktop)?;
     if let (Some(h), Some(v)) = (&mut desktop.host, &desktop.view) {
         h.update_entity(v, |s, _| -> Result<()> {
+            // A window close must let the staged operation commit or clean up.
+            if let Some(worker) = s.center.as_mut().and_then(|c| c.worker.take()) {
+                worker.recv()??;
+            }
             if s.busy.is_none() && (s.updater.restart || s.updater.automatic) {
                 s.updater.handoff(&s.lib.0)?;
             }
@@ -88,6 +100,9 @@ struct Desktop {
     retry_frame: Option<Instant>,
 }
 pub(crate) fn key(s: &mut Nova, key: &Key, text: Option<&str>, mods: ModifiersState) -> Result<()> {
+    if s.center.is_some() {
+        return s.center_key(key, text, mods);
+    }
     if *key == Key::Named(NamedKey::Escape) && (s.session.is_some() || s.return_mode.is_some()) {
         return s.stop_game();
     }
@@ -594,7 +609,7 @@ impl ApplicationHandler for Desktop {
                 host.scroll_wheel(self.cursor, 0., -y, mods);
             }
             WindowEvent::DroppedFile(path) => host.update_entity(view, |s, cx| {
-                if s.session.is_some() || s.return_mode.is_some() {
+                if s.center.is_some() || s.session.is_some() || s.return_mode.is_some() {
                     return;
                 }
                 let r = if s.mode == 0 && s.design.editing && crate::references::accepted(&path) {
