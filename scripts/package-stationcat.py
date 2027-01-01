@@ -122,6 +122,7 @@ def build_mac(source, work, dist, version, players):
         check(digest(contents / "Resources" / name) == digest(players / name), "Player mismatch")
     return exe, env
 
+
 def include_editors(editors, dist, version, revision):
     def compare_resource(system, name, other):
         local = (dist / APP / "Contents/Resources" / name).read_bytes()
@@ -173,7 +174,7 @@ def samples(exe, env, work, dist, version):
                                            env=env, cwd=work, timeout=120)
             return json.loads(data)
 
-        call(op="create", template=template)
+        call(op="create", template=template, name=title)
         pre = call(op="preflight")
         result = call("package", target="web", projectId=pre["projectId"],
                       expectedRevision=pre["revision"])
@@ -194,7 +195,9 @@ def samples(exe, env, work, dist, version):
         call(op="backup", destination=str(copy))
         saved = json.loads(subprocess.check_output(
             [exe, "--project", copy, "project", '{"op":"preflight"}'], env=env, cwd=work, timeout=120))
-        check(saved["sourceHash"] == pre["sourceHash"], "Sample backup mismatch")
+        manifest = json.loads((copy / "nova.json").read_bytes())
+        check(saved["sourceHash"] == pre["sourceHash"] and saved["projectId"] == pre["projectId"]
+              and manifest["name"] == title, "Sample backup mismatch")
     archive(examples, dist / "可编辑示例.zip")
 
 

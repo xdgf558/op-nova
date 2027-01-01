@@ -200,6 +200,8 @@ op-nova --project "新版工作副本" game '{"op":"get"}'
 
 要在 Apple 芯片 Mac 上生成带提交记录的完整交付目录，需要正式三段式版本号、已提交的 Git 工作区、Python 3.9 以上、Xcode、Rust 和同版本的两个原生播放器。把可信 CI 的 `native-players` 解压到 `out/players`，其中应直接包含 `NovaPlayer.exe` 和 `NovaPlayer-linux-x64`。也可以在配置好的 Linux 构建机上运行 `scripts/build-players.sh` 准备这两个文件。
 
+如需在外置盘上编译，请先确认磁盘已挂载，将 `TMPDIR` 设为盘上已存在、可写的缓存子目录并导出。脚本会在该目录下为本次编译单独设置 `CARGO_TARGET_DIR`，结束时清理临时副本。
+
 ```sh
 python3 scripts/package-stationcat.py out/StationCat-local
 ```
