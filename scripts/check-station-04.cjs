@@ -33,10 +33,19 @@ function sample() {
   }
   const manifest=path.join(project,"web.json");
   const pack=JSON.parse(fs.readFileSync(manifest));
+  const preview=(...args)=>JSON.parse(execFileSync(bin,["--project",project,"preview",...args],{
+    encoding:"utf8",env:{...process.env,OP_NOVA_HOME:path.join(parent,".home")},
+  })).path;
+  const play=preview(), editor=preview("map");
+  assert.equal(play,path.join(project,".forge","Preview.html"));
+  assert.equal(editor,path.join(project,".forge","StationMap.html"));
+  assert(!fs.existsSync(path.join(project,"Builds")));
   fs.writeFileSync(manifest,JSON.stringify({...pack,content:["camp.json"]}));
   assert.throws(build, error => error.stderr.includes("bunker4"));
   fs.writeFileSync(manifest,JSON.stringify(pack));
   const game=build();
+  assert.deepEqual(fs.readFileSync(play),fs.readFileSync(game.preview));
+  assert.deepEqual(fs.readFileSync(editor),fs.readFileSync(game.mapEditor));
   assert(fs.existsSync(game.mapEditor));
   assert(!fs.existsSync(path.join(game.folder,"StationMap.html")));
   const html=fs.readFileSync(path.join(game.folder,"index.html"),"utf8");

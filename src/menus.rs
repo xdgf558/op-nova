@@ -1,5 +1,6 @@
 use super::*;
 use crate::i18n::{self, Language};
+use anyhow::Context;
 
 impl Nova {
     fn choices(&self, m: Menu) -> (&'static str, Vec<String>, Option<usize>) {
@@ -113,6 +114,7 @@ impl Nova {
                     tr("回到设计实验室", "Return to Design Lab"),
                     "Language / 语言",
                     tr("软件更新…", "Software update…"),
+                    tr("打开示例 · 四号地堡", "Open Bunker Four"),
                 ]),
                 None,
             ),
@@ -162,24 +164,17 @@ impl Nova {
                 ]),
                 None,
             ),
-            Menu::Package if self.nonbattle() => (
-                tr("打包当前游戏", "Build current game"),
-                labels(&[match std::env::consts::OS {
-                    "macos" => "macOS / Apple 芯片 .app",
-                    "windows" => "Windows / 本机 .zip",
-                    _ => "Linux / 本机 .zip",
-                }]),
-                None,
-            ),
             Menu::Package => (
-                if self.lib.0.join(crate::battle::LIVE).exists()
+                if self.nonbattle() {
+                    tr("试玩与打包", "Play and build")
+                } else if self.lib.0.join(crate::battle::LIVE).exists()
                     || self.design.plan.as_ref().is_some_and(|p| p.game.is_some())
                 {
                     tr("打包应用 · 战斗关卡", "Build game")
                 } else {
                     tr("打包应用 · 交互式作品集", "Build interactive gallery")
                 },
-                labels(&crate::package::labels()),
+                self.build_menu.iter().map(|a| a.label().to_owned()).collect(),
                 None,
             ),
             Menu::Developer => (
@@ -236,7 +231,12 @@ impl Nova {
                     crate::platform::edit(file)?;
                 }
             }
-            Menu::Package => self.package(i)?,
+            Menu::Package => {
+                let changed = tr("打包选项已变更，请重新打开", "Build options changed. Reopen the menu.");
+                let action = self.build_menu.get(i).copied().context(changed)?;
+                anyhow::ensure!(self.build_actions().get(i) == Some(&action), changed);
+                self.run_build(action)?;
+            }
             Menu::Background => {
                 let name = if i == 0 {
                     String::new()
@@ -345,6 +345,7 @@ impl Nova {
                 1 => show(&self.lib.0)?,
                 2 => self.start_survival(false)?,
                 3 => self.open_demo()?,
+                7 => self.open_station_demo()?,
                 5 => self.open_menu(Menu::Language),
                 6 => {
                     self.open_menu(Menu::Updates);
@@ -452,6 +453,7 @@ impl Nova {
                     "M4 11l8-7 8 7v9h-6v-6h-4v6H4z",
                     GLOBE,
                     ROTATE,
+                    PLAY,
                 ][i];
                 label = label.child(ico(glyph, 16., 0xb6bed5));
             }

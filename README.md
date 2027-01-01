@@ -16,7 +16,7 @@
   <a href="LICENSE"><img alt="MIT" src="https://img.shields.io/badge/license-MIT-29aa92"></a>
 </p>
 
-**站猫分支 0.4.0-stationcat.1** · [试玩四号地堡，编辑地图和接入存档迁移](docs/station-04.md) · [Web 渲染、离线预览与 Toy 适配](docs/station-web.md)。新版支持可组合的配置包、角色行为和地图工坊。下方下载链接指向上游发行版。
+**站猫工作台 0.5 开发版** · [从桌面打开四号地堡、按 F5 试玩和打包](docs/station-05.md) · [内容包、地图工坊与存档迁移](docs/station-04.md) · [Web 渲染与 Toy 适配](docs/station-web.md)。下方下载链接指向上游发行版。
 
 ![在引擎内试玩《星潮突围》](docs/screenshots/survival.jpg)
 

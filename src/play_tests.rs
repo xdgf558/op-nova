@@ -12,6 +12,45 @@ use winit::keyboard::{Key, ModifiersState, NamedKey};
 fn folder() -> Library {
     Library::open(&std::env::temp_dir().join(format!("nova-play-{}", stamp())), false).unwrap()
 }
+
+#[test]
+fn f5_uses_web_for_scripts_with_a_manifest_and_keeps_last_good_preview() -> Result<()> {
+    use crate::package::Action::*;
+    let parent = folder();
+    let lib = crate::demo::station(&parent.0)?;
+    let mut editor = Nova::new(lib.clone())?;
+    assert_eq!(editor.build_actions(), [PlayWeb, Export("web"), EditMaps]);
+    let original = fs::read(lib.0.join("web.json"))?;
+    let mut config: serde_json::Value = serde_json::from_slice(&original)?;
+    config["preview"] = false.into();
+    fs::write(lib.0.join("web.json"), config.to_string())?;
+    let play = |editor: &mut Nova| -> Result<serde_json::Value> {
+        crate::desktop::key(editor, &Key::Named(NamedKey::F5), None, ModifiersState::empty())?;
+        assert!(editor.session.is_none());
+        let (rx, _) = editor.busy.take().expect("F5 must queue a Web preview");
+        rx.recv_timeout(std::time::Duration::from_secs(10))?
+    };
+    let result = play(&mut editor)?;
+    let page = lib.0.join(".forge/Preview.html");
+    assert_eq!(result["playPage"], serde_json::json!(page));
+    let before = fs::read(&page)?;
+    assert!(!lib.0.join("Builds").exists());
+    fs::write(lib.0.join("web.json"), "{")?;
+    assert!(play(&mut editor).is_err());
+    assert_eq!(fs::read(&page)?, before);
+    fs::write(lib.0.join("web.json"), original)?;
+    fs::write(lib.0.join("web/demo.js"), "function stationDemo() {}")?;
+    play(&mut editor)?;
+    assert_ne!(fs::read(&page)?, before);
+    assert!(!lib.0.join("Builds").exists());
+    fs::remove_file(lib.0.join("web.json"))?;
+    assert_eq!(editor.build_actions(), [PlayWeb, Export("web"), Desktop]);
+    crate::desktop::key(&mut editor, &Key::Named(NamedKey::F5), None, ModifiersState::empty())?;
+    assert!(editor.session.is_some() && editor.busy.is_none());
+    fs::remove_dir_all(parent.0)?;
+    Ok(())
+}
+
 fn map(mode: Mode, rows: &[&str], limit: usize) -> Game {
     Game::World {
         mode,

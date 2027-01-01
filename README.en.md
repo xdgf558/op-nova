@@ -9,7 +9,7 @@
   <a href="LICENSE"><img alt="MIT" src="https://img.shields.io/badge/license-MIT-29aa92"></a>
 </p>
 
-**StationCat 0.4.0-stationcat.1** adds optional linked Web content packs, an offline map editor, actor behaviors and save migration. Run `op-nova --project . demo station` to extract a playable example, then package its Web target. See the [StationCat guide](docs/station-04.md) in Chinese. Download links below refer to upstream builds.
+**StationCat 0.5 development build** · Select **Project → Open Bunker Four**, then press **F5** to play in your browser. Choose **Build** to open the offline map editor or export a Web ZIP. Use `op-nova --project DIR preview` or `preview map` to write just the HTML page. See [the workbench guide](docs/station-05.md) and [content packs and saves](docs/station-04.md) in Chinese. Download links below refer to upstream builds.
 
 ![OP Nova's English start screen](docs/screenshots/start-en.png)
 

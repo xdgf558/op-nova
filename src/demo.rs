@@ -105,6 +105,17 @@ impl Replay {
     }
 }
 impl Nova {
+    pub fn open_station_demo(&mut self) -> Result<()> {
+        ensure!(self.busy.is_none(), tr("请等待当前任务结束", "Wait for the current task to finish"));
+        let parent = library::default_dir().parent().unwrap().join(tr("示例", "Examples"));
+        self.switch_project(station(&parent)?)?;
+        self.note(tr(
+            "四号地堡 · 按 F5 试玩，点打包打开地图工坊",
+            "Bunker Four · F5 to play, Build to edit maps",
+        ));
+        Ok(())
+    }
+
     pub fn open_demo(&mut self) -> Result<()> {
         ensure!(self.busy.is_none(), tr("请等待当前任务结束", "Wait for the current task to finish"));
         let parent = library::default_dir().parent().unwrap().join(tr("示例", "Examples"));

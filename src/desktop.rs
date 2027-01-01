@@ -120,7 +120,7 @@ pub(crate) fn key(s: &mut Nova, key: &Key, text: Option<&str>, mods: ModifiersSt
         return Ok(());
     }
     if *key == Key::Named(NamedKey::F5) && s.menu.is_none() {
-        return s.start_game();
+        return s.play_in_editor();
     }
     if *key == Key::Named(NamedKey::Escape) {
         if s.panel.open && s.menu.is_none() {
