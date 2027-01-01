@@ -186,21 +186,17 @@ impl Nova {
             let route = &self.panel.routes[k];
             let rule = &self.settings.rules[k];
             let first = route.candidates.first();
-            let hint = if first.is_none() {
-                tr("暂无可用工具", "No tools available").into()
-            } else {
-                first.unwrap().description()
-            };
-            let kind = if first.is_none() {
-                tr("待配置", "Set up")
-            } else if first.unwrap().provider == FLOW {
-                tr("网页", "Web")
-            } else if !rule.auto {
-                tr("仅指定", "Pinned")
-            } else if route.preferred == 0 {
-                if rule.priority.is_empty() { tr("自动", "Auto") } else { tr("已补位", "Fallback") }
-            } else {
-                tr("优先", "Preferred")
+            let hint = first.map_or_else(
+                || tr("暂无可用工具", "No tools available").into(),
+                |target| target.description(),
+            );
+            let kind = match first {
+                None => tr("待配置", "Set up"),
+                Some(target) if target.provider == FLOW => tr("网页", "Web"),
+                Some(_) if !rule.auto => tr("仅指定", "Pinned"),
+                Some(_) if route.preferred == 0 && rule.priority.is_empty() => tr("自动", "Auto"),
+                Some(_) if route.preferred == 0 => tr("已补位", "Fallback"),
+                Some(_) => tr("优先", "Preferred"),
             };
             let rest = route.candidates.len().saturating_sub(1);
             let box_ = slim(w, line_h)

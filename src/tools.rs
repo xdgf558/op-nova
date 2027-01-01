@@ -57,7 +57,7 @@ pub fn extras() -> Result<Vec<Tool>> {
     if !path.exists() {
         atomic(&path, b"[]\n")?
     }
-    Ok(serde_json::from_slice(&fs::read(path)?).context(tr("tools.json 格式无效", "Invalid tools.json"))?)
+    serde_json::from_slice(&fs::read(path)?).context(tr("tools.json 格式无效", "Invalid tools.json"))
 }
 pub fn providers(k: usize) -> Vec<String> {
     let mut names = if k == 1 {
@@ -333,7 +333,7 @@ pub fn execute(
             "Open Google Flow on the web and drag the image back into the editor"
         ))
     }
-    let folder = support().join("Runs").join(stamp().to_string());
+    let folder = support().join("Runs").join(stamp());
     fs::create_dir_all(&folder)?;
     let mut brief = match k {
         0 if balance => prompt.to_string(),

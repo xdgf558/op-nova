@@ -30,7 +30,7 @@ pub enum Menu {
     Updates,
     View,
     Project,
-    CLI,
+    Cli,
     Mcp,
     Developer,
     Package,

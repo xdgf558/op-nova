@@ -627,8 +627,7 @@ fn metal_mirrored_rig_and_instance_match_baked_normals() -> Result<()> {
             .with_colors(vec![[255, 255, 255, 255]; 3])
             .unwrap()
     };
-    let mut scene = Scene3d::default();
-    scene.light_direction = Vec3::new(-1., 0., 1.).normalize();
+    let mut scene = Scene3d { light_direction: Vec3::new(-1., 0., 1.).normalize(), ..Scene3d::default() };
     let baked = build(source.map(|p| [-p[0], p[1], p[2]]).to_vec(), Vec3::new(-0.6, 0., 0.8));
     scene.objects.push(Object3d::new(1, baked, Mat4::IDENTITY, crate::art::c(0xffffff)));
     let reference = host.render_viewport_rgba8(&scene)?;
