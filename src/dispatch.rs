@@ -37,8 +37,10 @@ pub struct Record {
 }
 impl Record {
     fn write(&self, lib: &Library) -> Result<()> {
+        lib.verify_opened()?;
         let dir = lib.0.join(".forge/dispatch");
         fs::create_dir_all(&dir)?;
+        ensure!(dir.symlink_metadata()?.is_dir(), "Invalid dispatch directory");
         atomic(&dir.join(format!("{}.json", self.id)), &serde_json::to_vec_pretty(self)?)
     }
 }
@@ -65,7 +67,15 @@ fn save(lib: &Library, project: &str, old: Option<&battle::Rules>, product: Prod
         Product::Plan(plan) => {
             design::publish(lib, project, &plan)?;
             if crate::workfile::manifest(lib)?.is_some() {
-                json!({"plan":plan,"draft":true})
+                let mut out = json!({"plan":plan,"draft":true});
+                if plan.game.is_some() {
+                    // A local publication issue must never retry a billable request.
+                    match crate::workfile::proposals::propose_draft(lib, Some(&plan)) {
+                        Ok(item) => out["proposalId"] = json!(item.id),
+                        Err(e) => out["proposalError"] = json!(format!("{e:#}")),
+                    }
+                }
+                out
             } else {
                 json!({"plan":plan})
             }
@@ -94,6 +104,8 @@ pub struct Job {
     pub route: Route,
     #[serde(skip)]
     pub prompt: String,
+    #[serde(skip)]
+    balance: bool,
 }
 impl Job {
     fn run(&self, lib: &Library, source: Option<&str>, project: &str, dimension: &str) -> Result<Value> {
@@ -190,7 +202,8 @@ impl Job {
             record.attempts.push(Attempt { target: t.clone(), status: "运行中".into(), ms: 0 });
             record.write(lib)?;
             let start = Instant::now();
-            let output = tools::execute(lib, t, self.kind, &self.prompt, source, old.as_ref());
+            let output =
+                tools::execute(lib, t, self.kind, &self.prompt, source, old.as_ref(), self.balance);
             let attempt = record.attempts.last_mut().unwrap();
             attempt.ms = start.elapsed().as_millis() as u64;
             match output {
@@ -267,8 +280,23 @@ pub fn generate(
         ids: vec![],
         route,
         prompt: prompt.into(),
+        balance: false,
     }
     .run(lib, source, &design::brief(lib)?, design::draft_dimension(lib))
+}
+
+pub(crate) fn balance(lib: &Library, route: Route, prompt: String) -> Result<String> {
+    let job = Job {
+        trace: stamp(),
+        kind: 0,
+        name: tr("数值提案", "Balance proposal").into(),
+        ids: vec![],
+        route,
+        prompt,
+        balance: true,
+    };
+    let out = job.run(lib, None, &design::brief(lib)?, design::draft_dimension(lib))?;
+    Ok(out["text"].as_str().context("No balance reply")?.to_owned())
 }
 
 // Independent assets may run in parallel. All battle requirements are folded into
@@ -308,6 +336,7 @@ pub fn jobs(s: &Settings, plan: &design::Plan, flat: bool, ids: &[usize]) -> Res
             ids: vec![i],
             route,
             prompt: format!("{}\n{}", t.name, t.brief),
+            balance: false,
         };
         if k == 3 { battle = Some(job) } else { assets.push(job) }
     }

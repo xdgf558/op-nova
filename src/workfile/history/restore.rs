@@ -12,12 +12,17 @@ struct Journal {
     before: String,
     after: String,
     stage_directory: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    proposal: Option<String>,
 }
 impl Journal {
     fn read(base: &Path) -> Result<Self> {
         let journal: Self = serde_json::from_slice(&limited(&base.join(PENDING), 4096)?)?;
         ensure!(
-            hash_id(&journal.before) && hash_id(&journal.after) && identifier(&journal.project_id),
+            hash_id(&journal.before)
+                && hash_id(&journal.after)
+                && identifier(&journal.project_id)
+                && journal.proposal.as_deref().is_none_or(hash_id),
             "Invalid recovery record"
         );
         Ok(journal)
@@ -41,24 +46,35 @@ impl History {
         ensure!(meta.project_id == self.project, "Cannot change project identity");
         Ok(())
     }
-    pub(super) fn apply(&self, files: Files, id: &str, target: &Record, cause: Cause) -> Result<Restored> {
+    pub(super) fn apply(
+        &self,
+        files: Files,
+        id: &str,
+        target: &Record,
+        proposal: Option<&str>,
+    ) -> Result<Restored> {
         let edits = ordered(&files, &target.files);
         let mut report = Restored { snapshot: id.into(), safety_snapshot: None, changed: edits.len() };
         if edits.is_empty() {
             return Ok(report);
         }
-        self.check_meta(target)?;
+        // Unchanged metadata may only enter the object store when the
+        // first safety snapshot is saved. Verify changes before saving.
+        if files.get(FILE) != target.files.get(FILE) {
+            self.check_meta(target)?;
+        }
+        let cause = if proposal.is_some() { Cause::BeforeProposal } else { Cause::BeforeRestore };
         let safety = self.save(files, cause, "")?;
         let before = self.record(&safety.id)?;
         self.check_meta(&before)?;
-        let tx = Transaction::prepare(self, edits, &safety.id, id, &before)?;
+        let tx = Transaction::prepare(self, edits, &safety.id, id, &before, proposal)?;
         let result = tx.install().and_then(|_| {
             ensure!(self.current()? == target.files, "Project changed during restore");
             // Validate the installed entry without invoking any project code.
             // A damaged imported snapshot must not leave the editor unable to open.
             design::Design::load(&self.lib)?.active.context("Missing restored project metadata")?;
             tx.check_originals()?;
-            tx.finish()
+            tx.finish(true)
         });
         if let Err(error) = result {
             if let Err(other) = tx.rollback() {
@@ -90,6 +106,7 @@ impl<'a> Transaction<'a> {
         before: &str,
         after: &str,
         current: &Record,
+        proposal: Option<&str>,
     ) -> Result<Self> {
         let retained = history.base.join("retained");
         directory(&retained, true)?;
@@ -101,6 +118,7 @@ impl<'a> Transaction<'a> {
             before: before.into(),
             after: after.into(),
             stage_directory: directory_id(&stage)?,
+            proposal: proposal.map(str::to_owned),
         };
         let tx = Self { history, stage, journal, edits };
         let prepared = (|| -> Result<()> {
@@ -255,15 +273,22 @@ impl<'a> Transaction<'a> {
         for edit in &self.edits {
             ensure!(restored.get(&edit.path) == edit.before.as_ref(), "Recovery incomplete: {}", edit.path);
         }
-        self.finish()
+        self.finish(false)
     }
-    fn finish(&self) -> Result<()> {
+    fn finish(&self, commit: bool) -> Result<()> {
         self.guard()?;
         ensure!(
             manifest(&self.history.lib)?.is_some_and(|meta| meta.project_id == self.history.project),
             "Project identity changed"
         );
-        fs::remove_file(self.history.base.join(PENDING))?;
+        let marker = self.history.base.join(PENDING);
+        if commit && let Some(id) = self.journal.proposal.as_deref() {
+            // Committing the edits and marking the proposal as consumed share
+            // one atomic move. Until then recovery rolls back and keeps it open.
+            transfer::publish_new(&marker, &self.history.decision(id, true)?)?;
+        } else {
+            fs::remove_file(marker)?;
+        }
         // Another process can keep writing an open handle after the final
         // hash check, even after this call returns. Keep the detached inodes
         // and their path map separate from immutable history objects.
@@ -322,7 +347,7 @@ fn recover(lib: &Library, confirmed: &Journal) -> Result<Value> {
     };
     history.anchor()?;
     let before = history.record(&journal.before)?;
-    let after = history.record(&journal.after)?;
+    let after = history.load_record(&journal.after, journal.proposal.is_some())?;
     history.check_meta(&before)?;
     history.check_meta(&after)?;
     let edits = ordered(&before.files, &after.files);
@@ -341,6 +366,17 @@ fn recover(lib: &Library, confirmed: &Journal) -> Result<Value> {
 }
 
 #[cfg(test)]
+pub(super) fn interrupt_proposal(history: &History, id: &str, key: &str) -> Result<()> {
+    let _lock = history.lib.lock()?;
+    let current = history.current()?;
+    let saved = history.save(current.clone(), Cause::BeforeProposal, "")?;
+    let before = history.record(&saved.id)?;
+    let after = history.load_record(key, true)?;
+    let tx =
+        Transaction::prepare(history, ordered(&current, &after.files), &saved.id, key, &before, Some(id))?;
+    tx.install()
+}
+#[cfg(test)]
 pub(crate) fn interrupt_restore(lib: &Library, id: &str) -> Result<()> {
     let history = History::open(lib)?;
     let lock = history.lib.lock()?;
@@ -353,6 +389,7 @@ pub(crate) fn interrupt_restore(lib: &Library, id: &str) -> Result<()> {
         &saved.id,
         id,
         &before,
+        None,
     )?;
     tx.install()?;
     drop(lock);
@@ -383,7 +420,7 @@ mod tests {
             let before = store.record(&saved.id)?;
             let edits = ordered(&current, &store.record(&first.id)?.files);
             assert_eq!(edits.len(), 4);
-            let tx = Transaction::prepare(&store, edits, &saved.id, &first.id, &before)?;
+            let tx = Transaction::prepare(&store, edits, &saved.id, &first.id, &before, None)?;
             assert!(check_root(&lib).is_err());
             assert!(snapshot(&lib, "incomplete").is_err());
             for (i, edit) in tx.edits.iter().enumerate() {
@@ -422,6 +459,7 @@ mod tests {
             &saved.id,
             &first.id,
             &before,
+            None,
         )?;
         tx.install()?;
         fs::write(&script, b"edited externally")?;

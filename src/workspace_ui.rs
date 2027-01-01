@@ -2,6 +2,9 @@
 //! use the very same controls, one fixed-size panel at a time.
 use super::center_ui::{button, tail};
 use super::*;
+#[path = "inbox_ui.rs"]
+mod inbox_ui;
+const PROPOSAL: &str = "M6 3h9l4 4v5M6 3v18h6M9 8h4m-4 4h3m2 6 2 2 5-6";
 #[path = "versions_ui.rs"]
 mod versions_ui;
 const CLOCK: &str = "M3 12a9 9 0 1 0 3-6L3 9M3 4v5h5M12 7v6l4 2";
@@ -135,9 +138,13 @@ impl Nova {
         if self.versions().is_some() {
             return self.versions_screen(v, w, h);
         }
+        if self.inbox().is_some() {
+            return self.inbox_screen(v, w, h);
+        }
         let narrow = w < 968.;
         let y = if narrow { 116. } else { 64. };
-        let height = h - y - 53.;
+        let footer = if w < 468. { 78. } else { 53. };
+        let height = h - y - footer;
         let state = self.workspace.as_mut().unwrap();
         state.page_size = (((height - 116.) / 52.).floor() as usize).max(1);
         let ws = self.workspace.as_ref().unwrap();
@@ -187,7 +194,11 @@ impl Nova {
             root = root
                 .child(pos(w - width - 12., y, width, height).child(self.details(v, ws, width, height)));
         }
-        root.child(pos(14., h - 46., w - 28., 40.).child(self.workspace_status(v, ws, w - 28.)))
+        root.child(pos(14., h - footer + 7., w - 28., footer - 10.).child(self.workspace_status(
+            v,
+            ws,
+            w - 28.,
+        )))
     }
 
     fn workspace_bar(&self, v: &Entity<Self>, w: f32) -> Div {
@@ -300,12 +311,24 @@ impl Nova {
             "ws-history",
             Nova::show_versions,
         );
-        row().w(w).h(40.).justify_between().child(row().child(button).child(history)).child(txt(
-            tail(&status, w - 237.),
-            13.,
-            if self.alert || ws.failed.is_some() { 0xffa58b } else { MUTED },
-            510,
-        ))
+        let inbox = action(
+            subtle(row().h(34.).px(9.)).child(ico(PROPOSAL, 16., GREEN)).child(txt(
+                tr("提案", "Proposals"),
+                13.,
+                INK,
+                530,
+            )),
+            v,
+            "ws-proposals",
+            Nova::show_proposals,
+        );
+        let row =
+            row().w(w).h(40.).justify_between().child(row().child(button).child(history).child(inbox));
+        let tone = if self.alert || ws.failed.is_some() { 0xffa58b } else { MUTED };
+        if w < 440. {
+            return v_flex().w(w).gap(2.).child(row).child(txt(cap(&status, w - 10.), 12., tone, 500));
+        }
+        row.child(txt(tail(&status, w - 355.), 13., tone, 510))
     }
 }
 

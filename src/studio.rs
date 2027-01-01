@@ -783,7 +783,17 @@ impl Nova {
                 self.design = crate::design::Design::load(&self.lib)?;
                 self.design_ready = true;
                 self.mode(0)?;
-                if self.design.active.is_some() {
+                if let Some(err) = v["proposalError"].as_str() {
+                    self.note(tr_format!(
+                        "草稿已保存，提案创建失败 · {err}",
+                        "Draft saved. Proposal failed · {err}"
+                    ));
+                } else if v["proposalId"].is_string() {
+                    self.note(tr(
+                        "草稿已保存，请到工作台的「提案」查看",
+                        "Draft saved. Review it under Proposals in the workspace.",
+                    ));
+                } else if self.design.active.is_some() {
                     self.note(tr(
                         "已保存策划草稿，当前可玩版本保持不变",
                         "Draft saved. Play still uses the active game.",
@@ -801,8 +811,8 @@ impl Nova {
                 }
             } else if v.get("proposal").is_some() {
                 self.note(tr(
-                    "战斗提案已保存，试玩仍使用当前版本",
-                    "Battle proposal saved. Play still uses the active game.",
+                    "战斗提案已保存，请到工作台的「提案」查看",
+                    "Battle proposal saved. Review it in the workspace.",
                 ));
             } else if v.get("battle").is_some() {
                 self.mode(3)?;

@@ -1,6 +1,6 @@
 [package]
 name = "op-nova"
-version = "0.5.0-stationcat.alpha.6"
+version = "0.5.0-stationcat.alpha.7"
 license = "MIT"
 description = "An AI-native game engine with project-defined gameplay, built with OP Studio and Jian UI"
 repository = "https://github.com/ZSeven-W/op-nova"
@@ -21,7 +21,7 @@ op-editor-ui = { path = ".deps/op/crates/op-editor-ui", default-features = false
 winit = "0.30"
 taffy = "0.5"
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+serde_json = { version = "1", features = ["raw_value"] }
 anyhow = "1"
 rquickjs = "0.15.0"
 rodio = { version = "=0.21.1", default-features = false, features = ["playback", "wav", "mp3", "vorbis", "mp4"] }

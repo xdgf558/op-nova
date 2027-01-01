@@ -113,7 +113,7 @@ impl Record {
             file_count: self.files.len(),
         })
     }
-    fn validate(&self, project: &str) -> Result<()> {
+    pub(super) fn validate(&self, project: &str) -> Result<()> {
         ensure!(
             self.schema == FORMAT_VERSION && self.project_id == project && identifier(&self.stamp),
             "Snapshot belongs to another project or version"
@@ -218,8 +218,11 @@ impl History {
         Ok(dir.join(id))
     }
     pub(super) fn record(&self, id: &str) -> Result<Record> {
+        self.load_record(id, false)
+    }
+    pub(super) fn load_record(&self, id: &str, proposal: bool) -> Result<Record> {
         ensure!(hash_id(id), "Invalid snapshot ID");
-        let dir = self.base.join("snapshots");
+        let dir = self.base.join(if proposal { "targets" } else { "snapshots" });
         directory(&dir, false)?;
         let bytes = limited(&dir.join(format!("{id}.json")), RECORD_LIMIT)?;
         ensure!(digest(&bytes) == id, "Snapshot data changed");

@@ -14,6 +14,25 @@ pub(super) const SDK: &str = concat!(
 );
 
 impl Manifest {
+    pub(in crate::portable) fn check_edits(
+        &self,
+        root: &Path,
+        edits: &std::collections::BTreeMap<String, Vec<u8>>,
+    ) -> Result<()> {
+        let (mut packs, _) = self.read_packs(root)?;
+        for (path, next) in edits {
+            let name = path.strip_prefix("content/").context("Expected a content pack")?;
+            let i = self
+                .content
+                .iter()
+                .position(|s| s == name)
+                .with_context(|| format!("Not declared in web.json: {path}"))?;
+            packs[i] = std::str::from_utf8(next)?.to_owned();
+        }
+        ensure!(packs.iter().map(String::len).sum::<usize>() <= 2 * 1024 * 1024, "Content exceeds 2 MiB");
+        validate(&format!("[{}]", packs.join(",")))
+    }
+
     // Check the same bounded files as export without running QuickJS on the UI thread.
     pub(in crate::portable) fn has_maps(&self, root: &Path) -> Result<bool> {
         Ok(self.read_packs(root)?.1)

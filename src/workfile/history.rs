@@ -2,6 +2,7 @@
 //! History is intentionally outside both the catalog and the export file set.
 use super::*;
 use crate::i18n::tr;
+pub mod proposals;
 mod restore;
 pub use restore::Recovery;
 #[cfg(test)]
@@ -196,7 +197,7 @@ pub fn restore(lib: &Library, id: &str, expected: &str) -> Result<Restored> {
         store.revision(&files)? == expected,
         tr("工程已变化，请重新比较", "Project changed. Compare again.")
     );
-    store.apply(files, id, &target, Cause::BeforeRestore)
+    store.apply(files, id, &target, None)
 }
 pub(super) fn command(lib: &Library, args: &Value) -> Result<Value> {
     for field in ["note", "snapshot", "expectedRevision"] {
