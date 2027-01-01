@@ -34,6 +34,8 @@ pub enum Profile {
     #[default]
     Probe,
     Legacy,
+    // Explicit retry after a save conflict, without a disk identity.
+    Session(Option<String>),
     Preview(Identity),
     Release(Identity),
 }
@@ -59,17 +61,22 @@ impl Profile {
         match self {
             Self::Probe => "probe",
             Self::Legacy => "legacy",
+            Self::Session(_) => "session",
             Self::Preview(_) => "preview",
             Self::Release(_) => "release",
         }
     }
     pub fn capabilities(&self, store: &Store, audio: bool) -> serde_json::Value {
-        serde_json::json!({
+        let mut caps = serde_json::json!({
             "apiVersion":1,"host":"native","mode":self.mode(),
             "saveVersion":self.identity().map_or(0,|id|id.save_version),
             "persistentSaves":store.disk.is_some(),"finish":true,"audio":audio,
             "station":false,"clipboard":false,"touch":false
-        })
+        });
+        if let Self::Session(Some(language)) = self {
+            caps["sessionLanguage"] = serde_json::json!(language);
+        }
+        caps
     }
 }
 

@@ -37,6 +37,12 @@ function replay(actions) {
 
 function resume(g) {
   journal = { v: 1, lang: LANGUAGE, muted: false, best: 0, page: 0, actions: [] };
+  if (g.capabilities.mode === "session") {
+    journal.lang = g.capabilities.sessionLanguage || LANGUAGE;
+    saved = false;
+    state = replay([]);
+    return;
+  }
   const raw = g.load("harbor");
   if (raw !== null) {
     try {
@@ -111,7 +117,7 @@ function act(g, a) {
   if (done) {
     const score = state.coins + " / " + GOAL;
     g.finish(state.coins >= GOAL, score + (saved ? say("  ·  最高 ", "  ·  Best ") + journal.best
-      : say("  ·  未保存", "  ·  Not saved")), journal.lang);
+      : say("  ·  未保存", "  ·  Not saved")), journal.lang, saved ? "snapshot" : "session");
   }
 }
 

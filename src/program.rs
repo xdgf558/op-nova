@@ -95,20 +95,28 @@ impl Input {
         }
     }
 }
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Restart {
+    Session,
+    Snapshot,
+}
 #[derive(Debug, Deserialize)]
 pub struct Ending {
     pub won: bool,
     pub message: String,
     pub language: Option<String>,
+    pub restart: Option<Restart>,
 }
 impl Ending {
     fn error(e: &anyhow::Error) -> Self {
-        Self { won: false, message: e.to_string(), language: None }
+        Self { won: false, message: e.to_string(), language: None, restart: None }
     }
 }
 pub struct Machine {
     ctx: Context,
     profile: Profile,
+    store: Rc<RefCell<Store>>,
     audio: Option<crate::audio::Player>,
     deadline: Rc<Cell<Instant>>,
     interrupts: Rc<Cell<usize>>,
@@ -124,6 +132,38 @@ fn js_err(err: rquickjs::CaughtError<'_>) -> anyhow::Error {
     anyhow::anyhow!("玩法脚本错误 · {}", err.to_string().chars().take(160).collect::<String>())
 }
 impl Machine {
+    pub(crate) fn restart(
+        &mut self,
+        spec: &Program,
+        art: &BTreeMap<String, String>,
+        lib: Option<&crate::library::Library>,
+    ) -> Result<()> {
+        // Reuse the original disk revision with the local slots. A second
+        // window may have written new progress while the result was visible.
+        let store = match self.end.as_ref().and_then(|end| end.restart) {
+            Some(Restart::Session) => {
+                self.profile = Profile::Session(self.end.as_ref().and_then(|end| end.language.clone()));
+                None
+            }
+            Some(Restart::Snapshot) => Some(self.store.clone()),
+            None => None,
+        };
+        // Release an exclusive device before creating its replacement.
+        self.audio = None;
+        match Self::launch(spec, art, self.profile.clone(), lib, store) {
+            Ok(next) => *self = next,
+            Err(e) => {
+                let last = self.end.take();
+                self.end = Some(Ending {
+                    restart: last.as_ref().and_then(|end| end.restart),
+                    language: last.and_then(|end| end.language),
+                    ..Ending::error(&e)
+                });
+                return Err(e);
+            }
+        }
+        Ok(())
+    }
     pub fn new(spec: &Program, art: &BTreeMap<String, String>) -> Result<Self> {
         Self::play(spec, art, Profile::Probe, None)
     }
@@ -133,25 +173,35 @@ impl Machine {
         profile: Profile,
         lib: Option<&crate::library::Library>,
     ) -> Result<Self> {
+        Self::launch(spec, art, profile, lib, None)
+    }
+    fn launch(
+        spec: &Program,
+        art: &BTreeMap<String, String>,
+        profile: Profile,
+        lib: Option<&crate::library::Library>,
+        store: Option<Rc<RefCell<Store>>>,
+    ) -> Result<Self> {
         let audio = if let Some(lib) = lib
-            && profile.identity().is_some()
+            && (profile.identity().is_some() || matches!(profile, Profile::Session(_)))
         {
             crate::audio::Player::open(lib)?
         } else {
             None
         };
-        Self::create(spec, art, profile, audio)
+        Self::create(spec, art, profile, audio, store)
     }
     pub(crate) fn create(
         spec: &Program,
         art: &BTreeMap<String, String>,
         profile: Profile,
         audio: Option<crate::audio::Player>,
+        store: Option<Rc<RefCell<Store>>>,
     ) -> Result<Self> {
         spec.check()?;
-        let store = Store::new(&profile, &crate::tools::support());
-        let caps = profile.capabilities(&store, audio.is_some()).to_string();
-        let store = Rc::new(RefCell::new(store));
+        let store =
+            store.unwrap_or_else(|| Rc::new(RefCell::new(Store::new(&profile, &crate::tools::support()))));
+        let caps = profile.capabilities(&store.borrow(), audio.is_some()).to_string();
         let runtime = Runtime::new().map_err(|e| anyhow::anyhow!("{e}"))?;
         runtime.set_memory_limit(48 * 1024 * 1024);
         runtime.set_max_stack_size(384 * 1024);
@@ -178,8 +228,9 @@ impl Machine {
             let load = Function::new(cx.clone(), move |key: String| read.borrow().load(&key))
                 .catch(&cx)
                 .map_err(js_err)?;
+            let write = store.clone();
             let save = Function::new(cx.clone(), move |key: String, value: String| {
-                store.borrow_mut().save(key, value)
+                write.borrow_mut().save(key, value)
             })
             .catch(&cx)
             .map_err(js_err)?;
@@ -191,6 +242,7 @@ impl Machine {
             size: spec.size(),
             ctx,
             profile,
+            store,
             audio,
             deadline,
             interrupts,
@@ -279,18 +331,8 @@ impl crate::studio::Nova {
             && let crate::play::Game::Script { program } = &s.game
         {
             let previous = s.machine.as_mut().context("Script runtime unavailable")?;
-            let profile = previous.profile.clone();
             self.lib.verify_opened()?;
-            // An exclusive output device cannot be reopened until the
-            // previous stream has been released.
-            previous.audio = None;
-            match Machine::play(program, &s.art, profile, Some(&self.lib)) {
-                Ok(next) => *previous = next,
-                Err(e) => {
-                    previous.end = Some(Ending::error(&e));
-                    return Err(e);
-                }
-            }
+            previous.restart(program, &s.art, Some(&self.lib))?;
         }
         Ok(())
     }

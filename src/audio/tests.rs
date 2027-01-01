@@ -173,7 +173,7 @@ fn quickjs_signals_and_finish_release_the_mixer() -> Result<()> {
     };
     let probe = Machine::new(&spec, &Default::default())?;
     assert_eq!(probe.commands[0][1], "false");
-    let mut m = Machine::create(&spec, &Default::default(), Profile::Probe, Some(player))?;
+    let mut m = Machine::create(&spec, &Default::default(), Profile::Probe, Some(player), None)?;
     assert_eq!(m.commands[0][1], "true");
     let start = Instant::now();
     while sample(&mut out) == 0. {

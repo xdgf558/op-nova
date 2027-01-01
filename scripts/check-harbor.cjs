@@ -41,19 +41,21 @@ function observe() {
     return draw.call(this,label,x,y,...args);
   };
   window.addEventListener("nova:finish", e => window.ending = e.detail);
+  window.effects = 0;
   const play = HTMLMediaElement.prototype.play;
-  HTMLMediaElement.prototype.play = function() { this.muted = true; return play.call(this); };
+  HTMLMediaElement.prototype.play = function() { window.effects++; this.muted = true; return play.call(this); };
 }
 async function exercise(engine, {id, f5, web}) {
   const touch = engine === webkit, name = touch ? "webkit" : "chrome";
   const browser = await engine.launch(touch ? {} : {channel:"chrome",args:["--enable-unsafe-swiftshader"]});
   try {
-    const page = await browser.newPage({hasTouch:touch, locale:touch ? "zh-CN" : "en-US",
+    const context = await browser.newContext({hasTouch:touch, locale:touch ? "zh-CN" : "en-US",
       viewport:{width:1280,height:720}});
+    const page = await context.newPage();
     const errors = [];
     page.setDefaultTimeout(8000);
     page.on("pageerror", e => errors.push(e.message));
-    await page.route("**/*", route => {
+    await context.route("**/*", route => {
       const url = route.request().url();
       if (url.startsWith("data:")) return route.continue();
       if (!url.startsWith(origin)) { errors.push(url); return route.abort(); }
@@ -63,7 +65,7 @@ async function exercise(engine, {id, f5, web}) {
       if (!fs.statSync(file,{throwIfNoEntry:false})?.isFile()) return route.abort();
       return route.fulfill({path:file});
     });
-    await page.addInitScript(observe);
+    await context.addInitScript(observe);
     const see = async label => {
       try { await page.waitForFunction(key => !!window.labels[key],label); }
       catch (e) { throw Error(name+" expected "+label+" "+JSON.stringify(await page.evaluate(() =>
@@ -159,6 +161,62 @@ async function exercise(engine, {id, f5, web}) {
     assert.deepEqual(await page.evaluate(() => window.ending),{won:false,message:"0 / 90  ·  最高 113"});
     await snap("loss");
     const key = "opnova.05."+id+".release.v1.script";
+    // A different window starts playing while this tab is on its result.
+    const early = await context.newPage();
+    early.on("pageerror",e => errors.push(e.message));
+    await early.goto(origin+"index.html");
+    await early.waitForFunction(() => !!labels["剩余行动  12"]);
+    await early.keyboard.press("1");
+    await early.waitForFunction(() => !!labels["剩余行动  11"]);
+    const current = await early.evaluate(k => localStorage.getItem(k),key);
+    await page.bringToFront();
+    await replay.click();
+    await see("剩余行动  12");
+    await tap("交付");
+    await see("本局未保存");
+    assert.equal(await page.evaluate(k => localStorage.getItem(k),key),current);
+    await early.close();
+    await page.reload();
+    await see("剩余行动  11");
+    await see("0 / 90");
+    // Now a second window changes the save just before the last move.
+    for (let n=10;n>=1;n--) {
+      await page.keyboard.press("1");
+      await see("剩余行动  "+n);
+    }
+    const other = await context.newPage();
+    other.on("pageerror",e => errors.push(e.message));
+    await other.goto(origin+"index.html");
+    await other.waitForFunction(() => !!labels["剩余行动  1"]);
+    await other.keyboard.press("m");
+    await other.waitForFunction(k => JSON.parse(JSON.parse(localStorage.getItem(k)).harbor).muted,key);
+    const newer = await other.evaluate(k => localStorage.getItem(k),key);
+    await page.bringToFront();
+    await page.keyboard.press("2");
+    await replay.waitFor();
+    assert.equal(await replay.textContent(),"重玩（不保存）");
+    await snap("conflict");
+    await replay.click();
+    await see("剩余行动  12");
+    await see("本局未保存");
+    const effects = await page.evaluate(() => window.effects);
+    await tap("交付");
+    await see("12 / 90");
+    assert(await page.evaluate(() => window.effects) > effects);
+    await locale(false);
+    for (let n=10;n>=0;n--) {
+      await page.keyboard.press("2");
+      await see("Moves  "+n);
+    }
+    await replay.waitFor();
+    assert.equal(await replay.textContent(),"Play again (unsaved)");
+    await replay.click();
+    await see("Moves  12");
+    await see("Session only");
+    assert.equal(await page.evaluate(k => localStorage.getItem(k),key),newer);
+    await other.close();
+    await page.reload();
+    await see("剩余行动  1");
     await page.evaluate(k=>localStorage.setItem(k,'{"harbor":"broken"}'),key);
     await page.reload();
     await see("1 / 2");

@@ -215,10 +215,19 @@ fn harbor_script_survives_reopen_and_plays_both_endings() -> Result<()> {
     for key in ["q", "w", "e"] {
         press(&mut m, key)?;
     }
-    let win = m.end.unwrap();
+    let win = m.end.as_ref().unwrap();
     assert!(win.won && win.message == "113 / 90  ·  最高 113" && win.language.as_deref() == Some("zh"));
-    let next = start(&program, &preview)?;
+    let mut next = start(&program, &preview)?;
     assert!(has(&next, "0 / 90") && has(&next, "最高  113"));
+    // Another window starts a shift after the original one successfully
+    // saved its result but before the player clicked Play again.
+    press(&mut next, "q")?;
+    let newer = Store::new(&preview, &root).load("harbor").unwrap();
+    m.restart(&program, &BTreeMap::new(), None)?;
+    assert!(has(&m, "0 / 90") && has(&m, "最高  113") && has(&m, "剩余行动  12"));
+    press(&mut m, "2")?;
+    assert!(has(&m, "本局未保存") && has(&m, "剩余行动  11"));
+    assert_eq!(Store::new(&preview, &root).load("harbor").unwrap(), newer);
     let mut other = start(&program, &release)?;
     assert!(has(&other, "Harbor Shift") && has(&other, "Best  0"));
     for _ in 0..12 {
@@ -226,6 +235,31 @@ fn harbor_script_survives_reopen_and_plays_both_endings() -> Result<()> {
     }
     let loss = other.end.unwrap();
     assert!(!loss.won && loss.message == "0 / 90  ·  Best 0" && loss.language.as_deref() == Some("en"));
+    // A second window changes the save before the first one finishes.
+    // The first window can replay without loading or replacing those bytes.
+    let mut first = start(&program, &release)?;
+    press(&mut first, "l")?;
+    for _ in 0..11 {
+        press(&mut first, "1")?;
+    }
+    let mut second = start(&program, &release)?;
+    assert!(has(&second, "剩余行动  1"));
+    press(&mut second, "m")?;
+    let latest = Store::new(&release, &root).load("harbor").unwrap();
+    press(&mut first, "2")?;
+    assert_eq!(first.end.as_ref().unwrap().restart, Some(crate::program::Restart::Session));
+    first.restart(&program, &BTreeMap::new(), None)?;
+    let mut next = first;
+    assert!(has(&next, "剩余行动  12") && has(&next, "本局未保存"));
+    press(&mut next, "q")?;
+    assert!(has(&next, "12 / 90"));
+    for _ in 0..11 {
+        press(&mut next, "2")?;
+    }
+    assert_eq!(next.end.as_ref().unwrap().restart, Some(crate::program::Restart::Session));
+    next.restart(&program, &BTreeMap::new(), None)?;
+    assert!(has(&next, "剩余行动  12") && has(&next, "0 / 90"));
+    assert_eq!(Store::new(&release, &root).load("harbor").unwrap(), latest);
     let mut slots = Store::new(&release, &root);
     assert!(slots.save("harbor".into(), "{invalid".into()));
     let mut bad = start(&program, &release)?;

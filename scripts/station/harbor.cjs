@@ -45,7 +45,7 @@ function session(raw, writable = true) {
       return writable;
     },
     sfx(key) { sounds.push(key); },
-    finish(ok, summary) { end.push({ok, summary}); },
+    finish(ok, summary, language, restart) { end.push({ok, summary, language, restart}); },
   };
   for (const key of ["rect","strokeRect","gradient","circle","ring","line","poly"]) {
     g[key] = (...args) => args.flat().forEach(x => assert(typeof x === "string" || Number.isFinite(x)));
@@ -110,5 +110,5 @@ for (const bad of ["{", "null", "[]", ...[
 }
 const blocked = session(null, false);
 for (let i=0; i<12; i++) blocked.step("1");
-assert.deepEqual(blocked.end, [{ok:false, summary:"0 / 90  ·  未保存"}]);
+assert.deepEqual(blocked.end, [{ok:false, summary:"0 / 90  ·  未保存", language:"zh", restart:"session"}]);
 console.log("Harbor Shift: 64 contract sets, 10 winners, best 113, safe areas, undo and save recovery passed.");

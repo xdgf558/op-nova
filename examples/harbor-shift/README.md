@@ -23,7 +23,7 @@ Earn 90 coins in 12 moves. Start with one of each good. Stock two units or ship 
 
 The generator copies [main.js](main.js) into `scripts/main.js` and sets the initial language. Edit `MOVES`, `GOAL`, `RESTOCK` and `PORTS` in the generated script. Use short port names, quantities in citrus, fish, tea order and whole coin values. Update `game.json` for the desktop goal and controls. Use the project's history panel to save a snapshot before editing.
 
-The `harbor` slot stores choices, page, best score, language and sound preference. Increment `saveVersion` in `nova.json` when a rules change makes old choices incompatible. The game leaves unrecognized slots untouched. A session-only warning means progress may be lost on reload. Web saves depend on the browser and origin. Preview and release use separate saves.
+The `harbor` slot stores choices, page, best score, language and sound preference. Increment `saveVersion` in `nova.json` when a rules change makes old choices incompatible. The game leaves unrecognized slots untouched. A session-only warning means progress may be lost on reload. Web saves depend on the browser and origin. Preview and release use separate saves. If another window has written a newer save, **Play again (unsaved)** starts a fresh shift with 12 moves and no disk access for progress. Reopen the game to load the last successful save.
 
 The Web export fits the available viewport. The native desktop prototype has a fixed design orientation. Set `game.portrait` to `true` in `game.json` for a portrait build. The harbor art is drawn with the engine's 2D primitives. The two included short effects are synthesized wood and metal impacts.
 

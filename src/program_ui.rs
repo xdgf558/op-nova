@@ -294,16 +294,22 @@ impl Nova {
                     panel = panel.child(txt(&program.controls[span], 14., 0xc2c9dc, 460));
                 }
             }
-            let resume = chip(165., 41., PRIMARY).child(ico(PLAY, 16., INK)).child(txt(
-                if m.end.is_some() {
-                    label("再玩一局", "Play again")
-                } else {
-                    tr("继续游戏", "Resume")
-                },
-                14.,
-                INK,
-                630,
-            ));
+            let session_only =
+                m.end.as_ref().and_then(|result| result.restart) == Some(crate::program::Restart::Session);
+            let resume = chip(if session_only { 230. } else { 165. }, 41., PRIMARY)
+                .child(ico(PLAY, 16., INK))
+                .child(txt(
+                    if session_only {
+                        label("重玩（不保存）", "Play again (unsaved)")
+                    } else if m.end.is_some() {
+                        label("再玩一局", "Play again")
+                    } else {
+                        tr("继续游戏", "Resume")
+                    },
+                    14.,
+                    INK,
+                    630,
+                ));
             panel = panel.child(action(resume, v, "resume-script", |s| {
                 if let Some(m) = s.machine_mut()
                     && m.end.is_none()

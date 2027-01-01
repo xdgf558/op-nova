@@ -1714,7 +1714,7 @@
   }
   // Project/project-copy and preview/release boundaries are independent of
   // the hosting origin. Legacy games retain their exact 0.4 storage keys.
-  function createSaves(profile) {
+  function createSaves(profile, sessionOnly = false) {
     if (!profile) {
       let available;
       try { available = !!window.localStorage; } catch (_) { available = false; }
@@ -1732,6 +1732,7 @@
     const valid = (k, v) => k.trim() && size(k) <= 128 && typeof v === "string" && size(v) <= 262144;
     const slots = Object.create(null);
     let storage, expected = null, available = false;
+    if (sessionOnly) return {save, load, available: false};
     try {
       storage = window.localStorage;
       expected = storage.getItem(name);
@@ -1758,6 +1759,7 @@
         const next = JSON.stringify({...slots, [k]: v});
         if (size(next) > 1048576) return false;
         slots[k] = v;
+        if (sessionOnly) return true;
         if (!available || storage.getItem(name) !== expected) return false;
         if (next !== expected) storage.setItem(name, next);
         expected = next;
@@ -1767,7 +1769,7 @@
     return {save, load, available, stationPrefix: prefix + "station."};
   }
 
-  function showResult(stage, result, language) {
+  function showResult(stage, result, language, retry, unsaved) {
     const zh = (language || navigator.language || "en").toLowerCase().startsWith("zh");
     const dialog = document.createElement("section");
     dialog.id = "nova-result";
@@ -1782,8 +1784,13 @@
     const message = document.createElement("p");
     message.textContent = result.message;
     const button = document.createElement("button");
-    button.textContent = zh ? "再玩一局" : "Play again";
-    button.onclick = () => window.location.reload();
+    button.textContent = unsaved ? (zh ? "重玩（不保存）" : "Play again (unsaved)") : (zh ? "再玩一局" : "Play again");
+    button.onclick = () => {
+      if (!retry) return window.location.reload();
+      if (!dialog.isConnected) return;
+      dialog.remove();
+      retry();
+    };
     panel.append(title, message, button);
     dialog.append(panel);
     stage.append(dialog);
@@ -1954,9 +1961,9 @@
     }
 
     const profile = config.runtime;
-    const audio = createAudio(assets.audio || {}, !!profile);
-    const saves = createSaves(profile);
-    let result = null, resultLanguage = null;
+    let audio = createAudio(assets.audio || {}, !!profile);
+    let saves = createSaves(profile);
+    let result = null, resultLanguage = null, replayMode = null;
 
     const sides = ["top", "right", "bottom", "left"];
     for (const side of sides) {
@@ -2173,14 +2180,14 @@
         return;
       }
     }
-    const capabilities = Object.freeze({
+    let capabilities = Object.freeze({
       apiVersion: 1, host: "web", mode: profile?.mode || "legacy", saveVersion: profile?.saveVersion || 0,
       persistentSaves: saves.available, finish: !!profile, station: !!station,
       audio: !!(window.AudioContext || window.webkitAudioContext || window.Audio),
       clipboard: !!navigator.clipboard?.writeText, touch: navigator.maxTouchPoints > 0,
     });
     const gfx = Object.freeze({
-      capabilities,
+      get capabilities() { return capabilities; },
       get width() { return W; },
       get height() { return H; },
       get viewport() { return viewport; },
@@ -2218,28 +2225,49 @@
       sfx: (name, vol, pitch) => audio.playSfx(name, vol, pitch),
       bgm: (track, vol) => audio.playBgm(track, vol),
       setVolumes: (bv, sv) => audio.setVolumes(bv, sv),
-      save: saves.save,
-      load: saves.load,
+      save: (key,value) => saves.save(key,value),
+      load: key => saves.load(key),
       copy: safeCopy,
-      finish(won, message = "", language) {
+      finish(won, message = "", language, restart) {
         if (profile && !result) {
           result = Object.freeze({won: !!won, message: Array.from(String(message).slice(0, 100)).slice(0, 50).join("")});
           if (language === "en" || language === "zh") resultLanguage = language;
+          if (!station && (restart === "session" || restart === "snapshot")) replayMode = restart;
+          if (capabilities.mode === "session") replayMode = "session";
         }
       },
     });
 
-    let frameFn;
-    try {
-      frameFn = initProgram(gfx);
-    } catch (e) {
-      errBox.hidden = false;
-      audio.stop();
-      errBox.textContent = "游戏脚本初始化异常：\n" + (e && e.stack ? e.stack : String(e));
-      return;
+    let frameFn, last;
+    function start() {
+      try {
+        frameFn = initProgram(gfx);
+      } catch (e) {
+        errBox.hidden = false;
+        audio.stop();
+        errBox.textContent = "游戏脚本初始化异常：\n" + (e && e.stack ? e.stack : String(e));
+        return;
+      }
+      last = performance.now();
+      requestAnimationFrame(loop);
+    }
+    // Keep a successful checkpoint with its original write guard. For an
+    // unsaved retry, use new slots and never reopen another tab's progress.
+    function retryInPlace() {
+      if (replayMode === "session") {
+        saves = createSaves(profile, true);
+        capabilities = Object.freeze({...capabilities, mode:"session", saveVersion:0,
+          persistentSaves:false, sessionLanguage:resultLanguage});
+      }
+      result = resultLanguage = replayMode = cam = null;
+      resetInput();
+      resize();
+      audio = createAudio(assets.audio || {}, true);
+      syncActivity();
+      audio.unlock();
+      start();
     }
 
-    let last = performance.now();
     function loop(now) {
       const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
       last = now;
@@ -2260,7 +2288,7 @@
       if (result) {
         resetInput();
         audio.stop();
-        showResult(stageWrap, result, resultLanguage);
+        showResult(stageWrap, result, resultLanguage, replayMode ? retryInPlace : null, replayMode === "session");
         return;
       }
       for (const k of Object.keys(input.hit)) delete input.hit[k];
@@ -2269,6 +2297,6 @@
       input.dy = 0;
       requestAnimationFrame(loop);
     }
-    requestAnimationFrame(loop);
+    start();
   };
 })();

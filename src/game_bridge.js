@@ -48,12 +48,13 @@
         return {x:cam.x+dx*t,z:cam.z+dz*t};
     }
     const capabilities=Object.freeze(decode(profile));
+    const managedSlots=capabilities.saveVersion>0||capabilities.mode==="session";
     const memStore=Object.create(null);
     function save(key,v) {
         try {
             const k=String(key), data=typeof v==="string"?v:encode(v);
             if (typeof data !== "string") return false;
-            if (capabilities.saveVersion>0) return writeSlot(k,data);
+            if (managedSlots) return writeSlot(k,data);
             memStore[k]=data;
             return true;
         } catch (_) { return false; }
@@ -61,7 +62,7 @@
     function load(key) {
         try {
             const k=String(key);
-            return capabilities.saveVersion>0?(readSlot(k)??null):memStore[k]??null;
+            return managedSlots?(readSlot(k)??null):memStore[k]??null;
         } catch (_) { return null; }
     }
     const audio=[];
@@ -108,11 +109,12 @@
         setVolumes:(music,effects)=>sound({op:"volumes",music:gain(music),effects:gain(effects)}),
         save,load,
         copy:()=>false,
-        finish(won,message="",language){
+        finish(won,message="",language,restart){
             if(!done)done={
                 won:!!won,
                 message:Array.from(String(message).slice(0,100)).slice(0,50).join(""),
-                language:language==="zh"||language==="en"?language:null
+                language:language==="zh"||language==="en"?language:null,
+                restart:restart==="session"||restart==="snapshot"?restart:null
             };
         }
     });
