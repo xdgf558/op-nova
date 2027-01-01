@@ -31,8 +31,8 @@ fn f5_uses_web_for_scripts_with_a_manifest_and_keeps_last_good_preview() -> Resu
         rx.recv_timeout(std::time::Duration::from_secs(10))?
     };
     let result = play(&mut editor)?;
-    let page = lib.0.join(".forge/Preview.html");
-    assert_eq!(result["playPage"], serde_json::json!(page));
+    let page = lib.0.join(".forge").join("Preview.html");
+    assert_eq!(std::path::Path::new(result["playPage"].as_str().unwrap()), page);
     let before = fs::read(&page)?;
     assert!(!lib.0.join("Builds").exists());
     fs::write(lib.0.join("web.json"), "{")?;
