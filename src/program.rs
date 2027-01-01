@@ -95,6 +95,17 @@ impl Input {
         }
     }
 }
+#[derive(Debug, Deserialize)]
+pub struct Ending {
+    pub won: bool,
+    pub message: String,
+    pub language: Option<String>,
+}
+impl Ending {
+    fn error(e: &anyhow::Error) -> Self {
+        Self { won: false, message: e.to_string(), language: None }
+    }
+}
 pub struct Machine {
     ctx: Context,
     profile: Profile,
@@ -103,7 +114,7 @@ pub struct Machine {
     interrupts: Rc<Cell<usize>>,
     pub commands: Rc<Vec<Value>>,
     pub motion: crate::motion::Motion,
-    pub end: Option<(bool, String)>,
+    pub end: Option<Ending>,
     pub size: (f32, f32),
     pub input: Input,
     pub paused: bool,
@@ -206,7 +217,7 @@ impl Machine {
         })?;
         ensure!(output.len() < 2_400_000, "帧数据超过上限");
         #[derive(Deserialize)]
-        struct Frame(Vec<Value>, Option<(bool, String)>, Vec<crate::audio::Command>);
+        struct Frame(Vec<Value>, Option<Ending>, Vec<crate::audio::Command>);
         let Frame(commands, end, audio) = serde_json::from_str(&output).context("游戏帧格式无效")?;
         ensure!(audio.len() <= 32, "Too many audio commands");
         ensure!(commands.len() <= 16384, "绘制指令过多");
@@ -246,7 +257,7 @@ impl Machine {
         }
         if let Err(e) = self.step(dt) {
             self.audio = None;
-            self.end = Some((false, e.to_string()));
+            self.end = Some(Ending::error(&e));
         }
         true
     }
@@ -276,7 +287,7 @@ impl crate::studio::Nova {
             match Machine::play(program, &s.art, profile, Some(&self.lib)) {
                 Ok(next) => *previous = next,
                 Err(e) => {
-                    previous.end = Some((false, e.to_string()));
+                    previous.end = Some(Ending::error(&e));
                     return Err(e);
                 }
             }
@@ -311,7 +322,8 @@ mod tests {
         assert_eq!(machine.commands[1][1], 1);
         machine.input.key("space", true);
         machine.step(0.01)?;
-        assert_eq!(machine.end, Some((true, "done".into())));
+        let result = machine.end.unwrap();
+        assert!(result.won && result.message == "done" && result.language.is_none());
         Ok(())
     }
     #[test]

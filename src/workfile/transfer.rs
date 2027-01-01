@@ -13,6 +13,22 @@ pub(super) struct Legacy {
     superseded: BTreeMap<String, String>,
 }
 
+impl Legacy {
+    // A built-in game can use the normal entry writer directly, with no
+    // duplicate copy of the script in an artificial design draft.
+    pub(super) fn template(title: String, game: Game) -> Self {
+        Self {
+            recognized: true,
+            stale: false,
+            title,
+            kind: kind(Some(&game)),
+            plan: None,
+            game: Some(game),
+            superseded: BTreeMap::new(),
+        }
+    }
+}
+
 pub(super) fn legacy(lib: &Library) -> Result<Legacy> {
     let has_plan = present(&lib.0.join("plan.json"))?;
     let doc = project::document(lib)?;

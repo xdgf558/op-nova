@@ -11,6 +11,8 @@ const PREV: &str = "M15 5l-7 7 7 7";
 const FORWARD: &str = "M9 5l7 7-7 7";
 const CHECK: &str = "M4 12l5 5L20 6";
 const COPY: &str = "M8 8h13v13H8zM16 8V3H3v13h5";
+const ANCHOR: &str =
+    "M9 5a3 3 0 1 0 6 0a3 3 0 1 0 -6 0M12 8v13M7 11h10M2 14l3 1M22 14l-3 1M2 14q10 14 20 0";
 
 pub(super) fn button(label: &str, width: f32, kind: u32, glyph: &'static str) -> Div {
     let b = chip(width, 36., kind).gap(7.);
@@ -56,7 +58,9 @@ fn template(i: usize) -> (&'static str, &'static str, &'static str) {
             tr("回合战斗与模型", "Turn-based combat with models"),
         ),
         3 => (GLOBE, tr("四号地堡", "Bunker Four"), tr("Web 试玩与地图工坊", "Web player and map editor")),
-        _ => (SWORD, tr("星潮突围", "Star Surge"), tr("实时生存与升级", "Real-time survival and upgrades")),
+        4 => (SWORD, tr("星潮突围", "Star Surge"), tr("实时生存与升级", "Survival and upgrades")),
+        5 => (ANCHOR, tr("潮汐港", "Harbor Shift"), tr("备货与海运委托", "Stock and ship orders")),
+        _ => unreachable!(),
     }
 }
 
@@ -312,8 +316,8 @@ impl Nova {
         use std::sync::{Arc, OnceLock};
         static ORBIT: OnceLock<Arc<Vec<u8>>> = OnceLock::new();
         let backdrop = ORBIT.get_or_init(|| Arc::new(include_bytes!("../assets/orbit.png").to_vec()));
-        let compact = w < 660.;
-        let height = (h - if compact { 246. } else { 166. }).clamp(154., 322.);
+        let compact = w < 850.;
+        let height = (h - if compact { 332. } else { 166. }).clamp(154., 322.);
         let mut body = pos(0., 0., w, h).child(pos(0., 5., w, 24.).child(txt(
             tr("从示例开始", "Start with an example"),
             15.,
@@ -372,16 +376,17 @@ impl Nova {
                 ),
             );
         body = body.child(feature);
-        let card_w = if compact { w } else { (w - 14.) * 0.5 };
-        for i in 3..=4 {
+        let card_w = if compact { w } else { (w - 28.) / 3. };
+        for i in 3..=5 {
             let (icon, name, hint) = template(i);
-            let dx = if compact || i == 3 { 0. } else { card_w + 14. };
-            let dy = height + 56. + if compact && i == 4 { 86. } else { 0. };
+            let index = (i - 3) as f32;
+            let dx = if compact { 0. } else { index * (card_w + 14.) };
+            let dy = height + 56. + if compact { index * 86. } else { 0. };
             let item = row()
                 .w(card_w)
                 .h(76.)
-                .px(17.)
-                .gap(14.)
+                .px(14.)
+                .gap(10.)
                 .rounded(9.)
                 .border_1()
                 .bg(c(FIELD))
@@ -563,40 +568,50 @@ impl Nova {
         let new = form.action == Op::Create;
         let rename = form.action == Op::Rename;
         let stack = w < 677.;
-        let row_h = if stack { ((h - 320.) / 5.).clamp(30., 42.) } else { 65. };
+        let columns = if stack { 2 } else { 1 };
+        let count = crate::workfile::manage::TEMPLATES.len();
+        let rows = count.div_ceil(columns) as f32;
+        let row_h = if stack { 48. } else { ((h - 110.) / rows - 7.).clamp(48., 65.) };
         let mut body = pos(gap, 102., w, h - 6.);
         if new {
-            let tw = if stack { w } else { (w * 0.44).min(390.) };
+            let tw = if stack { (w - 7.) * 0.5 } else { (w * 0.44).min(390.) };
             body = body.child(pos(0., 0., tw, 24.).child(txt(
                 tr("游戏模板", "Game template"),
                 14.,
                 MUTED,
                 570,
             )));
-            for i in 0..crate::workfile::manage::TEMPLATES.len() {
+            for i in 0..count {
                 let (glyph, name, hint) = template(i);
                 let active = i == form.template;
+                let label = match (stack && tw < 230., i) {
+                    (true, 1) => tr("轨道防线 2D", "Orbit · 2D"),
+                    (true, 2) => tr("轨道防线 3D", "Orbit · 3D"),
+                    _ => name,
+                };
                 let mut tile = row()
                     .w(tw)
                     .h(row_h)
-                    .px(13.)
-                    .gap(12.)
+                    .px(if stack { 8. } else { 13. })
+                    .gap(if stack { 6. } else { 12. })
                     .rounded(9.)
                     .border_1()
                     .border_color(c(if active { 0x9f88f4 } else { LINE }))
                     .bg(c(if active { ACTIVE } else { 0x1c1e2d }))
                     .hover(|s| s.bg(c(0x34324d)))
-                    .child(ico(glyph, 19., if active { LILAC } else { MUTED }));
+                    .when(tw >= 150., |d| d.child(ico(glyph, 19., if active { LILAC } else { MUTED })));
                 tile = tile
                     .child(
                         v_flex()
                             .gap(3.)
-                            .child(txt(name, 15., INK, 600))
+                            .child(txt(label, if stack { 13. } else { 15. }, INK, 600))
                             .when(!stack, |d| d.child(txt(hint, 13., 0xb8bbd4, 450))),
                     )
                     .child(div().flex_1())
                     .when(active, |d| d.child(ico(CHECK, 17., LILAC)));
-                body = body.child(pos(0., 30. + i as f32 * (row_h + 7.), tw, row_h).child(action(
+                let tx = (i % columns) as f32 * (tw + 7.);
+                let ty = 30. + (i / columns) as f32 * (row_h + 7.);
+                body = body.child(pos(tx, ty, tw, row_h).child(action(
                     tile,
                     v,
                     ("center-template", i),
@@ -618,7 +633,7 @@ impl Nova {
             }
         }
         let x = if new && !stack { (w * 0.44).min(390.) + 42. } else { 0. };
-        let top = if new && stack { 75. + 5. * row_h } else { 0. };
+        let top = if new && stack { 45. + rows * (row_h + 7.) } else { 0. };
         let width = w - x;
         let mut content = pos(x, top, width, (h - 72. - top).max(130.));
         let label = if rename {
@@ -714,7 +729,7 @@ impl Nova {
             ),
             Op::Create => (FOLDER, tr("将在所选位置创建同名文件夹。", "A new folder will use this name.")),
         };
-        if !stack || !new || h > 602. {
+        if h - top >= 330. || rename {
             let y = if rename { 106. } else { 195. };
             content = content.child(pos(0., y, width, 61.).child(
                 row().gap(9.).child(ico(symbol, 16., LILAC)).child(div().w(width - 35.).child(txt(

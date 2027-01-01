@@ -106,24 +106,28 @@ fn storage_is_bounded_and_an_oversized_update_keeps_the_last_value() {
     }
     assert!(!store.save("overflow".into(), String::new()));
 }
-#[test]
-fn quickjs_supports_scoped_persistent_saves_without_probe_effects() -> Result<()> {
+fn in_test_home(test: &str) -> Result<bool> {
     if std::env::var_os("NOVA_RUNTIME_FIXTURE").is_none() {
         let tmp = Sandbox::new();
         let out = std::process::Command::new(std::env::current_exe()?)
-            .args([
-                "--exact",
-                "runtime::tests::quickjs_supports_scoped_persistent_saves_without_probe_effects",
-                "--nocapture",
-            ])
+            .args(["--exact", test, "--nocapture"])
             .env("NOVA_RUNTIME_FIXTURE", &tmp.0)
             .env("OP_NOVA_HOME", &tmp.0)
             .output()?;
         assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        assert!(String::from_utf8_lossy(&out.stdout).contains("1 passed"));
+        return Ok(false);
+    }
+    assert_eq!(std::env::var_os("NOVA_RUNTIME_FIXTURE").unwrap(), crate::tools::support().as_os_str());
+    Ok(true)
+}
+
+#[test]
+fn quickjs_supports_scoped_persistent_saves_without_probe_effects() -> Result<()> {
+    if !in_test_home("runtime::tests::quickjs_supports_scoped_persistent_saves_without_probe_effects")? {
         return Ok(());
     }
     let root = crate::tools::support();
-    assert_eq!(std::env::var_os("NOVA_RUNTIME_FIXTURE").unwrap(), root.as_os_str());
     let spec = Program {
         portrait: false,
         goal: "Collect".into(),
@@ -158,5 +162,75 @@ fn quickjs_supports_scoped_persistent_saves_without_probe_effects() -> Result<()
     spec.probe()?;
     assert_eq!(frame(release)?, "release/true/true/1");
     assert_eq!(frame(a)?, "preview/true/true/2");
+    Ok(())
+}
+
+#[test]
+fn harbor_script_survives_reopen_and_plays_both_endings() -> Result<()> {
+    use crate::{i18n, play::Game, workfile::manage};
+    if !in_test_home("runtime::tests::harbor_script_survives_reopen_and_plays_both_endings")? {
+        return Ok(());
+    }
+    let root = crate::tools::support();
+    fs::create_dir_all(&root)?;
+    i18n::select(i18n::Language::English)?;
+    let path = root.join("Harbor");
+    let report = manage::create(&path, "harbor", None)?;
+    assert_eq!(report["kind"], "script");
+    assert_eq!(report["draftChanged"], false);
+    assert!(!path.join("plan.json").exists());
+    let lib = library::Library::open(&path, false)?;
+    let active = workfile::active(&lib)?.unwrap();
+    let identity = Identity::from(&active.meta);
+    let preview = Profile::Preview(identity.clone());
+    let release = Profile::Release(identity);
+    let Some(Game::Script { mut program }) = active.plan.game else { panic!("Missing game") };
+    assert_eq!(program.dimension()?, "2D");
+    program.probe()?;
+    let has = |m: &Machine, text: &str| m.commands.iter().any(|c| c[0] == "text" && c[1] == text);
+    let press = |m: &mut Machine, key: &str| {
+        m.input.key(key, true);
+        m.input.key(key, false);
+        m.step(1. / 60.)
+    };
+    let start =
+        |spec: &Program, profile: &Profile| Machine::play(spec, &BTreeMap::new(), profile.clone(), None);
+    let mut m = start(&program, &preview)?;
+    assert!(has(&m, "Harbor Shift"));
+    m.input.mx = 1120.;
+    m.input.my = 270.;
+    m.input.click = true;
+    m.step(1. / 60.)?;
+    assert!(has(&m, "12 / 90") && has(&m, "Shipped"));
+    press(&mut m, "u")?;
+    assert!(has(&m, "0 / 90"));
+    for key in ["l", "q", "1", "1", "2", "2", "2", "3", "3", "w", "right"] {
+        press(&mut m, key)?;
+    }
+    assert!(has(&m, "32 / 90"));
+    drop(m);
+    program.portrait = true;
+    let mut m = start(&program, &preview)?;
+    assert!(has(&m, "潮汐港") && has(&m, "2 / 2") && has(&m, "32 / 90"));
+    for key in ["q", "w", "e"] {
+        press(&mut m, key)?;
+    }
+    let win = m.end.unwrap();
+    assert!(win.won && win.message == "113 / 90  ·  最高 113" && win.language.as_deref() == Some("zh"));
+    let next = start(&program, &preview)?;
+    assert!(has(&next, "0 / 90") && has(&next, "最高  113"));
+    let mut other = start(&program, &release)?;
+    assert!(has(&other, "Harbor Shift") && has(&other, "Best  0"));
+    for _ in 0..12 {
+        press(&mut other, "1")?;
+    }
+    let loss = other.end.unwrap();
+    assert!(!loss.won && loss.message == "0 / 90  ·  Best 0" && loss.language.as_deref() == Some("en"));
+    let mut slots = Store::new(&release, &root);
+    assert!(slots.save("harbor".into(), "{invalid".into()));
+    let mut bad = start(&program, &release)?;
+    press(&mut bad, "q")?;
+    assert!(has(&bad, "Old save kept · Session only"));
+    assert_eq!(Store::new(&release, &root).load("harbor").as_deref(), Some("{invalid"));
     Ok(())
 }

@@ -108,7 +108,13 @@
         setVolumes:(music,effects)=>sound({op:"volumes",music:gain(music),effects:gain(effects)}),
         save,load,
         copy:()=>false,
-        finish:(won,message="")=>{if(!done)done=[!!won,Array.from(String(message).slice(0,100)).slice(0,50).join("")];}
+        finish(won,message="",language){
+            if(!done)done={
+                won:!!won,
+                message:Array.from(String(message).slice(0,100)).slice(0,50).join(""),
+                language:language==="zh"||language==="en"?language:null
+            };
+        }
     });
     const step=(() => {
         __NOVA_PROGRAM__

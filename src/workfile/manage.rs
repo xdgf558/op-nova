@@ -2,7 +2,7 @@
 use super::*;
 use crate::{demo, i18n::tr};
 
-pub const TEMPLATES: [&str; 5] = ["blank", "2D", "3D", "station", "survival"];
+pub const TEMPLATES: [&str; 6] = ["blank", "2D", "3D", "station", "survival", "harbor"];
 
 fn name_for(dest: &Path, supplied: Option<&str>) -> Result<String> {
     let name = supplied.or_else(|| dest.file_name()?.to_str()).unwrap_or("").trim();
@@ -67,6 +67,7 @@ pub fn create(dest: &Path, template: &str, name: Option<&str>) -> Result<Value> 
     let result = (|| -> Result<Value> {
         let lib = match template {
             "station" => demo::station(&stage)?,
+            "harbor" => Library::open(&stage.join("project"), false)?,
             "2D" | "3D" => demo::create(&stage, template == "2D")?,
             "blank" | "survival" => {
                 let lib = Library::open(&stage.join("project"), false)?;
@@ -81,7 +82,11 @@ pub fn create(dest: &Path, template: &str, name: Option<&str>) -> Result<Value> 
             }
             _ => unreachable!(),
         };
-        let mut old = transfer::legacy(&lib)?;
+        let mut old = if template == "harbor" {
+            transfer::Legacy::template(title.clone(), demo::harbor(&lib)?)
+        } else {
+            transfer::legacy(&lib)?
+        };
         if matches!(template, "blank" | "survival") {
             old.title = title.clone();
         }

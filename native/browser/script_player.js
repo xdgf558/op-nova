@@ -1767,10 +1767,11 @@
     return {save, load, available, stationPrefix: prefix + "station."};
   }
 
-  function showResult(stage, result) {
-    const zh = (navigator.language || "en").toLowerCase().startsWith("zh");
+  function showResult(stage, result, language) {
+    const zh = (language || navigator.language || "en").toLowerCase().startsWith("zh");
     const dialog = document.createElement("section");
     dialog.id = "nova-result";
+    dialog.lang = zh ? "zh" : "en";
     dialog.setAttribute("role", "dialog");
     dialog.setAttribute("aria-modal", "true");
     dialog.setAttribute("aria-labelledby", "nova-ending");
@@ -1955,7 +1956,7 @@
     const profile = config.runtime;
     const audio = createAudio(assets.audio || {}, !!profile);
     const saves = createSaves(profile);
-    let result = null;
+    let result = null, resultLanguage = null;
 
     const sides = ["top", "right", "bottom", "left"];
     for (const side of sides) {
@@ -2220,9 +2221,10 @@
       save: saves.save,
       load: saves.load,
       copy: safeCopy,
-      finish(won, message = "") {
+      finish(won, message = "", language) {
         if (profile && !result) {
           result = Object.freeze({won: !!won, message: Array.from(String(message).slice(0, 100)).slice(0, 50).join("")});
+          if (language === "en" || language === "zh") resultLanguage = language;
         }
       },
     });
@@ -2258,7 +2260,7 @@
       if (result) {
         resetInput();
         audio.stop();
-        showResult(stageWrap, result);
+        showResult(stageWrap, result, resultLanguage);
         return;
       }
       for (const k of Object.keys(input.hit)) delete input.hit[k];

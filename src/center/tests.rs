@@ -81,10 +81,16 @@ fn project_center_controls() -> Result<()> {
                 click(&mut host, "center-language".into())?;
             }
             snap(&mut host, &format!("empty-{language}-{w}"), w, h)?;
-            for id in 1..=4 {
+            for id in 1..=5 {
                 let r = host.window().element_bounds(&("starter", id).into()).unwrap();
                 assert!(r.origin.y + r.size.y <= h as f32 && r.origin.x + r.size.x <= w as f32);
             }
+            click(&mut host, ("starter", 5).into())?;
+            assert_eq!(
+                host.read_entity(&view, |s| s.center.as_ref().unwrap().form.as_ref().unwrap().template),
+                5
+            );
+            click(&mut host, "center-cancel".into())?;
         }
     }
     host.resize(1100, 704, 1.)?;
@@ -185,7 +191,18 @@ fn project_center_controls() -> Result<()> {
             click(&mut host, "center-prev".into())?;
             click(&mut host, "center-new".into())?;
             click(&mut host, ("center-template", 1).into())?;
+            click(&mut host, ("center-template", 5).into())?;
+            assert_eq!(
+                host.read_entity(&view, |s| s.center.as_ref().unwrap().form.as_ref().unwrap().name.clone()),
+                if english { "Harbor Shift" } else { "潮汐港" }
+            );
             snap(&mut host, &format!("create-{language}-{width}"), width, height)?;
+            let last = host.window().element_bounds(&("center-template", 5).into()).unwrap();
+            let input = host.window().element_bounds(&"center-name".into()).unwrap();
+            assert!(
+                last.origin.x + last.size.x <= input.origin.x
+                    || last.origin.y + last.size.y <= input.origin.y
+            );
             let browse = host.window().element_bounds(&"center-browse".into()).unwrap();
             let submit = host.window().element_bounds(&"center-submit".into()).unwrap();
             assert!(browse.origin.y + browse.size.y <= submit.origin.y);
