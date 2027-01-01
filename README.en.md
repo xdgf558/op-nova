@@ -95,7 +95,7 @@ Open **OP Nova.app**. The editor uses your previous default project and settings
 - Click **▷ F5**, press **F5**, or run `op-nova --project DIR play`. Press **P** to pause or **Esc** to return.
 - **Generate art** shows the proposed work and providers before requests are sent. The queue supports up to five parallel jobs, including multiple jobs on one provider. Provider usage may incur charges.
 - Scripted games support standalone builds on the current desktop OS. Apply a battle script before using the cross-platform battle exporter.
-- Open **Project → Software update** for stable release checks and optional installation on quit. The updater requires system curl, a writable installation folder and the complete app. Upgrade from 0.1.x manually once.
+- Use **Project → About StationCat** to view the editor version. StationCat 0.5 updates are manual. Install each version in a separate folder and keep the previous package. The editor leaves older update preferences and error logs untouched.
 - Import PNG, JPEG, WebP, an editable OP 3D layer, GLB or self-contained glTF 2.0. Imported models use a static pose. The native builds approximate textures with vertex colors.
 - Choose [2D sprites](docs/screenshots/sprites.png) or [3D models](docs/screenshots/model-en.png). Adjust three skills, one to five waves, attack patterns and the turn limit. Review the draft and apply it to `battle.json`.
 - Run `review` to replay a solution and capture frames at two sizes. The legacy exporter supports applied turn-based battles and asset galleries.

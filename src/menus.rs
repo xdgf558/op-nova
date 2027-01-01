@@ -64,6 +64,14 @@ impl Nova {
                 self.spec().unwrap().parts.iter().map(|p| p.id.clone()).collect(),
                 Some(self.active),
             ),
+            Menu::Updates if crate::update::manual_only() => (
+                tr(
+                    concat!("站猫工作台 v", env!("CARGO_PKG_VERSION")),
+                    concat!("StationCat v", env!("CARGO_PKG_VERSION")),
+                ),
+                labels(&[tr("关闭", "Close")]),
+                None,
+            ),
             Menu::Updates => {
                 let update = &self.updater;
                 let toggle = |v| if v { tr("已开启", "On") } else { tr("已关闭", "Off") };
@@ -113,7 +121,11 @@ impl Nova {
                     tr("打开示例 · 轨道防线", "Open Orbital Defense"),
                     tr("回到设计实验室", "Return to Design Lab"),
                     "Language / 语言",
-                    tr("软件更新…", "Software update…"),
+                    if crate::update::manual_only() {
+                        tr("关于站猫工作台…", "About StationCat…")
+                    } else {
+                        tr("软件更新…", "Software update…")
+                    },
                     tr("打开示例 · 四号地堡", "Open Bunker Four"),
                 ]),
                 None,
@@ -317,6 +329,7 @@ impl Nova {
                 1 => self.blank()?,
                 _ => self.add(i - 2)?,
             },
+            Menu::Updates if crate::update::manual_only() => (),
             Menu::Updates => {
                 anyhow::ensure!(
                     !(self.updater.ready() && i == 0 && self.busy.is_some()),
@@ -452,7 +465,11 @@ impl Nova {
                     "M7 4l12 8-12 8z",
                     "M4 11l8-7 8 7v9h-6v-6h-4v6H4z",
                     GLOBE,
-                    ROTATE,
+                    if crate::update::manual_only() {
+                        "M22 12a10 10 0 1 1-20 0a10 10 0 1 1 20 0M12 11v6M12 7v.2"
+                    } else {
+                        ROTATE
+                    },
                     PLAY,
                 ][i];
                 label = label.child(ico(glyph, 16., 0xb6bed5));
@@ -520,7 +537,10 @@ impl Nova {
             + count as f32 * 45.
             + if pages > 1 { 45. } else { 0. }
             + if m == Menu::Updates { 32. } else { 0. };
-        let mut sheet = pos((w - 392.) * 0.5, (h - height) * 0.5, 392., height)
+        let about = m == Menu::Updates && crate::update::manual_only();
+        let width = if about { (w - 24.).clamp(300., 392.) } else { 392. };
+        let inner = width - 40.;
+        let mut sheet = pos((w - width) * 0.5, (h - height) * 0.5, width, height)
             .bg(c(PANEL))
             .border_1()
             .border_color(c(0x585475))
@@ -530,14 +550,19 @@ impl Nova {
             .p(19.)
             .gap(6.)
             .block_mouse()
-            .child(row().w(352.).h(38.).justify_between().child(title(heading)).child(action(
+            .child(row().w(inner).h(38.).justify_between().child(title(heading)).child(action(
                 ico_btn(CLOSE),
                 v,
                 "close",
                 |_| Ok(()),
             )));
         if m == Menu::Updates {
-            sheet = sheet.child(txt(short(&self.updater.message, 40), 12., LILAC, 500));
+            let message = if about {
+                tr("请使用站猫版安装包手动更新。", "Install StationCat updates manually.")
+            } else {
+                &self.updater.message
+            };
+            sheet = sheet.child(txt(short(message, 40), 12., LILAC, 500));
         }
         for (i, name) in options.into_iter().enumerate().skip(start).take(count) {
             let selected = current == Some(i);
@@ -555,8 +580,10 @@ impl Nova {
                     }
                 }
             };
-            let base = chip(352., 39., if selected { ACTIVE } else { FIELD }).px(12.).justify_between();
-            let opt = if m == Menu::Package {
+            let base = chip(inner, 39., if selected { ACTIVE } else { FIELD }).px(12.).justify_between();
+            let opt = if about {
+                base.justify_center().child(txt(&name, 14., INK, 550))
+            } else if m == Menu::Package {
                 // File types have a dedicated column, even at the smallest window size.
                 let (platform, rest) = name.split_once('/').unwrap_or((&name, ""));
                 let (detail, extension) = rest.trim().rsplit_once(' ').unwrap_or((rest, ""));

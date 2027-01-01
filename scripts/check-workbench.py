@@ -30,6 +30,16 @@ def check(tmp):
         assert p.returncode == 0, p.stderr.decode(errors="replace")
         return json.loads(p.stdout)
 
+    # Local StationCat builds must fail closed before fetching another
+    # distribution's manifest or invoking its installation helper.
+    local = tmp / "update-settings"
+    for arg in ("--check-update", "--nova-install"):
+        p = subprocess.run([binary, arg], env={**os.environ, "OP_NOVA_HOME": str(local)},
+                           capture_output=True, timeout=10)
+        assert p.returncode != 0 and b"Install StationCat updates manually" in p.stderr, p
+    assert not local.exists()
+    print("StationCat offline update isolation passed", flush=True)
+
     missing = tmp / "missing"
     call(missing, "project", fail=True)
     assert not missing.exists()
