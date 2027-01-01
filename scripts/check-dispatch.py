@@ -16,7 +16,10 @@ if len(sys.argv)>1 and sys.argv[1]=="worker":
         # Each process owns a separate journal. Windows append mode can lose
         # concurrent records written at the same offset in a shared file.
         with (folder/f"events-{os.getpid()}").open("a", encoding="utf-8") as sink:
-            print(json.dumps([time.monotonic(),who,status,data["model"]]),file=sink,flush=True)
+            # macOS Python before 3.10 offsets monotonic() per process.
+            # Compare workers on the OS clock, including failed attempts.
+            now = time.clock_gettime_ns(time.CLOCK_MONOTONIC) if sys.platform == "darwin" else time.monotonic_ns()
+            print(json.dumps([now,who,status,data["model"]]),file=sink,flush=True)
     mark("start")
     if who=="Malformed":
         print("not JSON")
