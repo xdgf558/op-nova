@@ -38,6 +38,7 @@ mod tools;
 mod ui;
 mod update;
 mod workfile;
+mod workspace;
 use anyhow::Result;
 use library::{Library, default_dir};
 fn main() -> Result<()> {

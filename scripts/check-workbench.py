@@ -107,6 +107,7 @@ def check(tmp):
                     call(fresh, "project", dict(op=op, destination=str(missing)), fail=True)
                     assert not missing.exists() and snapshot(fresh) == before_copy
         dest = tmp / ("工作副本 " + mode)
+        call(source, "project", dict(op="index"), fail=True)
         legacy = call(source, "project")
         assert legacy["format"] == "legacy" and legacy["kind"] == kind
         request = {"op": "upgrade", "destination": str(dest)}
@@ -118,6 +119,21 @@ def check(tmp):
         project_id = result["manifest"]["projectId"]
         assert project_id and project_id not in seen
         seen.add(project_id)
+        prior = snapshot(dest)
+        index = call(dest, "project", dict(op="index"))
+        assert snapshot(dest) == prior and index == call(dest, "project", dict(op="index"))
+        assert index["projectId"] == project_id and index["kind"] == kind
+        files = {r["path"]: r for r in index["files"]}
+        assert len({f["id"] for f in index["files"]}) == len(files)
+        assert not any(e["level"] == "error" for e in index["issues"]), index["issues"]
+        for name, entry in files.items():
+            assert "\\" not in name and not name.startswith((".", "Builds/"))
+            assert entry["revision"] == prior[Path(name)]
+            for link in entry["dependencies"]:
+                assert dict(path=name, role=link["role"]) in files[link["path"]]["usedBy"]
+        if mode == "station":
+            assert {"script", "station"} <= set(index["modules"])
+            assert "content/bunker.json" in {d["path"] for d in files["content/camp.json"]["dependencies"]}
         active = call(dest, "game")["active"]
         call(dest, "game", dict(op="save", brief="new draft", dimension="3D" if mode=="2D" else "2D"))
         new = call(dest, "game")

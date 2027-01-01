@@ -239,6 +239,9 @@ impl Library {
     pub fn add(&self, name: &str, ext: &str, bytes: &[u8]) -> Result<String> {
         check(name)?;
         let _lock = self.lock()?;
+        self.store_asset(name, ext, bytes)
+    }
+    fn store_asset(&self, name: &str, ext: &str, bytes: &[u8]) -> Result<String> {
         let mut file = format!("{name}.{ext}");
         check(&file)?;
         if self.0.join(&file).symlink_metadata().is_ok() {
@@ -252,6 +255,14 @@ impl Library {
         self.add(name, "op", &doc(m, name)?)
     }
     pub fn import(&self, path: &Path, name: Option<&str>) -> Result<String> {
+        self.import_checked(path, name, None)
+    }
+    pub(crate) fn import_checked(
+        &self,
+        path: &Path,
+        name: Option<&str>,
+        expected: Option<(&str, &str)>,
+    ) -> Result<String> {
         ensure!(
             path.is_file() && path.metadata()?.len() <= 64 * 1024 * 1024,
             tr("请选择 64 MiB 以内的文件", "Choose a file up to 64 MiB")
@@ -259,14 +270,21 @@ impl Library {
         let bytes = fs::read(path)?;
         let n =
             name.or_else(|| path.file_stem()?.to_str()).context(tr("没有素材名", "Missing asset name"))?;
-        match path.extension().and_then(|v| v.to_str()).unwrap_or("").to_lowercase().as_str() {
-            "op" => self.add_model(n, &read_op(&bytes)?),
-            ext @ ("glb" | "gltf") => {
-                crate::imported::load(&bytes)?;
-                self.add(n, ext, &bytes)
-            }
-            _ => self.add(n, validate_image(&bytes)?, &bytes),
-        }
+        check(n)?;
+        let (ext, bytes) =
+            match path.extension().and_then(|v| v.to_str()).unwrap_or("").to_lowercase().as_str() {
+                "op" => ("op".to_string(), doc(&read_op(&bytes)?, n)?),
+                ext @ ("glb" | "gltf") => {
+                    crate::imported::load(&bytes)?;
+                    (ext.to_owned(), bytes)
+                }
+                _ => (validate_image(&bytes)?.to_owned(), bytes),
+            };
+        let _lock = match expected {
+            Some((folder, id)) => self.lock_current(folder, Some(id))?,
+            None => self.lock()?,
+        };
+        self.store_asset(n, &ext, &bytes)
     }
     pub fn model(&self, file: &str) -> Result<Model3d> {
         read_op(&fs::read(self.path(file)?)?)

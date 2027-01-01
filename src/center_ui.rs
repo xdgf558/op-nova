@@ -12,7 +12,7 @@ const FORWARD: &str = "M9 5l7 7-7 7";
 const CHECK: &str = "M4 12l5 5L20 6";
 const COPY: &str = "M8 8h13v13H8zM16 8V3H3v13h5";
 
-fn button(label: &str, width: f32, kind: u32, glyph: &'static str) -> Div {
+pub(super) fn button(label: &str, width: f32, kind: u32, glyph: &'static str) -> Div {
     let b = chip(width, 36., kind).gap(7.);
     let b = if glyph.is_empty() {
         b
@@ -31,7 +31,7 @@ fn actions_per_row(width: f32) -> usize {
         3
     }
 }
-fn tail(s: &str, width: f32) -> String {
+pub(super) fn tail(s: &str, width: f32) -> String {
     let mut size = 0.;
     for (i, ch) in s.char_indices().rev() {
         size += if ch.is_ascii() { 7.9 } else { 14. };

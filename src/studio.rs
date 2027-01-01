@@ -37,6 +37,7 @@ pub enum Menu {
 }
 pub struct Nova {
     pub center: Option<crate::center::Center>,
+    pub workspace: Option<crate::workspace::Workspace>,
     pub track_recent: bool,
     pub opened_directory: String,
     pub lib: Library,
@@ -109,6 +110,7 @@ impl Nova {
     fn shell(lib: Library, player_only: bool) -> Result<Self> {
         Ok(Self {
             center: None,
+            workspace: None,
             track_recent: false,
             opened_directory: String::new(),
             updater: Default::default(),
@@ -294,6 +296,9 @@ impl Nova {
         next.updater = std::mem::take(&mut self.updater);
         if self.track_recent {
             next.remember_project();
+            if next.design.active.is_some() {
+                next.show_workspace()?;
+            }
         }
         *self = next;
         Ok(())
@@ -547,6 +552,9 @@ impl Nova {
         if self.center.is_some() {
             return self.center_type(input);
         }
+        if self.in_workspace() {
+            return self.workspace_type(input);
+        }
         if self.mode == 0 && self.typing {
             let r = self.design.insert(&self.lib, input, self.select_all, false);
             self.select_all = false;
@@ -590,6 +598,9 @@ impl Nova {
     }
     pub fn run_build(&mut self, action: crate::package::Action) -> Result<()> {
         use crate::package::Action;
+        if self.in_workspace() {
+            self.check_workspace()?;
+        }
         if self.mode == 3 && !self.nonbattle() {
             ensure!(
                 self.lab.applied,
@@ -666,6 +677,7 @@ impl Nova {
         if let Some(g) = &mut self.arena {
             return Ok(g.tick());
         }
+        let catalog_changed = self.poll_workspace()?;
         let mut dirty = self.updater.poll();
         if dirty && self.updater.available.is_some() && self.menu.is_none() {
             self.note(format!(
@@ -674,6 +686,7 @@ impl Nova {
                 tr("项目菜单 > 软件更新", "Project menu > Software update")
             ))
         }
+        dirty |= catalog_changed;
         if let Some(replay) = &self.replay {
             self.advance_replay(replay.start.elapsed().as_secs_f32())?;
             dirty = true;
@@ -723,7 +736,9 @@ impl Nova {
             }
             let v = result?;
             self.menu = None;
-            if v["references"] == true {
+            if let Some(file) = v["workspaceImport"].as_str() {
+                self.after_import(file)?;
+            } else if v["references"] == true {
                 self.refresh_refs()?;
                 self.note(tr(
                     "已添加参考 · 生成时仅发送图片和关键帧",
@@ -802,7 +817,11 @@ impl Nova {
             }
             dirty = true;
         }
-        if self.last_scan.elapsed().as_millis() > 900 {
+        // The workspace refreshes from the explicit index operation. Polling
+        // the hidden editor can accidentally replace its project identity.
+        if self.in_workspace() {
+            dirty |= self.busy.is_some();
+        } else if self.last_scan.elapsed().as_millis() > 900 {
             dirty |= self.scan()?;
             if self.panel.open && (self.busy.is_some() || dirty) {
                 self.refresh_dispatch();

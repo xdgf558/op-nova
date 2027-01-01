@@ -16,8 +16,10 @@ pub enum Media {
 }
 impl Media {
     pub fn load(lib: &Library, e: &Entry) -> Result<Self> {
-        if e.image {
-            let bytes = std::fs::read(lib.path(&e.file)?)?;
+        Self::decode(&e.file, e.image, std::fs::read(lib.path(&e.file)?)?)
+    }
+    pub(crate) fn decode(file: &str, image: bool, bytes: Vec<u8>) -> Result<Self> {
+        if image {
             let image = jian_ui::scene3d::decode_texture(&bytes).map_err(anyhow::Error::msg)?;
             let [w, h] = image.size();
             // File timestamps are not texture identities. Several imported images
@@ -27,12 +29,10 @@ impl Media {
             key.write(&bytes);
             Ok(Self::Photo(Arc::new(bytes), key.finish(), w as f32 / h as f32))
         } else {
-            if crate::imported::external(&e.file) {
-                return Ok(Self::Imported(Arc::new(crate::imported::load(&std::fs::read(
-                    lib.path(&e.file)?,
-                )?)?)));
+            if crate::imported::external(file) {
+                return Ok(Self::Imported(Arc::new(crate::imported::load(&bytes)?)));
             }
-            Ok(Self::Model(Arc::new(lib.model(&e.file)?)))
+            Ok(Self::Model(Arc::new(crate::library::read_op(&bytes)?)))
         }
     }
 }

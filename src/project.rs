@@ -209,6 +209,9 @@ impl Nova {
     fn start_project(&mut self, editor: bool) -> Result<()> {
         ensure!(self.busy.is_none(), "制作中，请在任务结束后运行");
         ensure!(self.composing.is_empty(), "请先确认正在输入的文字");
+        if self.in_workspace() {
+            self.check_workspace()?;
+        }
         let fresh = design::Design::load(&self.lib)?;
         ensure!(
             fresh.text == self.design.text && fresh.flat == self.design.flat,
@@ -247,6 +250,7 @@ impl Nova {
         } else {
             self.panel.open = false;
             self.mode(0)?;
+            self.workspace = None;
             self.design.editing = true;
             self.typing = true;
             anyhow::bail!(

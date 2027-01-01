@@ -75,7 +75,8 @@ const ROOT_FILES: &[&str] = &[
     battle::LIVE,
     "survival.json",
 ];
-const DIRS: &[&str] = &["scripts", "web", "content", "textures", "models", "audio", "assets", ".forge"];
+const DIRS: &[&str] =
+    &["scripts", "src", "web", "content", "textures", "models", "audio", "assets", ".forge"];
 const ASSETS: &[&str] = &["op", "glb", "gltf", "png", "jpg", "jpeg", "webp", "mp3", "wav", "m4a", "ogg"];
 
 // Normalize reserved names only when the source volume resolves that spelling.
@@ -123,6 +124,11 @@ fn selected(relative: &Path, dir: bool) -> bool {
             ROOT_FILES.contains(&leaf) || ASSETS.contains(&ext.as_str())
         };
     }
+    // Keep modular game scripts (e.g. Starfall Trail) without pulling in
+    // build tools, settings or the rest of an arbitrary src directory.
+    if relative.starts_with("src") {
+        return dir || matches!(ext.as_str(), "js" | "mjs" | "ts" | "css");
+    }
     if relative.starts_with(".forge") {
         return relative.starts_with(".forge/references")
             && (dir
@@ -153,7 +159,11 @@ fn selected(relative: &Path, dir: bool) -> bool {
 pub(crate) type SourceSet = BTreeMap<PathBuf, String>;
 
 pub(crate) fn sources(lib: &Library) -> Result<SourceSet> {
-    fn walk(root: &Path, rel: &Path, entries: &mut SourceSet) -> Result<()> {
+    project_sources(lib, true)
+}
+
+pub(super) fn project_sources(lib: &Library, include_references: bool) -> Result<SourceSet> {
+    fn walk(root: &Path, rel: &Path, entries: &mut SourceSet, include_references: bool) -> Result<()> {
         ensure!(rel.components().count() <= 32, "Project nesting is too deep");
         let mut seen = HashSet::new();
         for e in fs::read_dir(root.join(rel))? {
@@ -162,7 +172,7 @@ pub(crate) fn sources(lib: &Library) -> Result<SourceSet> {
             ensure!(seen.insert(path.clone()), "Ambiguous path {}", path.display());
             let kind = e.file_type()?;
             ensure!(!kind.is_symlink(), "Cannot copy symbolic link {}", path.display());
-            if !selected(&path, kind.is_dir()) {
+            if (!include_references && path.starts_with(".forge")) || !selected(&path, kind.is_dir()) {
                 continue;
             }
             ensure!(
@@ -170,7 +180,7 @@ pub(crate) fn sources(lib: &Library) -> Result<SourceSet> {
                 "Invalid project filename"
             );
             if kind.is_dir() {
-                walk(root, &path, entries)?;
+                walk(root, &path, entries, include_references)?;
             } else {
                 ensure!(kind.is_file(), "Expected ordinary file {}", path.display());
                 let mut hash = Sha256::new();
@@ -181,7 +191,7 @@ pub(crate) fn sources(lib: &Library) -> Result<SourceSet> {
         Ok(())
     }
     let mut entries = BTreeMap::new();
-    walk(&lib.0, Path::new(""), &mut entries)?;
+    walk(&lib.0, Path::new(""), &mut entries, include_references)?;
     Ok(entries)
 }
 

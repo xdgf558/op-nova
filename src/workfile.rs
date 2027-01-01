@@ -1,5 +1,6 @@
 //! The opt-in workbench format. Reading an active game never executes project JS,
 //! reads credentials, writes a lock, or infers gameplay from a changed brief.
+pub mod catalog;
 mod identity;
 pub mod manage;
 pub(crate) use identity::{directory_id, verify_identity};
@@ -347,6 +348,7 @@ pub fn command(path: &Path, args: &Value) -> Result<Value> {
     ensure!(lib.0.is_dir(), "Expected a project folder");
     match args["op"].as_str().unwrap_or("inspect") {
         "inspect" => inspect(&lib),
+        "index" => Ok(serde_json::to_value(catalog::scan(&lib)?)?),
         "rename" => manage::rename(
             &lib,
             args["name"].as_str().context("Missing name")?,

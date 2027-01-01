@@ -25,8 +25,13 @@ pub fn run(lib: Library, smoke: bool) -> Result<()> {
 pub fn launch(lib: Library, smoke: bool, arena: Option<bool>) -> Result<()> {
     let mut state = Nova::new(lib)?;
     state.updater.init(!smoke && arena.is_none());
-    if !smoke && arena.is_none() {
-        state.remember_project();
+    if arena.is_none() {
+        if !smoke {
+            state.remember_project();
+        }
+        if state.design.active.is_some() {
+            state.show_workspace()?;
+        }
     }
     if let Some(auto) = arena {
         state.start_survival(auto)?;
@@ -133,6 +138,9 @@ pub(crate) fn key(s: &mut Nova, key: &Key, text: Option<&str>, mods: ModifiersSt
             _ => (),
         }
         return Ok(());
+    }
+    if s.in_workspace() && s.menu.is_none() && !s.panel.open {
+        return s.workspace_key(key, text, mods);
     }
     if *key == Key::Named(NamedKey::F5) && s.menu.is_none() {
         return s.play_in_editor();
@@ -612,7 +620,9 @@ impl ApplicationHandler for Desktop {
                 if s.center.is_some() || s.session.is_some() || s.return_mode.is_some() {
                     return;
                 }
-                let r = if s.mode == 0 && s.design.editing && crate::references::accepted(&path) {
+                let r = if s.in_workspace() {
+                    s.workspace_import(&path)
+                } else if s.mode == 0 && s.design.editing && crate::references::accepted(&path) {
                     s.add_refs(vec![crate::references::Source::File(path)])
                 } else {
                     s.import(&path)

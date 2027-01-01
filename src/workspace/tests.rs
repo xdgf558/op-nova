@@ -1,0 +1,195 @@
+//! Native workspace interaction checks.
+
+use super::*;
+use crate::{
+    i18n::{self, Language},
+    library,
+    workfile::manage,
+};
+use jian_ui::{ElementId, WgpuWindowHost};
+use std::{
+    fs,
+    time::{Duration, Instant},
+};
+
+#[test]
+fn workspace_interactions() -> Result<()> {
+    if std::env::var_os("NOVA_WORKSPACE_FIXTURE").is_none() {
+        let dir = std::env::temp_dir().join(format!("nova-workspace-{}", library::stamp()));
+        fs::create_dir(&dir)?;
+        let res = std::process::Command::new(std::env::current_exe()?)
+            .args(["--exact", "workspace::tests::workspace_interactions", "--nocapture"])
+            .env("NOVA_WORKSPACE_FIXTURE", &dir)
+            .env("OP_NOVA_HOME", &dir)
+            .env("HOME", &dir)
+            .env("USERPROFILE", &dir)
+            .output()?;
+        fs::remove_dir_all(dir)?;
+        assert!(res.status.success(), "{}", String::from_utf8_lossy(&res.stderr));
+        return Ok(());
+    }
+    let dir = crate::tools::support();
+    assert_eq!(Some(dir.as_os_str()), std::env::var_os("NOVA_WORKSPACE_FIXTURE").as_deref());
+    let root = dir.join("Bunker Four");
+    i18n::select(Language::Chinese)?;
+    manage::create(&root, "station", Some("信号回收 · 四号地堡"))?;
+    let lib = Library::open(&root, false)?;
+    let original = fs::read(root.join("game.md"))?;
+    fs::create_dir(root.join("textures"))?;
+    for i in 0..27 {
+        fs::write(root.join(format!("content/补给品 {i:02}.json")), "{}")?;
+    }
+    fs::write(root.join("textures/wing.png"), crate::battle::sprite(false))?;
+    let mut s = Nova::landing()?;
+    s.title_inset = 78.;
+    s.switch_project(lib)?;
+    assert!(s.in_workspace());
+    let mut host = WgpuWindowHost::new_offscreen(1100, 704, 1.)?;
+    let view = host.new_entity(|_| s);
+    host.mount_root_view(&view);
+    let ready = |host: &mut WgpuWindowHost| -> Result<()> {
+        let start = Instant::now();
+        loop {
+            if host.update_entity(&view, |s, cx| {
+                cx.notify();
+                s.tick()?;
+                Ok::<_, anyhow::Error>(
+                    s.busy.is_none()
+                        && s.workspace.as_ref().is_some_and(|ws| {
+                            !ws.scanning() && ws.index.is_some() && ws.preview_job.is_none()
+                        }),
+                )
+            })? {
+                break;
+            }
+            ensure!(start.elapsed() < Duration::from_secs(25), "Index timed out");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        Ok(())
+    };
+    let click = |host: &mut WgpuWindowHost, id: ElementId| -> Result<()> {
+        let _ = host.render_offscreen_rgba8()?;
+        let r = host.window().element_bounds(&id).unwrap_or_else(|| panic!("No control {id:?}"));
+        assert!(host.click(r.origin + r.size * 0.5), "Failed click {id:?}");
+        Ok(())
+    };
+    let snap = |host: &mut WgpuWindowHost, name: &str, w: u32, h: u32| -> Result<()> {
+        let (_, pixels) = host.render_offscreen_rgba8()?;
+        if let Ok(dir) = std::env::var("OP_NOVA_QA") {
+            fs::create_dir_all(&dir)?;
+            image::save_buffer(format!("{dir}/{name}.png"), &pixels, w, h, image::ColorType::Rgba8)?;
+        }
+        Ok(())
+    };
+    ready(&mut host)?;
+    for (w, h) in [(1320, 816), (1100, 704), (704, 1100), (390, 844)] {
+        host.resize(w, h, 1.)?;
+        for (lang, id) in [(Language::Chinese, "zh"), (Language::English, "en")] {
+            i18n::select(lang)?;
+            host.update_entity(&view, |s, cx| {
+                s.workspace().unwrap().filter_by(None);
+                cx.notify();
+            });
+            snap(&mut host, &format!("workspace-{id}-{w}"), w, h)?;
+            let size = host.read_entity(&view, |s| s.workspace.as_ref().unwrap().page_size);
+            let mut bottom = 0.;
+            for i in 0..size {
+                let r = host.window().element_bounds(&("ws-resource", i).into()).unwrap();
+                assert!(r.origin.y >= bottom && r.size.y > 38.);
+                bottom = r.origin.y + r.size.y;
+            }
+            let forward = host.window().element_bounds(&("ws-files", 1).into()).unwrap();
+            assert!(forward.origin.y >= bottom && forward.origin.y + forward.size.y < h as f32);
+            click(&mut host, ("ws-files", 1).into())?;
+            assert_eq!(host.read_entity(&view, |s| s.workspace.as_ref().unwrap().selected), size);
+            click(&mut host, ("ws-files", 0).into())?;
+            click(&mut host, "ws-search".into())?;
+            host.update_entity(&view, |s, cx| -> Result<()> {
+                s.type_str("camp.json地");
+                crate::desktop::key(s, &Key::Named(NamedKey::Backspace), None, ModifiersState::empty())?;
+                assert_eq!(s.workspace()?.visible.len(), 1);
+                assert_eq!(s.workspace()?.current().unwrap().path, "content/camp.json");
+                cx.notify();
+                Ok(())
+            })?;
+            click(&mut host, ("ws-resource", 0).into())?;
+            snap(&mut host, &format!("details-{id}-{w}"), w, h)?;
+            for id in ["ws-reveal", "ws-open", "ws-copy-path", "project", "run-game", "package"] {
+                let r = host.window().element_bounds(&id.into()).unwrap();
+                assert!(
+                    r.origin.x >= 0.
+                        && r.origin.y >= 0.
+                        && r.origin.x + r.size.x <= w as f32
+                        && r.origin.y + r.size.y <= h as f32,
+                    "{id} {r:?}"
+                );
+            }
+            click(&mut host, ("ws-reference", 0).into())?;
+            assert_eq!(
+                host.read_entity(&view, |s| s.workspace.as_ref().unwrap().current().unwrap().path.clone()),
+                "content/bunker.json"
+            );
+            if w < 968 {
+                click(&mut host, ("ws-tab", 0).into())?;
+                snap(&mut host, &format!("tools-{id}-{w}"), w, h)?;
+            }
+            click(&mut host, ("ws-tool", Module::Script as usize).into())?;
+            assert_eq!(
+                host.read_entity(&view, |s| s.workspace.as_ref().unwrap().current().unwrap().path.clone()),
+                "scripts/main.js"
+            );
+        }
+    }
+    assert_eq!(fs::read(root.join("game.md"))?, original);
+    host.resize(1100, 704, 1.)?;
+    click(&mut host, ("ws-tool", Module::Design as usize).into())?;
+    assert!(!host.read_entity(&view, |s| s.in_workspace()));
+    snap(&mut host, "workspace-design", 1100, 704)?;
+    click(&mut host, "workbench".into())?;
+    ready(&mut host)?;
+    click(&mut host, ("ws-filter", 3).into())?;
+    assert_eq!(host.read_entity(&view, |s| s.workspace.as_ref().unwrap().visible.len()), 29);
+    let script = root.join("web/scene.js");
+    fs::rename(&script, root.join("web/hidden.js"))?;
+    click(&mut host, "ws-refresh".into())?;
+    ready(&mut host)?;
+    click(&mut host, "ws-checks".into())?;
+    snap(&mut host, "workspace-issues", 1100, 704)?;
+    click(&mut host, ("ws-problem", 0).into())?;
+    assert_eq!(
+        host.read_entity(&view, |s| s.workspace.as_ref().unwrap().current().unwrap().path.clone()),
+        "web.json"
+    );
+    fs::rename(root.join("web/hidden.js"), script)?;
+    host.update_entity(&view, |s, cx| {
+        cx.notify();
+        s.workspace_import(&root.join("textures/wing.png"))
+    })?;
+    ready(&mut host)?;
+    host.read_entity(&view, |s| {
+        let ws = s.workspace.as_ref().unwrap();
+        assert!(ws.media(ws.current().unwrap()).is_some());
+    });
+    snap(&mut host, "workspace-image", 1100, 704)?;
+    click(&mut host, "ws-open".into())?;
+    assert!(host.read_entity(&view, |s| !s.in_workspace() && s.mode == 1));
+    click(&mut host, "workbench".into())?;
+    ready(&mut host)?;
+    let battle = dir.join("battle");
+    manage::create(&battle, "2D", None)?;
+    host.update_entity(&view, |s, cx| {
+        cx.notify();
+        s.switch_project(Library::open(&battle, false)?)
+    })?;
+    ready(&mut host)?;
+    click(&mut host, "run-game".into())?;
+    assert!(host.read_entity(&view, |s| s.return_mode.is_some() && !s.in_workspace()));
+    host.update_entity(&view, |s, cx| {
+        cx.notify();
+        crate::desktop::key(s, &Key::Named(NamedKey::Escape), None, ModifiersState::empty())
+    })?;
+    assert!(host.read_entity(&view, |s| s.in_workspace()));
+    click(&mut host, ("ws-tool", Module::Battle as usize).into())?;
+    assert!(host.read_entity(&view, |s| s.mode == 3 && s.workspace.is_none()));
+    Ok(())
+}
