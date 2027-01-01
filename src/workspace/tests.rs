@@ -46,7 +46,19 @@ fn workspace_interactions() -> Result<()> {
     // Opening a specific good image must not decode a different, broken first image.
     fs::write(root.join("00.op"), library::doc(&crate::samples::probe(), "good")?)?;
     fs::write(root.join("01.png"), b"corrupt")?;
+    // An older installation may have an automatic install pending in this
+    // settings directory. Even a startup with updates enabled must leave it alone.
+    assert!(crate::update::manual_only());
+    let previous = ["auto-install", "update-error.txt"];
+    for name in previous {
+        fs::write(dir.join(name), b"old")?;
+    }
     let mut s = Nova::landing()?;
+    s.updater.init(true);
+    for index in 0..4 {
+        assert!(s.updater.action(index).is_err());
+    }
+    assert!(!s.updater.enabled && !s.updater.automatic && !s.updater.busy());
     s.title_inset = 78.;
     s.switch_project(lib)?;
     assert!(s.in_workspace());
@@ -148,6 +160,15 @@ fn workspace_interactions() -> Result<()> {
                     "{id} {r:?}"
                 );
             }
+            click(&mut host, "project".into())?;
+            click(&mut host, ("option", 6).into())?;
+            snap(&mut host, &format!("about-{id}-{w}"), w, h)?;
+            assert!(host.window().element_bounds(&("option", 1).into()).is_none());
+            let close = host.window().element_bounds(&("option", 0).into()).unwrap();
+            assert!(close.origin.x >= 30. && close.origin.x + close.size.x <= w as f32 - 30.);
+            assert!(host.read_entity(&view, |s| !s.updater.busy() && s.menu.is_some()));
+            click(&mut host, ("option", 0).into())?;
+            assert!(host.read_entity(&view, |s| s.menu.is_none() && !s.updater.restart));
             click(&mut host, ("ws-reference", 0).into())?;
             assert_eq!(
                 host.read_entity(&view, |s| s.workspace.as_ref().unwrap().current().unwrap().path.clone()),
@@ -164,6 +185,10 @@ fn workspace_interactions() -> Result<()> {
             );
         }
     }
+    for name in previous {
+        assert_eq!(fs::read(dir.join(name))?, b"old");
+    }
+    assert!(!dir.join("updates-off").exists());
     assert_eq!(fs::read(root.join("game.md"))?, original);
     host.resize(1100, 704, 1.)?;
     {

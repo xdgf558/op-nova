@@ -17,7 +17,18 @@ use std::{
     time::Duration,
 };
 
-const RELEASES: &str = "https://github.com/ZSeven-W/op-nova/releases";
+// StationCat packages have their own identity and layout. Never fall back to
+// another distribution's feed or consume its shared update preferences.
+const RELEASES: Option<&str> = None;
+
+pub fn manual_only() -> bool {
+    RELEASES.is_none()
+}
+
+fn releases() -> Result<&'static str> {
+    RELEASES.context("站猫工作台需要手动更新。Install StationCat updates manually.")
+}
+
 const MAX_BYTES: u64 = 300 * 1024 * 1024;
 #[derive(Debug, Clone)]
 pub struct Release {
@@ -100,7 +111,7 @@ fn fetch(url: &str, file: Option<&Path>) -> Result<Vec<u8>> {
     Ok(out.stdout)
 }
 pub fn latest() -> Result<Release> {
-    let data = fetch(&format!("{RELEASES}/latest/download/SHA256SUMS"), None)?;
+    let data = fetch(&format!("{}/latest/download/SHA256SUMS", releases()?), None)?;
     parse(std::str::from_utf8(&data)?, layout()?.0)
 }
 fn verify(path: &Path, expected: &str) -> Result<()> {
@@ -204,6 +215,7 @@ impl Drop for Staged {
     }
 }
 fn stage(release: Release) -> Result<Staged> {
+    let feed = releases()?;
     ensure!(release.version > Version::parse(env!("CARGO_PKG_VERSION"))?, "Already current");
     let app = installed()?;
     let directory = app.parent().context("Missing parent")?.join(format!(".nova-update-{}", stamp()));
@@ -211,10 +223,7 @@ fn stage(release: Release) -> Result<Staged> {
         .context(tr("应用目录不可写，请手动下载更新", "App folder is read-only. Download manually."))?;
     let staged = Staged { directory, release };
     let zip = staged.directory.join("archive");
-    fetch(
-        &format!("{RELEASES}/download/v{}/{}", staged.release.version, staged.release.asset),
-        Some(&zip),
-    )?;
+    fetch(&format!("{feed}/download/v{}/{}", staged.release.version, staged.release.asset), Some(&zip))?;
     verify(&zip, &staged.release.digest)?;
     let new = unpack(&zip, &staged.directory)?;
     fs::remove_file(zip)?;
@@ -243,6 +252,7 @@ fn replace(target: &Path, new: &Path, backup: &Path, restart: impl FnOnce() -> R
 // Windows holds the executable open until the editor exits. A temporary
 // copy of the installed editor waits outside the app folder before swapping.
 pub fn helper(args: &[String]) -> Result<()> {
+    releases()?;
     let exe = std::env::current_exe()?.canonicalize()?;
     let stage = exe.parent().context("No update directory")?;
     ensure!(
@@ -304,6 +314,9 @@ pub struct Updater {
 }
 impl Updater {
     pub fn init(&mut self, auto: bool) {
+        if manual_only() {
+            return;
+        }
         self.enabled = !support().join("updates-off").exists();
         self.automatic = support().join("auto-install").exists();
         if let Ok(msg) = fs::read_to_string(support().join("update-error.txt")) {
@@ -328,7 +341,7 @@ impl Updater {
         }));
     }
     pub fn check(&mut self) {
-        if self.busy() || self.ready() {
+        if manual_only() || self.busy() || self.ready() {
             return;
         }
         self.message = tr("正在检查更新…", "Checking for updates…").into();
@@ -386,6 +399,7 @@ impl Updater {
         Ok(())
     }
     pub fn action(&mut self, index: usize) -> Result<()> {
+        let feed = releases()?;
         let preference = |file: &str, on: bool| -> Result<()> {
             let path = support().join(file);
             fs::create_dir_all(support())?;
@@ -419,7 +433,7 @@ impl Updater {
                     if self.available.is_some() { self.download() } else { self.check() }
                 }
             }
-            3 => crate::platform::open(RELEASES)?,
+            3 => crate::platform::open(feed)?,
             _ => (),
         }
         Ok(())
