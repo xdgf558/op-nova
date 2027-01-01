@@ -201,7 +201,7 @@ impl Library {
         }
         Ok(lib)
     }
-    fn lock_file(&self) -> Result<fs::File> {
+    pub(crate) fn lock_file(&self) -> Result<fs::File> {
         Ok(fs::OpenOptions::new()
             .create(true)
             .truncate(false)
@@ -223,6 +223,7 @@ impl Library {
         }
         let f = self.lock_file()?;
         f.lock()?;
+        crate::workfile::history::ensure_ready(self)?;
         Ok(f)
     }
     pub fn path(&self, file: &str) -> Result<PathBuf> {

@@ -1,6 +1,7 @@
 //! The opt-in workbench format. Reading an active game never executes project JS,
 //! reads credentials, writes a lock, or infers gameplay from a changed brief.
 pub mod catalog;
+pub mod history;
 mod identity;
 pub mod manage;
 pub(crate) use identity::{directory_id, verify_identity};
@@ -135,6 +136,12 @@ pub fn manifest(lib: &Library) -> Result<Option<Manifest>> {
 }
 
 pub fn check_root(lib: &Library) -> Result<()> {
+    check_directories(lib)?;
+    history::ensure_ready(lib)?;
+    manifest(lib)?;
+    Ok(())
+}
+fn check_directories(lib: &Library) -> Result<()> {
     for dir in [".forge", ".forge/references"] {
         let path = lib.0.join(dir);
         if present(&path)? {
@@ -145,7 +152,6 @@ pub fn check_root(lib: &Library) -> Result<()> {
     if present(&path)? {
         ensure!(path.symlink_metadata()?.is_file(), "Invalid .forge.lock");
     }
-    manifest(lib)?;
     Ok(())
 }
 
@@ -349,6 +355,7 @@ pub fn command(path: &Path, args: &Value) -> Result<Value> {
     match args["op"].as_str().unwrap_or("inspect") {
         "inspect" => inspect(&lib),
         "index" => Ok(serde_json::to_value(catalog::scan(&lib)?)?),
+        "history" | "snapshot" | "diff" | "restore" | "recover" => history::command(&lib, args),
         "rename" => manage::rename(
             &lib,
             args["name"].as_str().context("Missing name")?,

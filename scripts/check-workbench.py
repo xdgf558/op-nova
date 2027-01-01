@@ -139,6 +139,32 @@ def check(tmp):
         call(dest, "game", dict(op="save", brief="new draft", dimension="3D" if mode=="2D" else "2D"))
         new = call(dest, "game")
         assert new["active"] == active and new["draftChanged"] and new["projectId"] == project_id
+        history = dest / ".forge/history"
+        assert not call(dest, "project", {"op": "history"})["snapshots"]
+        assert not history.exists()
+        call(dest, "project", dict(op="snapshot", projectId="other"), fail=True)
+        point = call(dest, "project", dict(op="snapshot", note="测试版本", projectId=project_id))
+        assert point["cause"] == "manual"
+        assert len(point["id"]) == 64 and point["note"] == "测试版本"
+        brief = dest / "game.md"
+        intended = brief.read_bytes()
+        query = dict(op="diff", snapshot=point["id"])
+        restore = dict(op="restore", snapshot=point["id"])
+        brief.write_bytes(b"other")
+        review = call(dest, "project", query)
+        assert [c["path"] for c in review["changes"]] == ["game.md"]
+        assert review["changes"][0]["excerpt"]["current"] == "other"
+        call(dest, "project", restore, fail=True)
+        brief.write_bytes(b"external")
+        call(dest, "project", dict(restore, expectedRevision=review["currentRevision"]), fail=True)
+        assert brief.read_bytes() == b"external"
+        live = call(dest, "project", query)
+        result = call(dest, "project", dict(restore, expectedRevision=live["currentRevision"]))
+        assert brief.read_bytes() == intended and result["changed"] == 1
+        saved = call(dest, "project", {"op": "history"})["snapshots"]
+        assert result["safetySnapshot"] == saved[0]["id"] and saved[0]["cause"] == "beforeRestore"
+        assert not call(dest, "project", query)["changes"]
+        assert call(dest, "game")["active"] == active
         if mode == "station":
             for options in [[], ["map"]]:
                 assert Path(call(dest, "preview", *options)["path"]).is_file()
@@ -156,6 +182,7 @@ def check(tmp):
             info = call(dest, "package", {"target": "web"})
             with zipfile.ZipFile(info["path"]) as z:
                 assert not z.testzip()
+                assert all(".forge" not in name for name in z.namelist())
                 assert not set(z.namelist()).intersection({"plan.json", "nova.json", "game.md", "game.json"})
                 if mode == "station":
                     assert z.read("audio/tape.WAV") == b"test"

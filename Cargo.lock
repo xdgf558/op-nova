@@ -2439,7 +2439,7 @@ version = "0.10.1"
 
 [[package]]
 name = "op-nova"
-version = "0.5.0-stationcat.alpha.5.1"
+version = "0.5.0-stationcat.alpha.6"
 dependencies = [
  "anyhow",
  "arboard",

@@ -92,6 +92,74 @@ impl Nova {
         let center = self.center.as_mut().unwrap();
         center.page_size = page_size;
         let center = self.center.as_ref().unwrap();
+        if let Some(ticket) = &center.recovery {
+            let width = width.min(580.);
+            let x = (w - width) / 2.;
+            let y = (h - 284.) / 2.;
+            let message = if center.worker.is_some() {
+                tr("正在回退…", "Rolling back…")
+            } else {
+                &self.status
+            };
+            return root.child(
+                pos(x, y, width, 284.)
+                    .bg(c(PANEL))
+                    .border_1()
+                    .border_color(c(LINE))
+                    .rounded(16.)
+                    .child(pos(20., 24., width - 40., 30.).child(txt(
+                        tr("上次恢复未完成", "Interrupted restore"),
+                        19.,
+                        INK,
+                        650,
+                    )))
+                    .child(pos(20., 65., width - 40., 23.).child(txt(
+                        tail(&ticket.path.to_string_lossy(), width - 39.),
+                        13.,
+                        LILAC,
+                        490,
+                    )))
+                    .child(
+                        pos(20., 102., width - 40., 51.).child(
+                            v_flex()
+                                .gap(6.)
+                                .child(txt(
+                                    tr("请先回退，再打开项目。", "Roll back to open this project."),
+                                    14.,
+                                    INK,
+                                    520,
+                                ))
+                                .child(txt(
+                                    tr("遇到冲突时将保留外部编辑。", "Conflicting edits will be kept."),
+                                    14.,
+                                    MUTED,
+                                    480,
+                                )),
+                        ),
+                    )
+                    .child(
+                        pos(20., 162., width - 40., 45.)
+                            .overflow_hidden()
+                            .child(txt(message, 13., 0xffa58b, 490)),
+                    )
+                    .child(
+                        pos(20., 224., width - 40., 38.)
+                            .justify_between()
+                            .child(action(
+                                button(tr("取消", "Cancel"), 90., FIELD, ""),
+                                v,
+                                "recover-cancel",
+                                Nova::leave_center,
+                            ))
+                            .child(action(
+                                button(tr("回退并打开", "Roll back & open"), 162., PRIMARY, ROTATE),
+                                v,
+                                "recover-confirm",
+                                Nova::start_recovery,
+                            )),
+                    ),
+            );
+        }
         let form = center.form.as_ref();
         let header = row()
             .absolute()

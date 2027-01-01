@@ -520,6 +520,11 @@ impl Nova {
         };
         if folder {
             ensure!(self.busy.is_none(), tr("请等待当前任务结束", "Wait for the current task to finish"));
+            if let Some(ticket) =
+                crate::workfile::history::Recovery::load(&Library::at(crate::workfile::canonical(&path)?))?
+            {
+                return self.offer_recovery(ticket);
+            }
             self.switch_project(Library::open(&path, false)?)?;
             Ok(())
         } else {

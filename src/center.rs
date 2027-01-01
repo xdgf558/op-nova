@@ -6,7 +6,7 @@ use crate::{
     i18n::tr,
     library::{self, Library},
     studio::Nova,
-    workfile::{self, manage},
+    workfile::{self, history::Recovery, manage},
 };
 use anyhow::{Context, Result, ensure};
 pub use recent::Recent;
@@ -104,13 +104,18 @@ impl Form {
     }
 }
 
+pub enum Complete {
+    Form(Op, Value),
+    Recovered(Recovery),
+}
 pub struct Center {
     pub home: bool,
     pub items: Vec<Recent>,
     pub selected: usize,
     pub page_size: usize,
     pub form: Option<Form>,
-    pub worker: Option<mpsc::Receiver<Result<(Op, Value)>>>,
+    pub recovery: Option<Recovery>,
+    pub worker: Option<mpsc::Receiver<Result<Complete>>>,
 }
 
 impl Center {
@@ -163,7 +168,8 @@ impl Nova {
             }
         };
         let selected = if home { 0 } else { items.iter().position(|r| r.path == self.lib.0).unwrap_or(0) };
-        self.center = Some(Center { home, items, selected, page_size: 1, form: None, worker: None });
+        self.center =
+            Some(Center { home, items, selected, page_size: 1, form: None, recovery: None, worker: None });
         self.track_recent = true;
         Ok(())
     }
@@ -175,7 +181,7 @@ impl Nova {
         self.typing = false;
         self.composing.clear();
         self.status.clear();
-        if center.form.take().is_some() {
+        if center.recovery.take().is_some() || center.form.take().is_some() {
             return Ok(());
         }
         if center.home {
@@ -187,7 +193,37 @@ impl Nova {
     }
     pub fn center_open(&mut self) -> Result<()> {
         let row = self.center.as_ref().and_then(|c| c.current()).context("Select a project")?;
+        if let Some(recovery) = Recovery::load(&Library::at(row.path.clone()))? {
+            ensure!(
+                row.directory == recovery.directory() && row.id.as_deref() == Some(recovery.id()),
+                tr("目录已改变，请重新打开文件夹", "Project changed. Choose the folder again.")
+            );
+            return self.offer_recovery(recovery);
+        }
         self.switch_project(Library::existing(&row.path, &row.directory, row.id.as_deref())?)
+    }
+    pub(crate) fn offer_recovery(&mut self, ticket: Recovery) -> Result<()> {
+        if self.center.is_none() {
+            self.show_center(false)?;
+        }
+        let c = self.center.as_mut().context("Open the project center")?;
+        c.form = None;
+        c.recovery = Some(ticket);
+        self.status.clear();
+        self.typing = false;
+        Ok(())
+    }
+    pub fn start_recovery(&mut self) -> Result<()> {
+        let center = self.center.as_mut().context("Project center")?;
+        ensure!(center.worker.is_none(), "Busy");
+        let ticket = center.recovery.clone().context("Recovery required")?;
+        let (tx, rx) = mpsc::channel();
+        center.worker = Some(rx);
+        self.status.clear();
+        std::thread::spawn(crate::i18n::inherit(move || {
+            let _ = tx.send(ticket.rollback().map(|_| Complete::Recovered(ticket)));
+        }));
+        Ok(())
     }
     pub fn center_check(&mut self) -> Result<()> {
         let c = self.center.as_mut().context("Project center")?;
@@ -247,7 +283,7 @@ impl Nova {
         self.status.clear();
         self.typing = false;
         std::thread::spawn(crate::i18n::inherit(move || {
-            let _ = tx.send(work.run());
+            let _ = tx.send(work.run().map(|(op, v)| Complete::Form(op, v)));
         }));
         Ok(())
     }
@@ -261,9 +297,18 @@ impl Nova {
         };
         c.worker = None;
         if result.is_err() {
-            self.typing = true;
+            self.typing = c.form.is_some();
         }
-        let (op, info) = result?;
+        let (op, info) = match result? {
+            Complete::Form(op, v) => (op, v),
+            Complete::Recovered(ticket) => {
+                c.recovery = None;
+                let lib = Library::existing(&ticket.path, ticket.directory(), Some(ticket.id()))?;
+                self.switch_project(lib)?;
+                self.note(tr("已回退到恢复操作前的版本", "Rolled back to the pre-restore version"));
+                return Ok(true);
+            }
+        };
         let path = Path::new(info["project"].as_str().context("Missing project path")?);
         c.form = None;
         match op {
@@ -311,6 +356,9 @@ impl Nova {
         }
         if *key == Key::Named(NamedKey::Escape) {
             return self.leave_center();
+        }
+        if c.recovery.is_some() {
+            return Ok(());
         }
         let shortcut = mods.super_key() || mods.control_key();
         if let Some(f) = &mut c.form {

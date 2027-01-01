@@ -88,6 +88,9 @@ fn run_state(state: Nova, smoke: bool) -> Result<()> {
             if let Some(worker) = s.center.as_mut().and_then(|c| c.worker.take()) {
                 worker.recv()??;
             }
+            if let Some(panel) = s.workspace.as_mut().and_then(|ws| ws.versions.as_mut()) {
+                panel.wait_on_close()?;
+            }
             if s.busy.is_none() && (s.updater.restart || s.updater.automatic) {
                 s.updater.handoff(&s.lib.0)?;
             }
