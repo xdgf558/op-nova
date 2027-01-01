@@ -168,9 +168,14 @@ impl Library {
         let lib = Self::at(dunce::canonicalize(dir)?);
         #[cfg(not(windows))]
         let lib = Self::at(dir.canonicalize()?);
+        let mut lib = lib;
         crate::workfile::check_root(&lib)?;
         if crate::workfile::present(&lib.0.join("nova.json"))? {
-            crate::workfile::active(&lib)?;
+            // CLI and long-lived MCP sessions must pin the same identity as
+            // the desktop. A backup can have the same ID at a different inode.
+            let directory = crate::workfile::directory_id(&lib.0)?;
+            let active = crate::workfile::active(&lib)?.context("Project changed during open")?;
+            lib.bind(&directory, &active.meta.project_id)?;
         }
         let _lock = if let Some((folder, id)) = expected {
             ensure!(lib.0 == dir, "Project path changed");
@@ -199,6 +204,7 @@ impl Library {
             }
             fs::create_dir_all(lib.0.join(".forge"))?;
         }
+        lib.verify_opened()?;
         Ok(lib)
     }
     pub(crate) fn lock_file(&self) -> Result<fs::File> {

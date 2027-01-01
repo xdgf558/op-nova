@@ -79,6 +79,7 @@ fn workspace_interactions() -> Result<()> {
                                 && ws.index.is_some()
                                 && ws.preview_job.is_none()
                                 && ws.versions.as_ref().is_none_or(|p| !p.busy())
+                                && ws.inbox.as_ref().is_none_or(|p| !p.busy())
                         }),
                 )
             })? {
@@ -290,6 +291,132 @@ fn workspace_interactions() -> Result<()> {
         assert!(host.read_entity(&view, |s| s.versions().unwrap().comparison.is_some()));
         click(&mut host, "history-back".into())?;
         ready(&mut host)?;
+    }
+    {
+        use workfile::proposals;
+        let project = host.read_entity(&view, |s| s.lib.clone());
+        let pack = "content/bunker.json";
+        let path = root.join(pack);
+        let before = fs::read_to_string(&path)?;
+        host.update_entity(&view, |s, cx| {
+            cx.notify();
+            s.workspace()?.jump(pack)
+        })?;
+        let edits = serde_json::json!([
+            {"file":pack,"pointer":"/enemies/0/hp","before":70,"after":100},
+            {"file":pack,"pointer":"/enemies/0/damage","before":9,"after":11},
+            {"file":pack,"pointer":"/enemies/0/speed","before":57,"after":59},
+            {"file":pack,"pointer":"/enemies/0/range","before":40,"after":44},
+            {"file":pack,"pointer":"/weapons/0/capacity","before":12,"after":14},
+            {"file":pack,"pointer":"/weapons/0/damage","before":42,"after":51},
+            {"file":pack,"pointer":"/rewards/1/items/0/qty","before":4,"after":6},
+            {"file":pack,"pointer":"/rewards/0/items/0/qty","before":12,"after":15}
+        ]);
+        for i in 1..=11 {
+            proposals::propose_balance(&project, &format!("潜伏者与守卫掉落 · {i}"), &edits)?;
+        }
+        click(&mut host, "ws-proposals".into())?;
+        ready(&mut host)?;
+        assert_eq!(host.read_entity(&view, |s| s.inbox().unwrap().count()), 8);
+        for (w, h) in [(1320, 816), (1100, 704), (704, 1100), (390, 844)] {
+            host.resize(w, h, 1.)?;
+            for (lang, code) in [(Language::Chinese, "zh"), (Language::English, "en")] {
+                i18n::select(lang)?;
+                if w < 850 {
+                    click(&mut host, "inbox-list".into())?;
+                }
+                snap(&mut host, &format!("inbox-{code}-{w}"), w, h)?;
+                click(&mut host, "inbox-compose".into())?;
+                host.update_entity(&view, |s, cx| {
+                    cx.notify();
+                    s.inbox_mut().unwrap().route.candidates = (1..=16)
+                        .map(|i| {
+                            crate::routing::Target::new(
+                                &format!("Test provider {i}"),
+                                &format!("test-model-{i}"),
+                            )
+                        })
+                        .collect();
+                    s.select_all = true;
+                    s.type_str(tr(
+                        "潜伏者生命提高到 100，掉落 6 个零件",
+                        "Raise crawler HP to 100 and drop 6 scrap",
+                    ));
+                });
+                snap(&mut host, &format!("balance-{code}-{w}"), w, h)?;
+                click(&mut host, "inbox-inspect".into())?;
+                snap(&mut host, &format!("recipients-{code}-{w}"), w, h)?;
+                assert!(host.window().element_bounds(&"inbox-send".into()).is_none());
+                assert!(
+                    host.update_entity(&view, |s, _| s.proposal_request(inbox::Request::Generate)).is_err()
+                );
+                let pages =
+                    host.read_entity(&view, |s| s.inbox().unwrap().reader.as_ref().unwrap().count());
+                for _ in 1..pages {
+                    click(&mut host, "reader-next".into())?;
+                }
+                snap(&mut host, &format!("recipients-last-{code}-{w}"), w, h)?;
+                let send = host.window().element_bounds(&"inbox-send".into()).unwrap();
+                assert!(send.origin.y + send.size.y <= h as f32);
+                click(&mut host, "reader-close".into())?;
+                click(&mut host, "inbox-compose-cancel".into())?;
+                click(&mut host, ("inbox-field", 0).into())?;
+                snap(&mut host, &format!("field-{code}-{w}"), w, h)?;
+                click(&mut host, "reader-close".into())?;
+                snap(&mut host, &format!("proposal-{code}-{w}"), w, h)?;
+                let size = host.read_entity(&view, |s| s.inbox().unwrap().page_size);
+                let last = host.window().element_bounds(&("inbox-field", size - 1).into()).unwrap();
+                let next = host.window().element_bounds(&("inbox-fields", 1).into()).unwrap();
+                assert!(last.origin.y + last.size.y <= next.origin.y);
+                click(&mut host, "inbox-accept".into())?;
+                snap(&mut host, &format!("adopt-{code}-{w}"), w, h)?;
+                for id in ["inbox-confirm", "inbox-cancel", "inbox-copy"] {
+                    let r = host.window().element_bounds(&id.into()).unwrap();
+                    assert!(
+                        r.origin.x >= 0.
+                            && r.origin.y >= 0.
+                            && r.origin.x + r.size.x <= w as f32
+                            && r.origin.y + r.size.y <= h as f32
+                    );
+                }
+                click(&mut host, "inbox-cancel".into())?;
+                assert_eq!(fs::read_to_string(&path)?, before);
+            }
+        }
+        host.resize(1100, 704, 1.)?;
+        click(&mut host, ("inbox-fields", 1).into())?;
+        assert!(host.read_entity(&view, |s| s.inbox().unwrap().field) > 0);
+        click(&mut host, ("inbox-pages", 1).into())?;
+        ready(&mut host)?;
+        assert!(host.read_entity(&view, |s| s.inbox().unwrap().selected) > 0);
+        click(&mut host, "inbox-reject".into())?;
+        click(&mut host, "inbox-confirm".into())?;
+        ready(&mut host)?;
+        assert_eq!(proposals::list(&project)?.items.len(), 10);
+        assert_eq!(fs::read_to_string(&path)?, before);
+        click(&mut host, "inbox-accept".into())?;
+        fs::write(&path, format!("{before} "))?;
+        click(&mut host, "inbox-confirm".into())?;
+        ready(&mut host)?;
+        assert!(host.read_entity(&view, |s| s.inbox().unwrap().error.is_some()));
+        assert_eq!(fs::read_to_string(&path)?, format!("{before} "));
+        fs::write(&path, &before)?;
+        click(&mut host, "inbox-refresh".into())?;
+        ready(&mut host)?;
+        click(&mut host, "inbox-accept".into())?;
+        click(&mut host, "inbox-confirm".into())?;
+        ready(&mut host)?;
+        assert!(host.read_entity(&view, |s| s.in_workspace() && s.inbox().is_none()));
+        let doc: serde_json::Value = serde_json::from_slice(&fs::read(&path)?)?;
+        assert_eq!(doc["enemies"][0]["hp"], 100);
+        let safety = &workfile::history::list(&project)?.snapshots[0];
+        assert_eq!(safety.cause, workfile::history::Cause::BeforeProposal);
+        click(&mut host, "ws-history".into())?;
+        ready(&mut host)?;
+        click(&mut host, "history-restore".into())?;
+        click(&mut host, "history-confirm".into())?;
+        ready(&mut host)?;
+        assert_eq!(fs::read_to_string(&path)?, before);
     }
     click(&mut host, ("ws-tool", Module::Design as usize).into())?;
     assert!(!host.read_entity(&view, |s| s.in_workspace()));

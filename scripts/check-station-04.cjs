@@ -15,6 +15,8 @@ let project;
 const origin = "http://station.test/";
 const shots = process.env.STATION_SHOTS;
 let slot = "opnova.station04.signal";
+const adjusted = process.argv.includes("--tuning");
+if(adjusted) assert(process.argv.includes("--workbench"));
 
 function build() {
   return JSON.parse(execFileSync(bin,["--project",project,"package",'{"target":"web"}'],{
@@ -41,6 +43,22 @@ function sample() {
     project=copy;
     cli("game",{op:"save",brief:"下一章，不改变游戏",dimension:"2D"});
     assert.equal(cli("game",{}).draftChanged,true);
+    if(adjusted) {
+      const file="content/bunker.json";
+      const mapPath=path.join(project,file);
+      const before=fs.readFileSync(mapPath);
+      const item=cli("project",{op:"propose",kind:"balance",label:"测试潜伏者",edits:[
+        {file,pointer:"/enemies/0/hp",before:70,after:100},
+        {file,pointer:"/rewards/1/items/0/qty",before:4,after:6},
+      ]});
+      const comparison=cli("project",{op:"review",id:item.id});
+      assert.deepEqual(fs.readFileSync(mapPath),before);
+      assert.equal(comparison.fields.length,2);
+      const result=cli("project",{op:"accept",id:item.id,expectedRevision:comparison.expectedRevision});
+      assert.equal(result.changed,1);
+      assert.equal(cli("project",{op:"history"}).snapshots[0].id,result.safetySnapshot);
+      assert.equal(cli("project",{op:"proposals"}).items.length,0);
+    }
     slot="opnova.05."+meta.manifest.projectId+".release.v1.station."+slot;
   }
   const manifest=path.join(project,"web.json");
@@ -164,11 +182,23 @@ async function check(engine,{game,toy,broken,play}) {
     await touch("武器箱"); await wait("带回脉冲步枪");
     const chest=await data();
     assert.equal(chest.weapon,"pulse"); assert.equal(chest.items.pulseCell,12);
-    assert.equal(chest.items.scrap,4);
+    if(adjusted) {
+      // With 100 HP the first guard may still be alive when the rifle is
+      // picked up. Wait for both fights instead of relying on a frame count.
+      assert([0,6].includes(chest.items.scrap||0));
+      await page.waitForFunction(key=>JSON.parse(localStorage.getItem(key))?.data?.items?.scrap===12,
+        slot,{timeout:30000});
+    } else assert.equal(chest.items.scrap,4);
     await touch("返回哨站"); await wait("回收成功"); await clean();
     const result=await data();
     assert.equal(result.site,"camp"); assert.equal(result.complete,true);
-    assert.equal(result.items.scrap,8); assert.equal(result.items.pulseCell,10);
+    assert.equal(result.items.scrap,adjusted?12:8);
+    if(adjusted) {
+      assert(result.cleared["bunker4.sentinel"]&&result.cleared["bunker4.reinforcement"]);
+      assert(result.items.pulseCell<=9 && result.items.pulseCell>=6);
+      assert((20-result.items.rifle)*24+(12-result.items.pulseCell)*42>=200);
+    } else assert.equal(result.items.pulseCell,10);
+    if(adjusted) console.log(engine.name(),"PASS accepted map edits changed combat and loot",result.items.scrap,result.items.pulseCell);
     await page.reload(); await wait("回收成功");
     await touch("已开启"); await wait("这只箱子已开过");
     assert.deepEqual(await data(),result);

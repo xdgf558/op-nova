@@ -29,7 +29,30 @@ if len(sys.argv)>1 and sys.argv[1]=="worker":
         sys.exit(7)
     if who=="Changed":
         (folder/"project/game.md").write_text("外部新描述")
-    if who=="Planner":
+    if who in ("SwapPlan","SwapBattle"):
+        (folder/"swap").rename(folder/"saved-original")
+        (folder/"other").rename(folder/"swap")
+    if who=="SwapBattle":
+        result=json.loads((folder/"baseline.json").read_text())
+        result["hp"]+=1
+    elif who=="Tuner":
+        assert data["kind"]=="text" and "OP Nova balance proposal" in data["brief"]
+        assert "crawler" in data["brief"] and "/enemies/0/hp" in data["brief"]
+        assert not any(word in data["brief"] for word in ["private-brief","web/demo", "actor.js", "content/", "camp", "bunker4"])
+        assert not data["references"]
+        result={"edits":[{"pointer":"/enemies/0/hp","before":70,"after":100},
+                         {"pointer":"/rewards/1/items/0/qty","before":4,"after":6}]}
+        if "wrong-file" in data["brief"]:
+            result["edits"][0]["file"]="content/camp.json"
+        if "changed-pack" in data["brief"]:
+            with (folder/"station/content/bunker.json").open("ab") as f:
+                f.write(b" ")
+    elif who in ("Starter","SwapPlan"):
+        game=dict(kind="script", goal="Move", controls="Click", systems=["Movement"],
+                  code="function frame(dt,i,g){g.circle(22,22,9,'#ffffff')}")
+        result=dict(title="Blue dot",pitch="Explore",game=game,
+                    tasks=[dict(name="Pilot",kind="image",brief="Pilot",role="hero")])
+    elif who=="Planner":
         assert "JSON" in data["brief"]
         tasks=[dict(name=n,kind=k,brief="制作"+n) for k,n in
                [("model","主角"),("image","背景"),("battle","技能"),("battle","首领")]]
@@ -69,7 +92,8 @@ with tempfile.TemporaryDirectory() as wd:
     def events():
         return sorted(json.loads(row) for file in base.glob("events-*") for row in file.read_text().splitlines())
     mapping={"Planner":"text","Pencil":"model","Art":"image","Rules":"battle","Busy":"model",
-             "Malformed":"model","Off":"model","Changed":"model","Polish":"text","Backup":"model"}
+             "Malformed":"model","Off":"model","Changed":"model","Polish":"text","Backup":"model",
+             "Tuner":"text","Starter":"text","SwapPlan":"text","SwapBattle":"battle"}
     tools=[dict(name=n,kind=k,command=sys.executable,args=[str(Path(__file__).resolve()),"worker",n],
                 models=["first","second"]) for n,k in mapping.items()]
     tools.append(dict(name="Missing",kind="model",command=str(base/"unavailable")))
@@ -158,3 +182,69 @@ with tempfile.TemporaryDirectory() as wd:
     call("battle",op="apply")
     assert call("game")["active"]["rules"]==call("battle")["script"]==proposal
     print("OK: 3D draft routing, isolated battle proposal, 2D release and explicit edits")
+
+    # A draft from a configured tool stays separate until its exact review is accepted.
+    command[-1]=str(base/"blank")
+    call("project",op="create",template="blank")
+    configure("plan",[("Starter","first")])
+    call("game",op="save",brief="A game about dots",dimension="2D")
+    item=call("game",op="plan")
+    assert item["draft"] and call("game")["active"] is None
+    draft=call("project",op="review",id=item["proposalId"])
+    assert "scripts/main.js" in {f["path"] for f in draft["files"]}
+    call("project",op="accept",id=item["proposalId"],expectedRevision=draft["expectedRevision"])
+    assert call("game")["active"]["kind"]=="script"
+    assert Path(call("package",target="web")["path"]).exists()
+
+    command[-1]=str(base/"station")
+    call("project",op="create",template="station")
+    call("game",op="save",brief="private-brief")
+    configure("text",[("Tuner","first")])
+    target="content/bunker.json"
+    path=base/"station"/target
+    old=path.read_bytes()
+    for prompt in ["wrong-file","changed-pack"]:
+        call("project",op="propose",kind="generateBalance",file=target,prompt=prompt,fail=True)
+        assert not call("project",op="proposals")["items"]
+        assert path.read_bytes()==(old if prompt=="wrong-file" else old+b" ")
+        path.write_bytes(old)
+    item=call("project",op="propose",kind="generateBalance",file=target,prompt="More loot")
+    compare=call("project",op="review",id=item["id"])
+    assert path.read_bytes()==old and len(compare["fields"])==2
+    call("project",op="accept",id=item["id"],expectedRevision=compare["expectedRevision"])
+    assert path.read_bytes()==old.replace(b'"hp":70',b'"hp":100').replace(b'"qty":4',b'"qty":6')
+    print("OK: playable draft, scoped balance prompts, conflicting edits, explicit approval and export")
+
+    # A valid pack alone is insufficient. Unsupported games cannot send a prompt.
+    command[-1]=str(base/"unsupported")
+    call("project",op="create",template="blank")
+    shutil.copytree(base/"station/content",base/"unsupported/content")
+    shutil.copyfile(base/"station/web.json",base/"unsupported/web.json")
+    before=events()
+    call("project",op="propose",kind="generateBalance",file=target,prompt="no request",fail=True)
+    call("project",op="propose",kind="balance",label="no proposal",edits=[
+        dict(file=target,pointer="/enemies/0/hp",before=100,after=90)],fail=True)
+    assert events()==before and not call("project",op="proposals")["items"]
+
+    # A tool may take minutes. Replacing the directory, even with a backup
+    # with the same project ID and source, must never retarget a running job.
+    for kind,tool in [("plan","SwapPlan"),("battle","SwapBattle")]:
+        a=base/"swap"
+        command[-1]=str(a)
+        call("project",op="create",template="blank")
+        call("game",op="save",brief="engine test",dimension="2D")
+        (base/"baseline.json").write_text(json.dumps(call("battle")["script"]))
+        call("project",op="backup",destination=str(base/"other"))
+        configure(kind,[(tool,"first")])
+        def contents(root):
+            return {p.relative_to(root):p.read_bytes() for p in root.rglob("*") if p.is_file()}
+        before=contents(base/"other")
+        if kind=="plan":
+            call("game",op="plan",fail=True)
+        else:
+            call("generate",kind=kind,prompt="more HP",fail=True)
+        assert (base/"saved-original").exists()
+        assert contents(a)==before
+        a.rename(base/("replacement-"+kind))
+        (base/"saved-original").rename(base/("original-"+kind))
+    print("OK: no tool call for incompatible games and no dispatch writes into replacement projects")

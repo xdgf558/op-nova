@@ -443,6 +443,13 @@ impl ScriptPage {
 pub fn has_maps(lib: &Library) -> bool {
     web::Manifest::load(&lib.0).ok().flatten().is_some_and(|m| m.has_maps(&lib.0).unwrap_or(false))
 }
+pub(crate) fn check_content_edits(
+    lib: &Library,
+    edits: &std::collections::BTreeMap<String, Vec<u8>>,
+) -> Result<()> {
+    let m = web::Manifest::load(&lib.0)?.ok_or_else(|| anyhow::anyhow!("Missing web.json"))?;
+    m.check_edits(&lib.0, edits)
+}
 
 pub fn has_content(lib: &Library) -> Result<bool> {
     let Some(m) = web::Manifest::load(&lib.0)? else { return Ok(false) };

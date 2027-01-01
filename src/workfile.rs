@@ -2,6 +2,7 @@
 //! reads credentials, writes a lock, or infers gameplay from a changed brief.
 pub mod catalog;
 pub mod history;
+pub use history::proposals;
 mod identity;
 pub mod manage;
 pub(crate) use identity::{directory_id, verify_identity};
@@ -220,8 +221,7 @@ impl Active {
         self.entry.art.insert(slot.into(), file.into());
         atomic(&lib.0.join(ENTRY), &serde_json::to_vec_pretty(&self.entry)?)
     }
-    // AI-generated combat is a proposal. Only a deliberate manual edit to the
-    // battle lab can replace the playable draft used by F5.
+    // Generated combat is staged separately until the user accepts it.
     pub fn propose_battle(
         &self,
         lib: &Library,
@@ -236,17 +236,7 @@ impl Active {
             "Battle or brief changed"
         );
         ensure!(manifest(lib)?.as_ref() == Some(&self.meta), "Project changed");
-        let dir = lib.0.join(".forge/proposals");
-        check_root(lib)?;
-        if !present(&dir)? {
-            fs::create_dir(&dir)?;
-        }
-        ensure!(dir.symlink_metadata()?.is_dir(), "Invalid proposal directory");
-        let dest = dir.join(format!("{}-battle.json", library::stamp()));
-        let data = json!({"projectId":self.meta.project_id,"kind":"battle","briefHash":brief_hash(lib)?,
-            "before":before,"rules":rules});
-        atomic(&dest, &serde_json::to_vec_pretty(&data)?)?;
-        Ok(dest)
+        proposals::save_battle(lib, before.context("Battle baseline missing")?, rules)
     }
     pub fn resume_battle(mut self, lib: &Library, file: &str) -> Result<()> {
         if self.entry.superseded.remove(file).is_some() {
@@ -355,6 +345,7 @@ pub fn command(path: &Path, args: &Value) -> Result<Value> {
     match args["op"].as_str().unwrap_or("inspect") {
         "inspect" => inspect(&lib),
         "index" => Ok(serde_json::to_value(catalog::scan(&lib)?)?),
+        "proposals" | "propose" | "review" | "accept" | "reject" => proposals::command(&lib, args),
         "history" | "snapshot" | "diff" | "restore" | "recover" => history::command(&lib, args),
         "rename" => manage::rename(
             &lib,

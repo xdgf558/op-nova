@@ -81,6 +81,7 @@ pub fn schema() -> Vec<Value> {
     defs.into_iter().map(|(name,desc,props,req)|json!({"name":name,"description":desc,"inputSchema":{"type":"object","properties":props,"required":req,"additionalProperties":false}})).collect()
 }
 pub fn call(lib: &Library, name: &str, args: &Value) -> Result<Value> {
+    lib.verify_opened()?;
     let s = |key: &str| args[key].as_str().with_context(|| format!("需要字符串 {key}"));
     let kind = || routing::kind(s("kind")?);
     let mut settings = Settings::load()?;

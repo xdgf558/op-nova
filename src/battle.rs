@@ -45,6 +45,12 @@ pub struct Rules {
 }
 impl Default for Rules {
     fn default() -> Self {
+        Self::starter(crate::i18n::english())
+    }
+}
+impl Rules {
+    pub(crate) fn starter(english: bool) -> Self {
+        let tr = |zh: &'static str, en: &'static str| if english { en } else { zh };
         Self {
             title: tr("轨道防线", "Orbital Defense").into(),
             hero: tr("探索者", "Explorer").into(),

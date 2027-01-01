@@ -17,7 +17,7 @@ fn title_of(item: &Snapshot) -> &str {
         Cause::BeforeProposal => tr("应用提案前", "Before applying proposal"),
     }
 }
-fn age(at: u64) -> String {
+pub(super) fn age(at: u64) -> String {
     let seconds =
         (std::time::UNIX_EPOCH.elapsed().unwrap_or_default().as_millis() as u64).saturating_sub(at) / 1000;
     match seconds {

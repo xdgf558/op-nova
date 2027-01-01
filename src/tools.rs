@@ -318,10 +318,12 @@ pub fn execute(
     prompt: &str,
     source: Option<&str>,
     before: Option<&crate::battle::Rules>,
+    balance: bool,
 ) -> Result<Product> {
     let planning = k == 4;
     let k = crate::routing::slot(k);
-    let request = if planning { prompt.to_string() } else { crate::design::context(lib, prompt)? };
+    let request =
+        if planning || balance { prompt.to_string() } else { crate::design::context(lib, prompt)? };
     let prompt = request.as_str();
     let provider = &target.provider;
     let model = &target.model;
@@ -334,6 +336,7 @@ pub fn execute(
     let folder = support().join("Runs").join(stamp().to_string());
     fs::create_dir_all(&folder)?;
     let mut brief = match k {
+        0 if balance => prompt.to_string(),
         0 if planning => crate::design::prompt(&tr_format!(
             "{}。{prompt}",
             "{}. {prompt}",
