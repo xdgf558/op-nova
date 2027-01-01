@@ -133,6 +133,12 @@ pub(crate) fn validate_image(data: &[u8]) -> Result<&'static str> {
 impl Library {
     pub fn open(dir: &Path, seed: bool) -> Result<Self> {
         fs::create_dir_all(dir)?;
+        Self::open_dir(dir, seed)
+    }
+    pub fn existing(dir: &Path) -> Result<Self> {
+        Self::open_dir(dir, false)
+    }
+    fn open_dir(dir: &Path, seed: bool) -> Result<Self> {
         #[cfg(windows)]
         let lib = Self(dunce::canonicalize(dir)?);
         #[cfg(not(windows))]

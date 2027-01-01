@@ -185,7 +185,7 @@ pub(crate) fn sources(lib: &Library) -> Result<SourceSet> {
     Ok(entries)
 }
 
-fn destination(dest: &Path) -> Result<PathBuf> {
+pub(super) fn destination(dest: &Path) -> Result<PathBuf> {
     let leaf = dest.file_name().context("Choose a new folder")?;
     let parent = dest.parent().context("Missing destination parent")?;
     let parent = canonical(if parent.as_os_str().is_empty() { Path::new(".") } else { parent })?;
@@ -260,16 +260,31 @@ pub(crate) fn copy_sources(
             ensure!(source.symlink_metadata()?.is_file(), "Source changed");
             let out = stage.0.join(name);
             fs::create_dir_all(out.parent().unwrap())?;
-            io::copy(&mut fs::File::open(&source)?, &mut fs::File::create_new(&out)?)?;
+            let mut from = fs::File::open(&source)?;
+            let mut to = fs::File::create_new(&out)?;
+            io::copy(&mut from, &mut to)?;
+            if [battle::DRAFT, battle::LIVE, design::BRIEF].iter().any(|f| name == Path::new(f)) {
+                to.set_modified(from.metadata()?.modified()?)?;
+            }
         }
         ensure!(sources(&stage)? == before, "Copy verification failed");
         fs::create_dir_all(stage.0.join(".forge"))?;
         finish(&stage)?;
-        let active = active(&stage)?.context("Missing nova.json")?;
+        let active = active(&stage)?;
         crate::references::paths(&stage)?;
         crate::references::previews(&stage)?;
-        if matches!(active.plan.game, None | Some(Game::Battle { .. })) {
-            active.battle(&stage, battle::LIVE)?;
+        if let Some(active) = active {
+            if matches!(active.plan.game, None | Some(Game::Battle { .. })) {
+                active.battle(&stage, battle::LIVE)?;
+            }
+        } else {
+            // Legacy backups must preserve the original timestamp-based choice.
+            ensure!(
+                manifest(src)?.is_none()
+                    && legacy(&stage)?.recognized
+                    && project::authored(src)? == project::authored(&stage)?,
+                "Cannot preserve legacy battle revisions"
+            );
         }
         // A successful publish is the final fallible operation. Inspect the
         // effective game (including the draft) before it becomes visible.

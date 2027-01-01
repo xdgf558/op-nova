@@ -36,6 +36,8 @@ pub enum Menu {
     Package,
 }
 pub struct Nova {
+    pub center: Option<crate::center::Center>,
+    pub track_recent: bool,
     pub lib: Library,
     pub default_project: bool,
     pub updater: crate::update::Updater,
@@ -90,9 +92,22 @@ impl Nova {
         Self::initialize(lib, false)
     }
     pub fn initialize(lib: Library, player_only: bool) -> Result<Self> {
-        let mut s = Self {
+        let mut s = Self::shell(lib, player_only)?;
+        s.design = crate::design::Design::load(&s.lib)?;
+        s.load_project(player_only)
+    }
+    pub fn landing() -> Result<Self> {
+        let mut s = Self::shell(Library(crate::library::default_dir()), true)?;
+        s.player_only = false;
+        s.show_center(true)?;
+        Ok(s)
+    }
+    fn shell(lib: Library, player_only: bool) -> Result<Self> {
+        Ok(Self {
+            center: None,
+            track_recent: false,
             updater: Default::default(),
-            design: crate::design::Design::load(&lib)?,
+            design: Default::default(),
             session: None,
             return_mode: None,
             task_index: None,
@@ -139,7 +154,10 @@ impl Nova {
             redo: vec![],
             last_scan: Instant::now(),
             last_status: Instant::now(),
-        };
+        })
+    }
+    fn load_project(self, player_only: bool) -> Result<Self> {
+        let mut s = self;
         if player_only {
             return Ok(s);
         }
@@ -269,6 +287,9 @@ impl Nova {
         let mut next = Self::new(lib)?;
         next.title_inset = self.title_inset;
         next.updater = std::mem::take(&mut self.updater);
+        if self.track_recent {
+            next.remember_project();
+        }
         *self = next;
         Ok(())
     }
@@ -518,6 +539,9 @@ impl Nova {
         Ok(())
     }
     pub fn type_str(&mut self, input: &str) {
+        if self.center.is_some() {
+            return self.center_type(input);
+        }
         if self.mode == 0 && self.typing {
             let r = self.design.insert(&self.lib, input, self.select_all, false);
             self.select_all = false;
@@ -628,6 +652,9 @@ impl Nova {
         Ok(())
     }
     pub fn tick(&mut self) -> Result<bool> {
+        if self.center.is_some() {
+            return self.poll_center();
+        }
         if let Some(session) = &mut self.session {
             return Ok(session.machine.as_mut().is_some_and(|m| m.tick()));
         }

@@ -107,7 +107,7 @@ impl Nova {
             Menu::Project => (
                 tr("项目", "Project"),
                 labels(&[
-                    tr("新建或打开项目文件夹…", "New or open project…"),
+                    tr("项目中心…", "Project center…"),
                     tr("打开当前项目目录", "Show project folder"),
                     tr("试玩 · 星潮突围", "Play Star Surge"),
                     tr("打开示例 · 轨道防线", "Open Orbital Defense"),
@@ -341,7 +341,7 @@ impl Nova {
                 }
             }
             Menu::Project => match i {
-                0 => self.choose(true)?,
+                0 => self.show_center(false)?,
                 1 => show(&self.lib.0)?,
                 2 => self.start_survival(false)?,
                 3 => self.open_demo()?,

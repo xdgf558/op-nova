@@ -32,6 +32,9 @@ def check(tmp):
     missing = tmp / "missing"
     call(missing, "project", fail=True)
     assert not missing.exists()
+    for invalid in [2, None, "broken"]:
+        call(missing, "project", dict(op="create", template=invalid), fail=True)
+        assert not missing.exists()
     seen = set()
     kinds = dict(station="script", gallery="gallery", survival="survival",
                  blank="empty", **{"2D": "battle", "3D": "battle"})
@@ -48,6 +51,42 @@ def check(tmp):
         else:
             source = Path(call(source, "demo", mode)["project"])
         before = snapshot(source)
+        backup = tmp / ("legacy-backup-" + mode)
+        call(source, "project", dict(op="backup", destination=str(backup)))
+        assert call(backup, "project")["kind"] == kind
+        call(source, "project", dict(op="rename", name="no"), fail=True)
+        assert snapshot(source) == before
+        if mode != "gallery":
+            fresh = tmp / ("new-" + mode)
+            create = dict(op="create", name="测试 " + mode, template=mode)
+            made = call(fresh, "project", create)
+            call(fresh, "project", create, fail=True)
+            assert made["kind"] == kind and made["manifest"]["name"] == create["name"]
+            identity = made["manifest"]["projectId"]
+            assert identity and identity not in seen
+            seen.add(identity)
+            rename = dict(op="rename", projectId=identity, name="工程 " + mode)
+            call(fresh, "project", {**rename, "projectId": "unknown"}, fail=True)
+            call(fresh, "project", {**rename, "projectId": 7}, fail=True)
+            assert call(fresh, "project")["manifest"] == made["manifest"]
+            updated = call(fresh, "project", rename)
+            assert updated["manifest"] == {**made["manifest"], "name": rename["name"]}
+            (fresh / ".forge" / "key.txt").write_bytes(b"private")
+            tree = snapshot(fresh)
+            for op in ["duplicate", "backup"]:
+                out = tmp / (op + "-" + mode)
+                copy = dict(op=op, destination=str(out))
+                result = call(fresh, "project", copy)
+                assert result["kind"] == kind and not (out / ".forge" / "key.txt").exists()
+                if op == "backup":
+                    assert result["manifest"] == updated["manifest"]
+                else:
+                    assert result["manifest"]["projectId"] not in seen
+                    assert result["manifest"]["name"] == out.name
+                seen.add(result["manifest"]["projectId"])
+                assert result == call(out, "project")
+                call(fresh, "project", copy, fail=True)
+                assert snapshot(fresh) == tree
         dest = tmp / ("工作副本 " + mode)
         legacy = call(source, "project")
         assert legacy["format"] == "legacy" and legacy["kind"] == kind
