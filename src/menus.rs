@@ -481,7 +481,11 @@ impl Nova {
                     PLAY,
                     FOLDER,
                     CLI,
-                ][i];
+                    BOOK,
+                ]
+                .get(i)
+                .copied()
+                .unwrap_or(BOOK);
                 label = label.child(ico(glyph, 16., LILAC));
             }
             label = label.child(txt(

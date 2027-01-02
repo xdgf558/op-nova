@@ -65,6 +65,13 @@ fn interactive_workspace() -> Result<()> {
         Ok(())
     };
     snap(&mut host, "home")?;
+    click(&mut host, "project".into())?;
+    click(&mut host, ("page", 1).into())?;
+    snap(&mut host, "project-more")?;
+    click(&mut host, ("option", 10).into())?;
+    assert!(host.read_entity(&view, |s| s.guidelines.is_some()));
+    click(&mut host, "rules-back".into())?;
+    assert!(host.read_entity(&view, |s| s.guidelines.is_none()));
     click(&mut host, ("swatch", 3).into())?;
     assert_eq!(lib.model(&lib.list()?[0].file)?.parts[0].color, "#a690ff");
     click(&mut host, "undo".into())?;
