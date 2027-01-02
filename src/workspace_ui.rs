@@ -210,13 +210,13 @@ impl Nova {
         let tiny = w < 880.;
         let inset = self.title_inset;
         let meta = self.design.active.as_ref().map(|a| &a.meta);
-        let name = meta.map_or("OP Nova", |m| m.name.as_str());
+        let name = meta.map_or(crate::STUDIO_NAME, |m| m.name.as_str());
         let width = if tiny { (w - inset - 191.).clamp(95., 190.) } else { (w * 0.25).min(285.) };
         let mut left = row().gap(10.);
         if w >= 640. {
             left = left
-                .child(crate::art::Brand(if tiny { 45. } else { 65. }))
-                .child(txt(tr("工作台", "Workspace"), 18., INK, 680))
+                .child(studio_brand(w >= 1100.))
+                .child(txt(tr("工作台", "Workspace"), 15., MUTED, 580))
                 .child(divider(21.));
         }
         left = left.child(menu(

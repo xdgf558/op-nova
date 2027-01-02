@@ -10,9 +10,7 @@ use std::{
 pub fn choose(folder: bool) -> Result<Option<PathBuf>> {
     let dialog = rfd::FileDialog::new();
     Ok(if folder {
-        dialog
-            .set_title(tr("新建或选择 OP Nova 项目文件夹", "Create or choose an OP Nova project folder"))
-            .pick_folder()
+        dialog.set_title(tr("新建或选择项目文件夹", "Create or choose a project folder")).pick_folder()
     } else {
         dialog
             .set_title(tr("导入模型或图片", "Import model or image"))
@@ -27,8 +25,8 @@ pub fn choose(folder: bool) -> Result<Option<PathBuf>> {
 pub fn choose(folder: bool) -> Result<Option<PathBuf>> {
     let script = if folder {
         tr(
-            r#"POSIX path of (choose folder with prompt "新建或选择 OP Nova 项目文件夹")"#,
-            r#"POSIX path of (choose folder with prompt "Create or choose an OP Nova project folder")"#,
+            r#"POSIX path of (choose folder with prompt "新建或选择项目文件夹")"#,
+            r#"POSIX path of (choose folder with prompt "Create or choose a project folder")"#,
         )
     } else {
         tr(
@@ -44,7 +42,7 @@ pub fn choose(folder: bool) -> Result<Option<PathBuf>> {
 pub fn choose(folder: bool) -> Result<Option<PathBuf>> {
     let mut cmd = Command::new("zenity");
     cmd.arg("--file-selection").arg("--title").arg(if folder {
-        tr("新建或选择 OP Nova 项目文件夹", "Create or choose an OP Nova project folder")
+        tr("新建或选择项目文件夹", "Create or choose a project folder")
     } else {
         tr("导入模型或图片", "Import model or image")
     });
@@ -66,7 +64,7 @@ pub fn model_id() -> Result<Option<String>> {
         use std::os::windows::process::CommandExt;
         Command::new("powershell.exe")
             .creation_flags(0x08000000)
-            .args(["-NoProfile","-STA","-Command",&format!(r#"$ErrorActionPreference='Stop'; Add-Type -AssemblyName Microsoft.VisualBasic; [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); [Microsoft.VisualBasic.Interaction]::InputBox('{prompt}','OP Nova')"#)])
+            .args(["-NoProfile","-STA","-Command",&format!(r#"$ErrorActionPreference='Stop'; Add-Type -AssemblyName Microsoft.VisualBasic; [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); [Microsoft.VisualBasic.Interaction]::InputBox('{prompt}','{}')"#, crate::STUDIO_NAME)])
             .output()?
     };
     #[cfg(target_os = "macos")]
@@ -75,7 +73,7 @@ pub fn model_id() -> Result<Option<String>> {
         .output()?;
     #[cfg(target_os = "linux")]
     let out = Command::new("zenity")
-        .args(["--entry", "--title=OP Nova", &format!("--text={prompt}")])
+        .args(["--entry", &format!("--title={}", crate::STUDIO_NAME), &format!("--text={prompt}")])
         .output()?;
     let text = String::from_utf8(out.stdout)?.trim().to_owned();
     Ok((out.status.success() && !text.is_empty()).then_some(text))

@@ -717,8 +717,20 @@ fn check_draft_layout(host: &mut WgpuWindowHost, language: &str) -> Result<()> {
                 image::ColorType::Rgba8,
             )?;
         }
+        let brand = host.window().element_bounds(&"studio-brand".into()).unwrap();
+        assert_eq!(brand.size.x, if w >= 640 { 139. } else { 32. }, "{language} {w} studio wordmark");
+        assert_eq!(brand.size.y, 32.);
+        if w >= 1100 {
+            let tab = host.window().element_bounds(&("mode", 0).into()).unwrap();
+            let project = host.window().element_bounds(&"project".into()).unwrap();
+            assert!(
+                project.origin.x + project.size.x <= tab.origin.x,
+                "{language} {w} {project:?} {tab:?}"
+            );
+        }
         let mut bounds = Vec::<jian_ui::Rect>::new();
         for id in [
+            "studio-brand",
             "project",
             "run-game",
             "idea-prev",

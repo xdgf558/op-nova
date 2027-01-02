@@ -1,5 +1,5 @@
-<p align="center"><img src="assets/nova.png" alt="OP Nova" width="104"></p>
-<h1 align="center">OP Nova · 站猫工作台 0.5.1</h1>
+<p align="center"><img src="assets/nova.png" alt="Station Cat" width="104"></p>
+<h1 align="center">Station Cat · 站猫工作台 0.5.1</h1>
 <p align="center">面向 2D 和 3D 游戏的 AI 原生游戏引擎。和 AI 在同一个项目里设计玩法、制作素材、试玩和打包。</p>
 
 <p align="center">
@@ -86,7 +86,7 @@ python3 scripts/record-demo.py --binary "out/stationcat-0.5.1/OP Nova 站猫版.
 
 ### 从 OP Forge 升级
 
-安装 **OP Nova 站猫版.app** 后直接打开即可。若尚未创建同名的新项目目录或配置目录，星启会分别沿用旧项目和模型设置，原文件保留在原位。自选项目仍可从项目菜单打开。已接入外部 MCP 客户端的用户，请在「开发者工具」重新复制配置，更新应用路径。
+安装 **OP Nova 站猫版.app** 后直接打开即可。若尚未创建同名的新项目目录或配置目录，工作台会分别沿用旧项目和模型设置，原文件保留在原位。自选项目仍可从项目菜单打开。已接入外部 MCP 客户端的用户，请在「开发者工具」重新复制配置，更新应用路径。
 
 ## 从游戏设定开始
 

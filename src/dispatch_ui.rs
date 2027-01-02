@@ -396,7 +396,7 @@ impl Nova {
                     .rounded(12.)
                     .child(txt(
                         if rule.auto {
-                            tr("工坊将按本机能力分配", "OP Nova will choose from your available tools")
+                            tr("工坊将按本机能力分配", "Station Cat will choose from your available tools")
                         } else {
                             tr("请添加至少一个工具", "Add at least one tool")
                         },

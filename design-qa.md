@@ -1,10 +1,14 @@
-# OP Nova 站猫工作台 0.5.1 设计验收
+# Station Cat 站猫工作台 0.5.1 设计验收
 
 ## 对照范围
 
-以[选定的合成参考图](docs/screenshots/studio/reference.jpg)为准。方案三决定布局和色彩，方案二提供蓝猫标志。[原生窗口实测](docs/screenshots/design.png)使用设计实验室的第一组灵感、空白输入、自动维度，未打开任何菜单。参考原图保存在本地 `out/qa-studio/reference.png`，仓库中的参考图仅转码为 JPEG。
+布局和色彩沿用[方案三的合成参考图](docs/screenshots/studio/reference.jpg)。品牌以随后指定的 Station Cat 为准，沿用工作室网站的黑猫游戏手柄图标和白色字标。[原生窗口实测](docs/screenshots/design.png)使用设计实验室的第一组灵感、空白输入、自动维度，未打开任何菜单。参考原图保存在本地 `out/qa-studio/reference.png`，仓库中的参考图仅转码为 JPEG。
 
 原图与原生截图均为 1529 × 1029 像素。Jian 的逻辑视口为 1529 × 1029，密度为 1×，直接按像素对齐。原生界面没有 CSS 尺寸。离屏绘制保留了 macOS 标题栏的左侧空间，三个系统窗口按钮由系统负责绘制。
+
+## Station Cat 标志
+
+对照新提供的 542 × 132 顶栏截图与[原生界面 2× 局部实测](docs/screenshots/studio/brand-2x.png)。图标直径 64 像素，和字标间隔 20 像素，图文组合为 278 × 64 像素。沿用网站原始图标和字距，保留圆形边缘及透明背景。原生界面为该组合提供了无障碍名称。窄窗只显示猫图标，已打开的项目保留返回工作台的入口。地图工坊的图标在桌面和竖屏都保持正圆。
 
 ## 全图和重点区域
 

@@ -185,12 +185,7 @@ impl Nova {
             .pr(20.)
             .bg(title_tint())
             .justify_between()
-            .child(
-                row()
-                    .gap(10.)
-                    .child(crate::art::Brand(if w > 540. { 66. } else { 42. }))
-                    .when(w > 540., |d| d.child(txt("OP Nova", 23., INK, 720))),
-            )
+            .child(studio_brand(w > 540.))
             .child(
                 row()
                     .gap(12.)

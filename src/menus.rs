@@ -67,7 +67,7 @@ impl Nova {
             Menu::Updates if crate::update::manual_only() => (
                 tr(
                     concat!("站猫工作台 v", env!("CARGO_PKG_VERSION")),
-                    concat!("StationCat v", env!("CARGO_PKG_VERSION")),
+                    concat!("Station Cat v", env!("CARGO_PKG_VERSION")),
                 ),
                 labels(&[tr("关闭", "Close")]),
                 None,
@@ -122,7 +122,7 @@ impl Nova {
                     tr("回到设计实验室", "Return to Design Lab"),
                     "Language / 语言",
                     if crate::update::manual_only() {
-                        tr("关于站猫工作台…", "About StationCat…")
+                        tr("关于站猫工作台…", "About Station Cat…")
                     } else {
                         tr("软件更新…", "Software update…")
                     },

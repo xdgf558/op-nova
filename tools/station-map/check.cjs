@@ -18,7 +18,13 @@ async function check(engine,mobile) {
     await p.goto(url);
     assert.deepEqual(errors,[]);
     assert.match(await p.textContent("#notice"),/通过/);
-    assert.ok(await p.evaluate(()=>document.querySelector(".logo img").naturalWidth>0));
+    assert.equal(await p.title(),"Station Cat · 地图工坊");
+    assert.equal(await p.textContent(".logo div"),"Station Cat地图工坊");
+    assert.ok(await p.evaluate(()=>{
+      const img=document.querySelector(".logo img");
+      return img.naturalWidth>0 && img.naturalWidth===img.naturalHeight && img.width===img.height &&
+        img.closest(".logo").getBoundingClientRect().right<=document.querySelector("nav").getBoundingClientRect().left;
+    }));
     assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth),viewport.width);
     if(process.env.SHOTS)await p.screenshot({path:process.env.SHOTS+"-"+engine.name()+".png"});
     const click=s=>p.click(s);

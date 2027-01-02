@@ -10,6 +10,7 @@ cargo build --release --locked
 binary="${CARGO_TARGET_DIR:-target}/release/op-nova"
 output=out
 name="OP Nova"
+display_name="$name"
 identifier=studio.opforge.editor
 build=4
 archive="OP-Nova-macOS-arm64.zip"
@@ -17,6 +18,7 @@ if [[ "${OP_NOVA_STATIONCAT:-0}" == 1 ]]; then
     version="${version%%-*}"
     output="out/stationcat-$version"
     name="OP Nova 站猫版"
+    display_name="Station Cat"
     identifier=studio.opforge.stationcat
     build=7
     archive="OP-Nova-StationCat-$version-macOS-arm64.zip"
@@ -37,7 +39,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <plist version="1.0"><dict>
 <key>CFBundleExecutable</key><string>op-nova</string>
 <key>CFBundleIconFile</key><string>Nova.icns</string>
-<key>CFBundleName</key><string>${name}</string>
+<key>CFBundleName</key><string>${display_name}</string>
 <key>CFBundleDevelopmentRegion</key><string>en</string>
 <key>CFBundleLocalizations</key><array><string>en</string><string>zh-Hans</string></array>
 <key>CFBundleIdentifier</key><string>${identifier}</string>

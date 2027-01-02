@@ -136,6 +136,14 @@ fn line(w: f32) -> Div {
 fn txt(s: impl Into<String>, size: f32, col: u32, weight: u16) -> TextElement {
     text(s).size(size).weight(weight).color(c(col))
 }
+fn studio_brand(show_name: bool) -> Div {
+    use crate::art::Brand;
+    row()
+        .id("studio-brand")
+        .a11y_role(jian_ui::accesskit::Role::Image)
+        .a11y_label(crate::STUDIO_NAME)
+        .child(if show_name { Brand::Full } else { Brand::Mark })
+}
 fn ico(d: &'static str, size: f32, col: u32) -> IconElement {
     icon(d).size(size).color(c(col)).stroke(1.9)
 }
@@ -262,13 +270,9 @@ impl Nova {
         };
         let height = if wide && self.mode == 0 { 67. } else { 60. };
         let left = 14. + self.title_inset;
-        let mut heading = row().gap(if snug { 6. } else { 12. }).child(crate::art::Brand(if wide {
-            80.
-        } else if snug {
-            54.
-        } else {
-            66.
-        }));
+        let mut heading = row()
+            .gap(if snug { 6. } else { 12. })
+            .child(studio_brand(!tiny && self.design.active.is_none()));
         if self.design.active.is_some() {
             heading = heading.child(action(
                 subtle(row().h(34.).px(4.))
@@ -278,8 +282,6 @@ impl Nova {
                 "workbench",
                 Nova::show_workspace,
             ));
-        } else if !tiny {
-            heading = heading.child(txt("OP Nova", size * 1.58, INK, 730));
         }
         heading = heading.when(!tiny, |d| d.child(divider(size + 4.).mx(4.))).child(menu(
             subtle(
