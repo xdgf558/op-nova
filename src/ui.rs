@@ -26,6 +26,8 @@ mod guidelines_ui;
 mod menus;
 #[path = "play_ui.rs"]
 mod play_ui;
+#[path = "settings_ui.rs"]
+mod settings_ui;
 use dispatch_ui::{ROUTE, settings_button};
 #[path = "preview.rs"]
 mod preview;
@@ -317,7 +319,10 @@ impl Nova {
         ));
         let header =
             pos(0., 0., w, height).bg(title_tint()).items_center().child(heading.absolute().left(left));
-        let mut end = row().gap(if wide { 10. } else { 4. }).child(settings_button(v, false));
+        let mut end = row()
+            .gap(if wide { 10. } else { 4. })
+            .child(settings_button(v, false))
+            .child(settings_ui::gear(v));
         if w < 1000. && self.mode == 0 {
             return header.child(end.absolute().right(12.).child(run_button(v, "run-game")));
         }
@@ -360,8 +365,16 @@ impl Nova {
             .when(active, |d| d.child(pos(10., height - 15., width - 20., 3.).rounded(2.).bg(c(LILAC))));
             tabs = tabs.child(action(tab, v, ("mode", i), move |s| s.mode(i)));
         }
-        let tab_x =
-            (w - span) * 0.5 + if self.title_inset > 0. { if wide { 67. } else { 27. } } else { 0. };
+        // Only the compact layouts need to offset tabs for the macOS controls.
+        // Wide toolbars also include the routing and studio settings buttons.
+        let offset = if self.title_inset == 0. || wide {
+            0.
+        } else if snug {
+            27.
+        } else {
+            10.
+        };
+        let tab_x = (w - span) * 0.5 + offset;
         let header = header
             .child(tabs.absolute().left(tab_x))
             .when(wide, |d| d.child(pos(tab_x - 24., (height - 22.) * 0.5, 1., 22.).child(divider(22.))));
@@ -530,7 +543,7 @@ impl Nova {
                     .items_center()
                     .justify_between()
                     .child(title(tr("素材属性", "Inspector")))
-                    .child(menu(ico_btn(SLIDERS), v, "settings", Menu::Settings)),
+                    .child(action(ico_btn(SLIDERS), v, "settings", Nova::show_preferences)),
             )
             .child(
                 pos(18., 60., width, 69.)
@@ -781,6 +794,9 @@ impl Render for Nova {
         let (w, h) = win.viewport_size();
         if self.guidelines.is_some() {
             return self.rules_screen(&v, w, h);
+        }
+        if self.preferences.is_some() {
+            return self.preferences_screen(&v, w, h);
         }
         if self.center.is_some() {
             return self.center_screen(&v, w, h);

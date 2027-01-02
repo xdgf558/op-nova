@@ -127,6 +127,9 @@ pub(crate) fn key(s: &mut Nova, key: &Key, text: Option<&str>, mods: ModifiersSt
     if s.guidelines.is_some() {
         return s.rules_key(key, text, mods);
     }
+    if s.preferences.is_some() {
+        return s.preferences_key(key);
+    }
     if s.center.is_some() {
         return s.center_key(key, text, mods);
     }
@@ -643,6 +646,7 @@ impl ApplicationHandler for Desktop {
             }
             WindowEvent::DroppedFile(path) => host.update_entity(view, |s, cx| {
                 if s.guidelines.is_some()
+                    || s.preferences.is_some()
                     || s.center.is_some()
                     || s.existing.is_some()
                     || s.session.is_some()

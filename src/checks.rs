@@ -64,7 +64,54 @@ fn interactive_workspace() -> Result<()> {
         assert!(h.click(b.origin + b.size * 0.5), "{id:?}");
         Ok(())
     };
+    host.update_entity(&view, |s, cx| {
+        s.title_inset = 78.;
+        cx.notify();
+    });
+    for mode in [1, 2] {
+        host.update_entity(&view, |s, cx| {
+            s.mode = mode;
+            cx.notify()
+        });
+        for width in [1100, 1240, 1320, 1440, 1529, 1600] {
+            host.resize(width, 900, 1.)?;
+            let _ = host.render_offscreen_rgba8()?;
+            let project = host.window().element_bounds(&"project".into()).unwrap();
+            let first = host.window().element_bounds(&("mode", 0).into()).unwrap();
+            let last = host.window().element_bounds(&("mode", 3).into()).unwrap();
+            let routes = host.window().element_bounds(&"routing".into()).unwrap();
+            let gear = host.window().element_bounds(&"studio-settings".into()).unwrap();
+            let left = first.origin.x - project.origin.x - project.size.x;
+            let right = routes.origin.x - last.origin.x - last.size.x;
+            assert!(left >= 6. && right >= 6., "mode {mode} width {width}, gaps {left} {right}");
+            assert!(routes.origin.x + routes.size.x <= gear.origin.x);
+        }
+    }
+    host.resize(1320, 816, 1.)?;
+    host.update_entity(&view, |s, cx| {
+        s.title_inset = 0.;
+        cx.notify();
+    });
     snap(&mut host, "home")?;
+    click(&mut host, "studio-settings".into())?;
+    snap(&mut host, "studio-general")?;
+    click(&mut host, ("prefs-action", 0).into())?;
+    assert!(host.read_entity(&view, |s| s.guidelines.is_some()));
+    click(&mut host, "rules-back".into())?;
+    click(&mut host, ("prefs-tab", 1).into())?;
+    snap(&mut host, "studio-tools")?;
+    click(&mut host, ("prefs-tool", 0).into())?;
+    assert!(host.read_entity(&view, |s| s.preferences.is_none() && s.panel.open && s.panel.tab == 0));
+    click(&mut host, "routing-close".into())?;
+    click(&mut host, "settings".into())?;
+    click(&mut host, "prefs-notes".into())?;
+    snap(&mut host, "studio-notes")?;
+    assert!(host.read_entity(&view, |s| s.preferences == Some(crate::studio::Preferences::Releases)));
+    click(&mut host, "prefs-back".into())?;
+    click(&mut host, "project".into())?;
+    click(&mut host, ("option", 6).into())?;
+    assert!(host.read_entity(&view, |s| s.preferences == Some(crate::studio::Preferences::Releases)));
+    click(&mut host, "prefs-back".into())?;
     click(&mut host, "project".into())?;
     click(&mut host, ("page", 1).into())?;
     snap(&mut host, "project-more")?;

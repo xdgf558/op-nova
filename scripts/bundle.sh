@@ -11,7 +11,7 @@ binary="${CARGO_TARGET_DIR:-target}/release/op-nova"
 output="out/stationcat-$version"
 name="Station Cat"
 identifier=studio.opforge.stationcat
-build=14
+build=15
 archive="Station-Cat-v$version-macOS-arm64.zip"
 app="$output/$name.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$output/Nova.iconset"

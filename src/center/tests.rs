@@ -88,6 +88,15 @@ fn project_center_controls() -> Result<()> {
                 click(&mut host, "center-language".into())?;
             }
             snap(&mut host, &format!("empty-{language}-{w}"), w, h)?;
+            click(&mut host, "studio-settings".into())?;
+            click(&mut host, "prefs-notes".into())?;
+            assert!(
+                host.read_entity(&view, |s| s.preferences == Some(crate::studio::Preferences::Releases))
+            );
+            click(&mut host, "prefs-back".into())?;
+            assert!(host.read_entity(&view, |s| s.center.is_some() && s.preferences.is_none()));
+            assert!(!library::default_dir().exists());
+            let _ = host.render_offscreen_rgba8()?;
             for id in 1..=5 {
                 let r = host.window().element_bounds(&("starter", id).into()).unwrap();
                 assert!(r.origin.y + r.size.y <= h as f32 && r.origin.x + r.size.x <= w as f32);
