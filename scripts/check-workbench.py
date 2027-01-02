@@ -18,7 +18,44 @@ def snapshot(root):
             for p in root.rglob("*") if p.is_file()}
 
 
+def check_user_folders(home):
+    # Simulate separate generations of projects and preferences without
+    # reading the real user's home or letting a CI override mask discovery.
+    config = home / "Library/Application Support" if sys.platform == "darwin" else home / "config"
+    env = dict(os.environ, HOME=str(home), USERPROFILE=str(home), APPDATA=str(config),
+               XDG_CONFIG_HOME=str(config))
+    for key in ("OP_NOVA_HOME", "FORGE_HOME"):
+        env.pop(key, None)
+
+    def run(*args, **overrides):
+        return json.loads(subprocess.check_output([binary, *args], env={**env, **overrides}, timeout=30))
+
+    lab = home / "Documents/OP Nova/设计实验室"
+    lab.mkdir(parents=True)
+    (lab / "game.md").write_text("Original brief", encoding="utf-8")
+    previous = config / "OP Forge"
+    previous.mkdir(parents=True)
+    (previous / "dispatch.json").write_text('{"workers": 3}', encoding="utf-8")
+    assert run("game")["brief"] == "Original brief"
+    assert run("providers")["selected"]["workers"] == 3
+    assert not (home / "Documents/Station Cat").exists() and not (config / "Station Cat").exists()
+    nova = config / "OP Nova"
+    nova.mkdir()
+    (nova / "dispatch.json").write_text('{"workers": 4}', encoding="utf-8")
+    assert run("providers")["selected"]["workers"] == 4
+    current = config / "Station Cat"
+    current.mkdir()
+    (current / "dispatch.json").write_text('{"workers": 1}', encoding="utf-8")
+    assert run("providers")["selected"]["workers"] == 1
+    assert run("providers", FORGE_HOME=str(previous))["selected"]["workers"] == 3
+    assert run("providers", OP_NOVA_HOME=str(nova), FORGE_HOME=str(previous))["selected"]["workers"] == 4
+    assert run("game")["brief"] == "Original brief"
+    assert (lab / "game.md").read_bytes() == b"Original brief"
+    print("Station Cat, OP Nova, OP Forge and explicit settings locations passed", flush=True)
+
+
 def check(tmp):
+    check_user_folders(tmp / "Old profile")
     def call(root, *args, fail=False):
         cmd = [binary, "--project", root]
         cmd += [json.dumps(v) if isinstance(v, dict) else v for v in args]
@@ -30,15 +67,15 @@ def check(tmp):
         assert p.returncode == 0, p.stderr.decode(errors="replace")
         return json.loads(p.stdout)
 
-    # Local StationCat builds must fail closed before fetching another
+    # Local Station Cat builds must fail closed before fetching another
     # distribution's manifest or invoking its installation helper.
     local = tmp / "update-settings"
     for arg in ("--check-update", "--nova-install"):
         p = subprocess.run([binary, arg], env={**os.environ, "OP_NOVA_HOME": str(local)},
                            capture_output=True, timeout=10)
-        assert p.returncode != 0 and b"Install StationCat updates manually" in p.stderr, p
+        assert p.returncode != 0 and b"Install Station Cat updates manually" in p.stderr, p
     assert not local.exists()
-    print("StationCat offline update isolation passed", flush=True)
+    print("Station Cat offline update isolation passed", flush=True)
 
     missing = tmp / "missing"
     call(missing, "project", fail=True)

@@ -5,15 +5,17 @@ import subprocess
 import sys
 import json
 import tempfile
+import tomllib
 import zipfile
 
 stage = Path("out/windows")
+version = tomllib.loads(Path("Cargo.toml").read_text(encoding="utf-8"))["package"]["version"]
 with tempfile.TemporaryDirectory() as tmp:
     folder = Path(tmp)
-    with zipfile.ZipFile(next(stage.glob("OP-Nova-*-Windows-x64.zip"))) as archive:
+    with zipfile.ZipFile(stage / f"Station-Cat-v{version}-Windows-x64.zip") as archive:
         assert not archive.testzip()
         archive.extractall(folder)
-    exe = folder / "OP Nova/OP Nova.exe"
+    exe = folder / "Station Cat/Station Cat.exe"
     project = folder / "试用项目 Game"
     os.environ["OP_NOVA_HOME"] = str(folder / "settings")
 
@@ -26,7 +28,7 @@ with tempfile.TemporaryDirectory() as tmp:
                 print(log.read_text(encoding="utf-8",errors="replace")[-1800:], flush=True)
             raise
 
-    assert b"OP Nova " in run("--help")
+    assert run("--help").startswith(f"Station Cat {version}".encode())
     project = Path(json.loads(run("demo", "3D"))["project"])
     subprocess.run([sys.executable, "scripts/integration.py", exe], check=True, timeout=90)
     subprocess.run([sys.executable, "scripts/check-dispatch.py", exe], check=True, timeout=120)

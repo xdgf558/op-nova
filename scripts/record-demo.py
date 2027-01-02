@@ -1,4 +1,4 @@
-"""Render a fresh OP Nova demo with the editor's own frame renderer and FFmpeg."""
+"""Render a fresh Station Cat demo with the editor's own frame renderer and FFmpeg."""
 import argparse
 import json
 from pathlib import Path
@@ -9,7 +9,7 @@ import tempfile
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--binary", type=Path, default=Path("target/release/op-nova" + (".exe" if sys.platform == "win32" else "")))
-parser.add_argument("--output", type=Path, default=Path("OP-Nova.mp4"))
+parser.add_argument("--output", type=Path, default=Path("Station-Cat.mp4"))
 parser.add_argument("--dimension", choices=("2D", "3D"), default="3D")
 parser.add_argument("--demo", choices=("survival","orbital"),default="survival")
 args = parser.parse_args()

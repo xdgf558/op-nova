@@ -1,4 +1,4 @@
-OP Nova — third-party notices (macOS, Windows and Linux)
+Station Cat — third-party notices (macOS, Windows and Linux)
 
 OP Studio and Jian UI are distributed under MIT. See LICENSE-OP and LICENSE-Jian in the app resources or the upstream repositories linked in the README.
 

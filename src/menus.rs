@@ -64,14 +64,9 @@ impl Nova {
                 self.spec().unwrap().parts.iter().map(|p| p.id.clone()).collect(),
                 Some(self.active),
             ),
-            Menu::Updates if crate::update::manual_only() => (
-                tr(
-                    concat!("站猫工作台 v", env!("CARGO_PKG_VERSION")),
-                    concat!("Station Cat v", env!("CARGO_PKG_VERSION")),
-                ),
-                labels(&[tr("关闭", "Close")]),
-                None,
-            ),
+            Menu::Updates if crate::update::manual_only() => {
+                (concat!("Station Cat v", env!("CARGO_PKG_VERSION")), labels(&[tr("关闭", "Close")]), None)
+            }
             Menu::Updates => {
                 let update = &self.updater;
                 let toggle = |v| if v { tr("已开启", "On") } else { tr("已关闭", "Off") };
@@ -122,7 +117,7 @@ impl Nova {
                     tr("回到设计实验室", "Return to Design Lab"),
                     "Language / 语言",
                     if crate::update::manual_only() {
-                        tr("关于站猫工作台…", "About Station Cat…")
+                        tr("关于 Station Cat…", "About Station Cat…")
                     } else {
                         tr("软件更新…", "Software update…")
                     },
@@ -561,7 +556,7 @@ impl Nova {
             )));
         if m == Menu::Updates {
             let message = if about {
-                tr("请使用站猫版安装包手动更新。", "Install Station Cat updates manually.")
+                tr("请使用 Station Cat 安装包手动更新。", "Install Station Cat updates manually.")
             } else {
                 &self.updater.message
             };

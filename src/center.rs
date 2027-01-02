@@ -48,7 +48,7 @@ pub struct Form {
 }
 
 fn default_parent() -> PathBuf {
-    library::default_dir().with_file_name("Projects")
+    library::data_dir(&library::home().join("Documents"), "Projects")
 }
 
 fn check_folder(name: &str) -> Result<()> {

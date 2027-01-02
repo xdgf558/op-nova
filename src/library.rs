@@ -66,12 +66,18 @@ pub fn stamp() -> String {
         ID.fetch_add(1, Ordering::Relaxed)
     )
 }
-// Reuse the previous installation in place. A new directory always takes
-// precedence, and explicit --project and OP_NOVA_HOME paths bypass this choice.
+// Resolve each data directory independently. A user can have projects under
+// one name and settings under another. Never copy, merge or move either.
 pub(crate) fn data_dir(parent: &Path, child: &str) -> PathBuf {
-    let current = parent.join("OP Nova").join(child);
-    let legacy = parent.join("OP Forge").join(child);
-    if !current.exists() && legacy.is_dir() { legacy } else { current }
+    let current = parent.join(crate::STUDIO_NAME).join(child);
+    if current.exists() {
+        return current;
+    }
+    ["OP Nova", "OP Forge"]
+        .into_iter()
+        .map(|name| parent.join(name).join(child))
+        .find(|path| path.is_dir())
+        .unwrap_or(current)
 }
 pub fn default_dir() -> PathBuf {
     data_dir(&home().join("Documents"), "设计实验室")

@@ -526,19 +526,26 @@ fn portable_targets_package_without_accounts() -> Result<()> {
 fn existing_projects_and_model_settings_stay_in_place() -> Result<()> {
     use crate::library::data_dir;
     let root = std::env::temp_dir().join(format!("opnova-compat-{}", stamp()));
-    for (base, child, file) in
-        [("Documents", "设计实验室", "game.md"), ("Library/Application Support", "", "dispatch.json")]
-    {
+    for (base, child, file) in [
+        ("Documents", "设计实验室", "game.md"),
+        ("Documents", "Projects", "sample"),
+        ("Library/Application Support", "", "dispatch.json"),
+    ] {
         let parent = root.join(base);
-        let new = parent.join("OP Nova").join(child);
+        let new = parent.join("Station Cat").join(child);
+        let nova = parent.join("OP Nova").join(child);
         let old = parent.join("OP Forge").join(child);
         assert_eq!(data_dir(&parent, child), new);
         fs::create_dir_all(&old)?;
         fs::write(old.join(file), "existing")?;
         assert_eq!(data_dir(&parent, child), old);
+        fs::create_dir_all(&nova)?;
+        fs::write(nova.join(file), "nova")?;
+        assert_eq!(data_dir(&parent, child), nova);
         assert!(!new.exists());
         fs::create_dir_all(&new)?;
         assert_eq!(data_dir(&parent, child), new);
+        assert_eq!(fs::read_to_string(nova.join(file))?, "nova");
         assert_eq!(fs::read_to_string(old.join(file))?, "existing");
     }
     fs::remove_dir_all(root)?;

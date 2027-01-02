@@ -17,7 +17,7 @@ use std::{
     time::Duration,
 };
 
-// StationCat packages have their own identity and layout. Never fall back to
+// Station Cat packages have their own identity and layout. Never fall back to
 // another distribution's feed or consume its shared update preferences.
 const RELEASES: Option<&str> = None;
 
@@ -26,7 +26,7 @@ pub fn manual_only() -> bool {
 }
 
 fn releases() -> Result<&'static str> {
-    RELEASES.context("站猫工作台需要手动更新。Install StationCat updates manually.")
+    RELEASES.context("请手动更新 Station Cat。Install Station Cat updates manually.")
 }
 
 const MAX_BYTES: u64 = 300 * 1024 * 1024;
@@ -38,9 +38,9 @@ pub struct Release {
 }
 fn layout() -> Result<(&'static str, &'static str, &'static str)> {
     match (std::env::consts::OS, std::env::consts::ARCH) {
-        ("macos", "aarch64") => Ok(("macOS-arm64.zip", "OP Nova.app", "Contents/MacOS/op-nova")),
-        ("windows", "x86_64") => Ok(("Windows-x64.zip", "OP Nova", "OP Nova.exe")),
-        ("linux", "x86_64") => Ok(("Linux-x64.tar.gz", "op-nova", "op-nova")),
+        ("macos", "aarch64") => Ok(("macOS-arm64.zip", "Station Cat.app", "Contents/MacOS/Station Cat")),
+        ("windows", "x86_64") => Ok(("Windows-x64.zip", crate::STUDIO_NAME, "Station Cat.exe")),
+        ("linux", "x86_64") => Ok(("Linux-x64.tar.gz", crate::STUDIO_NAME, crate::STUDIO_NAME)),
         _ => bail!("{}", tr("此平台没有自动升级包", "Updates unavailable for this platform")),
     }
 }
@@ -49,7 +49,7 @@ fn parse(text: &str, suffix: &str) -> Result<Release> {
     for line in text.lines() {
         let Some((digest, asset)) = line.split_once("  ") else { continue };
         let Some(tag) = asset
-            .strip_prefix("OP-Nova-v")
+            .strip_prefix("Station-Cat-v")
             .and_then(|s| s.strip_suffix(suffix))
             .and_then(|s| s.strip_suffix('-'))
         else {
@@ -96,7 +96,7 @@ fn fetch(url: &str, file: Option<&Path>) -> Result<Vec<u8>> {
         "--max-filesize",
         if file.is_some() { "314572800" } else { "65536" },
         "-A",
-        concat!("OP-Nova/", env!("CARGO_PKG_VERSION")),
+        concat!("Station-Cat/", env!("CARGO_PKG_VERSION")),
     ]);
     if let Some(path) = file {
         cmd.arg("-o").arg(path);
@@ -137,7 +137,7 @@ fn installed() -> Result<PathBuf> {
                 .join("LICENSE-Jian")
                 .is_file(),
         "{}",
-        tr("请从完整的 OP Nova 应用目录升级", "Run the installed OP Nova app to upgrade")
+        tr("请从完整的 Station Cat 应用目录升级", "Run the installed Station Cat app to upgrade")
     );
     Ok(root.into())
 }
@@ -176,8 +176,15 @@ fn unpack(path: &Path, dest: &Path) -> Result<PathBuf> {
             fs::create_dir_all(output.parent().context("Invalid archive path")?)?;
             if f.is_symlink() {
                 #[cfg(target_os = "macos")]
-                if relative == Path::new("OP Nova.app/Contents/MacOS/op-forge") {
-                    std::os::unix::fs::symlink("op-nova", output)?;
+                if ["op-forge", "op-nova"]
+                    .iter()
+                    .any(|alias| relative == Path::new(root).join("Contents/MacOS").join(alias))
+                {
+                    use std::io::Read;
+                    let mut target = String::new();
+                    f.take(32).read_to_string(&mut target)?;
+                    ensure!(target == crate::STUDIO_NAME, "Unexpected CLI alias");
+                    std::os::unix::fs::symlink(crate::STUDIO_NAME, output)?;
                     continue;
                 }
                 bail!("Unexpected symbolic link")
@@ -447,9 +454,10 @@ mod tests {
     fn stable_versions_only_and_tamper_detection() -> Result<()> {
         let sum = "a".repeat(64);
         let format = |tag: &str| {
-            format!("{sum}  OP-Nova-{tag}-Windows-x64.zip\n{sum}  OP-Nova-{tag}-macOS-arm64.zip\n")
+            format!("{sum}  Station-Cat-{tag}-Windows-x64.zip\n{sum}  Station-Cat-{tag}-macOS-arm64.zip\n")
         };
         assert_eq!(parse(&format("v0.10.0"), "Windows-x64.zip")?.version, Version::new(0, 10, 0));
+        assert!(parse(&format("v0.5.1").replace("Station-Cat-", "OP-Nova-"), "macOS-arm64.zip").is_err());
         for tag in ["v0.2.1-beta", "v2.1.0+dev", "v../0.2.0", "v2"] {
             assert!(parse(&format(tag), "macOS-arm64.zip").is_err());
         }
