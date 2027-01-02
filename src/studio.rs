@@ -36,6 +36,7 @@ pub enum Menu {
     Package,
 }
 pub struct Nova {
+    pub guidelines: Option<crate::guidelines::Editor>,
     pub existing: Option<crate::existing::Panel>,
     pub external_game: bool,
     pub center: Option<crate::center::Center>,
@@ -119,6 +120,7 @@ impl Nova {
     }
     fn shell(lib: Library, player_only: bool) -> Result<Self> {
         Ok(Self {
+            guidelines: None,
             existing: None,
             external_game: false,
             center: None,
@@ -573,6 +575,10 @@ impl Nova {
         Ok(())
     }
     pub fn type_str(&mut self, input: &str) {
+        if self.guidelines.is_some() {
+            let result = self.rules_input(input, false);
+            return self.report(result);
+        }
         if self.center.is_some() {
             return self.center_type(input);
         }

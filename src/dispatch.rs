@@ -110,7 +110,7 @@ pub struct Job {
     #[serde(skip)]
     pub prompt: String,
     #[serde(skip)]
-    balance: bool,
+    pub(crate) balance: bool,
 }
 impl Job {
     fn run(
@@ -158,10 +158,12 @@ impl Job {
             !self.prompt.trim().is_empty() && self.prompt.len() <= 24000,
             tr("请填写任务要求", "Enter task instructions")
         );
+        let guidance = crate::guidelines::active()?;
         let old = if self.kind == 3 { Some(battle::current(lib)?) } else { None };
         let refs = if self.kind == 4 { Some(crate::references::list(lib)?) } else { None };
         let preference = design::preference(lib);
         let check = || -> Result<()> {
+            guidance.verify()?;
             lib.verify_opened()?;
             if let Some(snapshot) = &refs {
                 ensure!(
@@ -226,8 +228,7 @@ impl Job {
             record.attempts.push(Attempt { target: t.clone(), status: "运行中".into(), ms: 0 });
             record.write(lib)?;
             let start = Instant::now();
-            let output =
-                tools::execute(lib, t, self.kind, &self.prompt, source, old.as_ref(), self.balance);
+            let output = tools::execute(lib, t, self, source, old.as_ref(), &guidance);
             let attempt = record.attempts.last_mut().unwrap();
             attempt.ms = start.elapsed().as_millis() as u64;
             match output {

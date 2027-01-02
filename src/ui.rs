@@ -20,6 +20,8 @@ mod design_ui;
 mod dispatch_ui;
 #[path = "existing_ui.rs"]
 mod existing_ui;
+#[path = "guidelines_ui.rs"]
+mod guidelines_ui;
 #[path = "menus.rs"]
 mod menus;
 #[path = "play_ui.rs"]
@@ -777,6 +779,9 @@ impl Render for Nova {
     fn render(&mut self, win: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let v = cx.entity();
         let (w, h) = win.viewport_size();
+        if self.guidelines.is_some() {
+            return self.rules_screen(&v, w, h);
+        }
         if self.center.is_some() {
             return self.center_screen(&v, w, h);
         }

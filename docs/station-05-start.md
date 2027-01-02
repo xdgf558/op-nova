@@ -1,4 +1,6 @@
-# Station Cat 0.5.7
+# Station Cat 0.5.8
+
+打开「项目 → 设计总要求」逐条添加，按回车保存。所有项目共用，所有启用的条目都会随模型任务发送，请勿填写隐私信息。
 
 想先玩一局，直接打开同目录的 **潮汐港试玩.html**。想看地图、任务和战斗怎么协作，打开 **四号地堡试玩.html**。两个文件均可离线使用，不需要模型账号。
 
@@ -16,9 +18,9 @@
 
 | 平台 | 使用方式 |
 | --- | --- |
-| Apple 芯片，macOS 14 或更新版本 | 打开 `Station Cat.app`，也可先解压 `Station-Cat-v0.5.7-macOS-arm64.zip`。采用本地临时签名，未经 Apple 公证 |
-| Windows x64 | 解压 `Station-Cat-v0.5.7-Windows-x64.zip`，运行 `Station Cat/Station Cat.exe`。保留 Resources 目录，编辑器未签名 |
-| Linux x86-64 | 解压 `Station-Cat-v0.5.7-Linux-x64.tar.gz`，在图形桌面打开 `Station Cat` 文件夹并运行同名程序。需可用的图形驱动、ALSA、中文字体和桌面工具 |
+| Apple 芯片，macOS 14 或更新版本 | 打开 `Station Cat.app`，也可先解压 `Station-Cat-v0.5.8-macOS-arm64.zip`。采用本地临时签名，未经 Apple 公证 |
+| Windows x64 | 解压 `Station-Cat-v0.5.8-Windows-x64.zip`，运行 `Station Cat/Station Cat.exe`。保留 Resources 目录，编辑器未签名 |
+| Linux x86-64 | 解压 `Station-Cat-v0.5.8-Linux-x64.tar.gz`，在图形桌面打开 `Station Cat` 文件夹并运行同名程序。需可用的图形驱动、ALSA、中文字体和桌面工具 |
 
 各版本分别放在独立目录，更新时手动安装。0.4 工程先保留原件，在项目中心选择「升级副本」。备份只包含引擎识别的工程文件。单独保管自定义目录、工程外的存档及密钥。只打开可信工程。
 

@@ -124,6 +124,7 @@ impl Nova {
                     tr("打开示例 · 四号地堡", "Open Bunker Four"),
                     tr("检查与继续开发…", "Inspect and continue…"),
                     tr("开发者工具", "Developer tools"),
+                    tr("设计总要求…", "Studio design rules…"),
                 ]),
                 None,
             ),
@@ -172,6 +173,7 @@ impl Nova {
                     tr("打开生成日志", "Open generation logs"),
                     tr("制作队列", "Task queue"),
                     tr("自动发现 ACP", "Discover ACP agents"),
+                    tr("设计总要求…", "Studio design rules…"),
                 ]),
                 None,
             ),
@@ -362,6 +364,7 @@ impl Nova {
                 7 => self.open_station_demo()?,
                 8 => self.inspect_game()?,
                 9 => self.open_menu(Menu::Developer),
+                10 => self.open_rules()?,
                 5 => self.open_menu(Menu::Language),
                 6 => {
                     self.open_menu(Menu::Updates);
@@ -390,6 +393,7 @@ impl Nova {
                 0..=2 => self.show_dispatch(i),
                 6 => self.show_dispatch(3),
                 7 => self.open_menu(Menu::Acp),
+                8 => self.open_rules()?,
                 4 => {
                     let n = tools::extras()?.len();
                     self.note(tr_format!(

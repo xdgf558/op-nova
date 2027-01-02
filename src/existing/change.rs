@@ -127,6 +127,7 @@ fn read_text(path: &Path) -> Result<String> {
 #[derive(Clone)]
 pub struct Request {
     pub brief: String,
+    pub guidance: crate::guidelines::Guidance,
     pub files: Files,
     pub scope: super::scope::Scope,
     pub model: String,
@@ -168,7 +169,14 @@ impl Request {
             );
             files.insert(key.clone(), data);
         }
-        Ok(Self { base: base.clone(), brief, files, scope: scope.clone(), model: model()? })
+        Ok(Self {
+            base: base.clone(),
+            brief,
+            files,
+            scope: scope.clone(),
+            model: model()?,
+            guidance: crate::guidelines::active()?,
+        })
     }
     fn verify(&self) -> Result<()> {
         for (key, expected) in &self.files {
@@ -180,6 +188,7 @@ impl Request {
         Ok(())
     }
     pub fn propose(&self) -> Result<Proposal> {
+        self.guidance.verify()?;
         self.verify()?;
         ensure!(model()? == self.model, tr("模型配置有变化，请重新确认", "Model changed. Confirm again."));
         ensure!(discovery::login("Codex") != Some(false), tr("Codex 未登录", "Codex is not signed in"));
@@ -206,6 +215,7 @@ impl Request {
 {}"#,
             json!({"request":self.brief,"files":self.files,"editable":self.scope.paths(true),"readOnly":self.scope.paths(false)})
         );
+        let prompt = self.guidance.apply(&prompt);
         let mut cmd = codex::command(&self.model, false);
         cmd.args([
             "--disable",

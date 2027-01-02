@@ -363,7 +363,12 @@ echo '{}'
                     cx.notify();
                 });
                 let (_, pixels) = host.render_offscreen_rgba8()?;
-                for id in ["existing-back", "existing-prev-page", "existing-next-page", "existing-next"] {
+                let ids: &[&str] = match step {
+                    "rules" | "no-rules" => &["rules-back", "rules-prev", "rules-next", "rules-add"],
+                    "edit-rule" => &["rules-back", "rules-save"],
+                    _ => &["existing-back", "existing-prev-page", "existing-next-page", "existing-next"],
+                };
+                for &id in ids {
                     let r = host
                         .window()
                         .element_bounds(&id.into())
@@ -399,6 +404,57 @@ echo '{}'
     };
     click(&mut host, "existing-next")?;
     snap(&mut host, "brief")?;
+    let original_brief = host.read_entity(&v, |s| s.existing.as_ref().unwrap().brief.clone());
+    click(&mut host, "studio-rules")?;
+    snap(&mut host, "no-rules")?;
+    click(&mut host, "rules-add")?;
+    let first = "长列表请分页，操作按钮始终可见。";
+    host.update_entity(&v, |s, cx| {
+        s.type_str(first);
+        cx.notify();
+    });
+    snap(&mut host, "edit-rule")?;
+    click(&mut host, "rules-save")?;
+    host.update_entity(&v, |s, cx| {
+        use crate::guidelines::{Mode, active};
+        cx.notify();
+        assert_eq!(active()?.0, [first]);
+        let prev = active()?;
+        s.rules_start(Mode::Add)?;
+        s.type_str("保留键盘操作，支持自定义快捷键。");
+        s.rules_save()?;
+        assert!(prev.verify().is_err());
+        s.rules_toggle(1)?;
+        let seed = "适配中英文和横竖屏。";
+        s.rules_start(Mode::Add)?;
+        s.type_str("DRAFT_GUIDE");
+        s.rules_save()?;
+        s.rules_start(Mode::Edit(2))?;
+        s.select_all = true;
+        s.type_str(seed);
+        crate::desktop::key(s, &Key::Named(NamedKey::Enter), None, ModifiersState::empty())?;
+        assert_eq!(active()?.0, [first, seed]);
+        s.rules_start(Mode::Delete(2))?;
+        s.rules_back()?;
+        assert_eq!(active()?.0, [first, seed]);
+        s.rules_back()?;
+        s.open_rules()?;
+        assert_eq!(s.rules_panel()?.rules.len(), 3);
+        Ok::<_, anyhow::Error>(())
+    })?;
+    snap(&mut host, "rules")?;
+    host.update_entity(&v, |s, cx| {
+        use crate::guidelines::Mode;
+        s.rules_start(Mode::Delete(2))?;
+        s.rules_save()?;
+        s.rules_back()?;
+        assert_eq!(s.existing_panel()?.brief, original_brief);
+        cx.notify();
+        Ok::<_, anyhow::Error>(())
+    })?;
+    assert_eq!(crate::guidelines::active()?.0, [first]);
+    assert!(!root.join("design-requirements.json").exists());
+    assert!(!home.join("calls").exists());
     host.update_entity(&v, |s, cx| {
         cx.notify();
         s.select_all = true;
@@ -410,6 +466,13 @@ echo '{}'
         Ok::<_, anyhow::Error>(())
     })?;
     snap(&mut host, "consent")?;
+    let snapshot = host.read_entity(&v, |s| s.existing.as_ref().unwrap().request.clone().unwrap());
+    let path = home.join("design-requirements.json");
+    let saved = fs::read(&path)?;
+    fs::write(&path, "[]")?;
+    assert!(snapshot.propose().is_err());
+    assert!(!home.join("calls").exists());
+    fs::write(&path, saved)?;
     click(&mut host, "existing-adjust")?;
     snap(&mut host, "files")?;
     click(&mut host, "existing-next-page")?;
@@ -436,6 +499,8 @@ echo '{}'
         let calls = fs::read_to_string(home.join("calls"))?;
         assert!(calls.contains("--sandbox read-only") && calls.contains("--disable shell_tool"));
         let sent = fs::read_to_string(home.join("sent"))?;
+        assert!(sent.find(first).unwrap() < sent.find("提高飞船的移动速度").unwrap());
+        assert!(!sent.contains("保留键盘操作，支持自定义快捷键。") && !sent.contains("DRAFT_GUIDE"));
         assert!(
             sent.contains("提高飞船的移动速度")
                 && sent.contains("speed = 2")
