@@ -176,10 +176,17 @@ echo '{"title":"Test","pitch":"Play","tasks":[{"name":"Sky","kind":"image","brie
     args = (root/"exec-args").read_text().splitlines()
     assert args[args.index("--model")+1] == "current-model" and "--ignore-user-config" in args
     assert "max" not in args and (config/"config.toml").read_text() == settings
+    shutil.rmtree(refs)
+    call("schedule",op="configure",retry=True,kind="plan",
+         rule=dict(auto=False,priority=[dict(provider="Codex"),dict(provider="Codex",model="current-model"),
+                                        dict(provider="Antigravity")]))
+    route=call("schedule")["routes"]["plan"]
+    assert route["preferred"] == len(route["candidates"]) == 2
+    assert call("game","fail",op="plan")["provider"] == "Antigravity"
+    assert log.read_text().splitlines() == ["codex login", "codex exec", "agy --mode"]
     (config/"models_cache.json").write_text('{"models":[]}')
     assert call("game",op="plan")["model"] == ""
     assert "--model" not in (root/"exec-args").read_text().splitlines()
-    shutil.rmtree(refs)
     call("schedule",op="configure",retry=True,kind="plan",
          rule=dict(auto=False,priority=[dict(provider="Codex",model="user-choice"),dict(provider="Antigravity")]))
     assert call("game",op="plan")["model"] == "user-choice"

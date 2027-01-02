@@ -80,12 +80,14 @@ fn reason(provider: &str, folder: &Path) -> Option<Failure> {
     file.seek(SeekFrom::Start(offset)).ok()?;
     let mut tail = Vec::new();
     file.take(8192).read_to_end(&mut tail).ok()?;
-    let text = String::from_utf8_lossy(&tail).to_lowercase();
+    let log = String::from_utf8_lossy(&tail);
+    let text = log.lines().rev().map(str::trim).find(|line| !line.is_empty())?;
     match provider {
-        "Codex" | crate::blender::NAME
-            if text.contains("model_not_found") || text.contains("model is not supported") =>
-        {
-            Some(Failure("账号不支持此模型，请更换模型"))
+        "Codex" | crate::blender::NAME => {
+            let error: serde_json::Value =
+                serde_json::from_str(text.strip_prefix("ERROR:")?.trim()).ok()?;
+            (error["error"]["code"] == "model_not_found" || error["code"] == "model_not_found")
+                .then_some(Failure("账号不支持此模型，请更换模型"))
         }
         "Antigravity" if text.contains("permission") && text.contains("auto-denied") => {
             Some(Failure("后台命令权限被拒绝"))
