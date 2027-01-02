@@ -328,7 +328,7 @@ fn resolve_candidates(s: &Settings, k: usize, photo: bool, check_codex: bool) ->
         }
     }
     let codex_login = std::cell::OnceCell::new();
-    for (i, t) in requests.into_iter().enumerate() {
+    for (i, mut t) in requests.into_iter().enumerate() {
         let name = &t.provider;
         let entry =
             if check_codex && matches!(name.as_str(), "Codex" | crate::blender::NAME) && s.enabled(name) {
@@ -357,10 +357,19 @@ fn resolve_candidates(s: &Settings, k: usize, photo: bool, check_codex: bool) ->
             route.skipped.push((name.clone(), why.into()));
             continue;
         }
+        let manual = name == FLOW;
+        if matches!(name.as_str(), "Codex" | crate::blender::NAME)
+            && t.model.is_empty()
+            && let Some(model) = crate::codex::preferred_model()
+        {
+            t.model = model;
+        }
+        if route.candidates.contains(&t) {
+            continue;
+        }
         if i < rule.priority.len() {
             route.preferred += 1;
         }
-        let manual = name == FLOW;
         route.candidates.push(t);
         if manual || !s.retry {
             break;

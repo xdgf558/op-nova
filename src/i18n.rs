@@ -144,6 +144,10 @@ pub fn status(value: &str) -> &str {
         "超时" => "Timed out",
         "输出无效" => "Invalid output",
         "调用失败" => "Call failed",
+        "账号不支持此模型，请更换模型" => {
+            "Model unavailable for this account. Choose another model."
+        }
+        "后台命令权限被拒绝" => "Background command permission denied",
         "重新制作" => "Run again",
         "网页导入" => "Web import",
         "待重试" => "Retry",

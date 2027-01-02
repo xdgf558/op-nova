@@ -250,7 +250,9 @@ impl Job {
                 }
                 Err(e) => {
                     let msg = format!("{e:#}");
-                    let reason = if msg.contains("超时") || msg.contains("timed out") {
+                    let reason = if let Some(issue) = e.downcast_ref::<crate::codex::Failure>() {
+                        issue.0
+                    } else if msg.contains("超时") || msg.contains("timed out") {
                         "超时"
                     } else if msg.contains("未登录") || msg.contains("not signed in") {
                         "未登录"
