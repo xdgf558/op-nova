@@ -124,6 +124,9 @@ struct Desktop {
     retry_frame: Option<Instant>,
 }
 pub(crate) fn key(s: &mut Nova, key: &Key, text: Option<&str>, mods: ModifiersState) -> Result<()> {
+    if s.guidelines.is_some() {
+        return s.rules_key(key, text, mods);
+    }
     if s.center.is_some() {
         return s.center_key(key, text, mods);
     }
@@ -639,7 +642,8 @@ impl ApplicationHandler for Desktop {
                 host.scroll_wheel(self.cursor, 0., -y, mods);
             }
             WindowEvent::DroppedFile(path) => host.update_entity(view, |s, cx| {
-                if s.center.is_some()
+                if s.guidelines.is_some()
+                    || s.center.is_some()
                     || s.existing.is_some()
                     || s.session.is_some()
                     || s.return_mode.is_some()

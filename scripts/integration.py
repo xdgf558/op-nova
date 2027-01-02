@@ -9,7 +9,10 @@ if len(sys.argv)>1 and sys.argv[1]=="--provider":
         if event['method']=='initialize': result={'protocolVersion':'2025-06-18','capabilities':{'tools':{}},'serverInfo':{'name':'fixture','version':'1'}}
         else:
             arg=event["params"]["arguments"]
-            assert event['params']['name']=='render' and arg["prompt"]=="calibration"
+            assert event['params']['name']=='render'
+            for field in ('brief', 'prompt'):
+                assert arg[field].index("STUDIO_RULE") < arg[field].index("calibration")
+                assert "OFF_RULE" not in arg[field]
             result={'structuredContent':{'name':'测试球','parts':[{'id':'target','kind':'sphere'}]}}
         print(json.dumps({'jsonrpc':'2.0','id':event['id'],'result':result}),flush=True)
     sys.exit(0)
@@ -25,10 +28,19 @@ with tempfile.TemporaryDirectory() as wd:
     assert len(call('init')['assets'])==6
     call('select',kind='text',provider='CLI Test')
     assert call('generate',kind='text',prompt='probe')['text']=='PROBE'
+    rules = Path(wd, "design-requirements.json")
+    rules.write_text(json.dumps([dict(text="STUDIO_RULE",enabled=True),dict(text="OFF_RULE",enabled=False)]))
+    answer = call('generate',kind='text',prompt='probe')['text']
+    assert answer.index("STUDIO_RULE") < answer.index("PROBE") and "OFF_RULE" not in answer
     call('select',kind='model',provider='MCP Test')
     sample=call('generate',kind='model',prompt='calibration')['file']
     assert call('inspect',file=sample)['parts'][0]['kind']=='sphere'
-    print("external CLI and MCP adapters OK")
+    second = [str(binary),"--project",os.path.join(wd,'other-project')]
+    result = subprocess.check_output([*second,'generate',json.dumps(dict(kind='text',prompt='example'))],env=env,timeout=10)
+    assert "STUDIO_RULE" in json.loads(result)['text']
+    rules.write_text('[]')
+    assert call('generate',kind='text',prompt='probe')['text']=='PROBE'
+    print("external CLI and MCP adapters, studio rules across projects OK")
     p=subprocess.Popen(command+["mcp"],env=env,stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True)
     def send(idx,method,**params):
         payload={'jsonrpc':'2.0','method':method,'params':params}

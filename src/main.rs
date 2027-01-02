@@ -18,6 +18,7 @@ mod discovery;
 mod dispatch;
 mod dispatch_panel;
 mod existing;
+mod guidelines;
 mod imported;
 mod library;
 mod motion;

@@ -78,7 +78,7 @@ fn compact(path: &str, width: f32) -> String {
 }
 // Preserve whitespace. Treat wide glyphs and ASCII capitals conservatively
 // so that a long line of code never disappears off the end of a review row.
-fn review_lines(value: &str, width: f32) -> Vec<std::ops::Range<usize>> {
+pub(super) fn review_lines(value: &str, width: f32) -> Vec<std::ops::Range<usize>> {
     let mut lines = vec![];
     let mut start = 0;
     let mut used = 0.;
@@ -150,6 +150,13 @@ fn details(p: &Panel, width: f32) -> Vec<(String, u32)> {
                 ),
                 INK,
             );
+            if !req.guidance.0.is_empty() {
+                add(tr("同时发送以下设计总要求", "Also shares these studio design rules"), LILAC);
+                for (i, line) in req.guidance.0.iter().enumerate() {
+                    add(&format!("{}. {line}", i + 1), INK);
+                }
+                add(tr("本次需求", "Current request"), LILAC);
+            }
             add(&req.brief, MUTED);
             let scope = &req.scope;
             if scope.skipped > 0 {
@@ -243,10 +250,13 @@ impl Nova {
             .pr(16.)
             .justify_between()
             .child(studio_brand(!compact_mode))
+            .when(!p.busy() && matches!(p.step, Step::Overview | Step::Brief), |d| {
+                d.child(guidelines_ui::button_rules(v, compact_mode))
+            })
             .child(row().child(ico(FOLDER, 16., LILAC)).child(txt(
                 compact(
                     &project,
-                    (w - self.title_inset - if compact_mode { 110. } else { 260. }).min(550.),
+                    (w - self.title_inset - if compact_mode { 205. } else { 415. }).min(550.),
                 ),
                 14.,
                 INK,

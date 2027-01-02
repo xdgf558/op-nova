@@ -1,4 +1,10 @@
-# Station Cat 0.5.7
+# Station Cat 0.5.8
+
+## 设计总要求
+
+在「项目 → 设计总要求」或已有游戏的「设计总要求」中逐条添加、编辑、启停或删除。每条最多 120 字，共 32 条。回车保存，Esc 取消。工作站将清单写入本机设置目录的 `design-requirements.json`。所有使用这份设置的新旧项目共用，游戏源码、项目备份与导出包均无需保存该清单。
+
+启用的条目依次出现在本次模型任务之前，适用于生成游戏、继续开发、制作队列、文案、图片、建模描述、战斗与平衡建议，包括备用模型和自定义适配器。请勿填入密钥或私人信息。总要求用于设计参考，不能扩大文件权限，也不能保证模型逐条执行。已有游戏的确认页会展示本次发送的条目，内容有变化时需重新核对。只读检查和推荐文件留在本机。独立的 Google Flow 音频网页流程不会附带此清单。
 
 ## 版本与旧工程
 
@@ -228,7 +234,7 @@ python3 scripts/package-stationcat.py out/StationCat-local
 
 脚本从 HEAD 的 Git 归档重新编译，使用 `TMPDIR` 下的独立构建目录，可复用 `.deps/op` 中准备好的依赖。它会将 Mac ZIP 解压并校验签名，使用解压出的应用创建两个项目、预检和导出 Web，核对主产物以及工程备份的源文件摘要。交付目录还包括[开始使用](station-05-start.md)、源码、可编辑示例、两个单文件试玩页、工坊、`station.js`、`BUILD.json` 与 `SHA256SUMS`。每次新建项目会分配新身份，存档命名和文件摘要可能随之变化。
 
-需要同时收录 Windows 和 Linux 时，选取对**同一个提交**运行成功的受信构建。在下载处先验证三份 CI 归档及来源。把解压后的四个文件放入同一目录，分别是 `WINDOWS_COMMIT`、`LINUX_COMMIT`、`Station-Cat-v0.5.7-Windows-x64.zip` 和 `Station-Cat-v0.5.7-Linux-x64.tar.gz`。两个播放器也请使用这次构建的版本。以下示例改用 `out/ci-players` 作为播放器目录。
+需要同时收录 Windows 和 Linux 时，选取对**同一个提交**运行成功的受信构建。在下载处先验证三份 CI 归档及来源。把解压后的四个文件放入同一目录，分别是 `WINDOWS_COMMIT`、`LINUX_COMMIT`、`Station-Cat-v0.5.8-Windows-x64.zip` 和 `Station-Cat-v0.5.8-Linux-x64.tar.gz`。两个播放器也请使用这次构建的版本。以下示例改用 `out/ci-players` 作为播放器目录。
 
 ```sh
 python3 scripts/package-stationcat.py out/StationCat-desktop --players out/ci-players --editors out/ci-editors
