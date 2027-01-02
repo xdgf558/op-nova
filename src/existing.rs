@@ -12,34 +12,51 @@ use winit::keyboard::{Key, NamedKey};
 
 pub fn inspection(text: &str) -> bool {
     let s = text.to_lowercase();
-    [
-        "先不要开工",
-        "先别开工",
+    let limited = [
+        "不要修改",
         "不要动代码",
         "不要改代码",
-        "先不要开发",
-        "只读检查",
-        "只检查",
-        "只看进度",
-        "暂时不改",
         "别改代码",
-        "先别动",
-        "不要修改",
-        "只分析",
-        "只评估",
         "do not modify",
         "do not edit",
         "don't change",
         "don't edit",
-        "不做修改",
-        "read only",
-        "read-only",
         "do not change",
         "don't modify",
-        "no changes",
     ]
     .iter()
-    .any(|v| s.contains(v))
+    .any(|v| {
+        let Some((before, after)) = s.split_once(v) else { return false };
+        let scope = after.trim();
+        let change =
+            ["修复", "修改", "增加", "调整", "新增", "添加", "完善", "fix ", "change ", "add ", "update "]
+                .iter()
+                .any(|intent| before.contains(intent));
+        !change
+            || scope.is_empty()
+            || ["任何", "代码", "项目", "原件", "anything", "the project", "any files", "the code"]
+                .iter()
+                .any(|all| scope.starts_with(all))
+    });
+    limited
+        || [
+            "先不要开工",
+            "先别开工",
+            "先不要开发",
+            "只读检查",
+            "只检查",
+            "只看进度",
+            "暂时不改",
+            "先别动",
+            "只分析",
+            "只评估",
+            "不做修改",
+            "read only",
+            "read-only",
+            "no changes",
+        ]
+        .iter()
+        .any(|v| s.contains(v))
         || ([
             "检查",
             "看看",
@@ -288,6 +305,12 @@ impl Nova {
                 ensure!(p.page + 1 == p.pages, tr("请先核对剩余内容", "Review the remaining pages first"));
                 p.proposal.as_ref().context("Missing proposal")?.apply()?;
                 p.go(Step::Applied);
+                if self.lib.project_id().is_some() {
+                    self.design.active = workfile::active(&self.lib)?;
+                    if self.in_workspace() {
+                        self.show_workspace()?;
+                    }
+                }
             }
             Step::Applied => self.inspect_game()?,
         }

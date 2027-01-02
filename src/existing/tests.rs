@@ -1,3 +1,4 @@
+use super::change::Copies;
 use super::*;
 
 #[test]
@@ -11,7 +12,12 @@ fn requests_to_inspect_stay_local() {
     ] {
         assert!(inspection(s));
     }
-    for s in ["给战斗界面添加开发进度条", "Add checkpoints to the map"] {
+    for s in [
+        "给战斗界面添加开发进度条",
+        "Add checkpoints to the map",
+        "请修改敌人的血量，不要修改其他文件",
+        "Fix movement, do not change combat",
+    ] {
         assert!(!inspection(s))
     }
 }
@@ -102,6 +108,12 @@ echo '{}'
         fs::set_permissions(&fake, fs::Permissions::from_mode(0o755))?;
         assert_eq!(tools::find_bin("codex"), fake);
     }
+    let old = dir.join("Legacy");
+    fs::create_dir_all(old.join("assets"))?;
+    fs::create_dir_all(old.join("src"))?;
+    fs::create_dir_all(old.join(".forge"))?;
+    fs::write(old.join("game.md"), "draft")?;
+    assert!(!scan::external(&old));
     let mut s = Nova::landing()?;
     s.switch_project(editor(&root, false)?)?;
     wait(&mut s)?;
@@ -129,6 +141,7 @@ echo '{}'
         || v.path.starts_with("node_modules")
         || v.path == "credentials.json"
         || v.path == ".env"));
+    assert!(!p.report.sources.iter().any(|v| v.path.starts_with("nova/")));
     let base = p.base.clone();
     let index = p.report.sources.iter().position(|f| f.path == MAIN).unwrap();
     s.existing_next()?;
@@ -140,6 +153,8 @@ echo '{}'
     let request = || Request::prepare(&base, &selection, "Increase speed".into());
     for name in [
         "../other.js",
+        "nova/scripts/main.js",
+        "nova/game.json",
         "linked.js",
         "linked/private.js",
         ".env",
@@ -161,20 +176,17 @@ echo '{}'
         EDIT.replace("speed = 2", ""),
         EDIT.replace("}]", "},{\"file\":\"play/game.js\",\"before\":\"speed\",\"after\":\"pace\"}]"),
     ] {
-        assert!(req.review(&home.join("bad"), &bad).is_err());
+        assert!(req.review(Copies::create(&home.join(library::stamp()), &req)?, &bad).is_err());
     }
     // A later write failure must roll back the first replacement too.
     let both = home.join("two-files");
-    fs::create_dir_all(both.join("before/play"))?;
+
     let other = "play/other.js";
     let sel = BTreeSet::from([MAIN.to_string(), other.to_string()]);
     let pair = Request::prepare(&base, &sel, "Change two files".into())?;
-    for (key, data) in &pair.files {
-        fs::write(both.join("before").join(key), data)?;
-    }
     let reply =
         EDIT.replace("}]", r#"},{"file":"play/other.js","before":"UNSELECTED","after":"changed"}]"#);
-    let edits = pair.review(&both, &reply)?;
+    let edits = pair.review(Copies::create(&both, &pair)?, &reply)?;
     let perms = root.join(other).metadata()?.permissions();
     let mut deny = perms.clone();
     deny.set_readonly(true);
@@ -190,9 +202,23 @@ echo '{}'
         fs::write(root.join(key), data)?;
     }
     let copy = home.join("copy");
-    fs::create_dir_all(copy.join("before/play"))?;
-    fs::write(copy.join("before").join(MAIN), SOURCE)?;
-    let proposal = req.review(&copy, EDIT)?;
+    let proposal = req.review(Copies::create(&copy, &req)?, EDIT)?;
+    // An identical backup behind a different directory is not the reviewed backup.
+    let backup = copy.join("before/play");
+    let saved = copy.join("original");
+    fs::rename(&backup, &saved)?;
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(root.join("play"), &backup)?;
+        assert!(proposal.apply().is_err());
+        fs::remove_file(&backup)?;
+    }
+    fs::create_dir(&backup)?;
+    fs::write(backup.join("game.js"), SOURCE)?;
+    assert!(proposal.apply().is_err());
+    fs::remove_dir_all(&backup)?;
+    fs::rename(saved, &backup)?;
+    assert_eq!(fs::read_to_string(root.join(MAIN))?, SOURCE);
     fs::write(root.join(MAIN), "other editor")?;
     assert!(proposal.apply().is_err());
     assert_eq!(fs::read_to_string(root.join(MAIN))?, "other editor");
@@ -307,7 +333,7 @@ echo '{}'
         host.update_entity(&v, |s, _| {
             let p = s.existing.as_ref().unwrap();
             assert_eq!(p.step, Step::Applied, "{}", s.status);
-            let before = p.proposal.as_ref().unwrap().folder.join("before").join(MAIN);
+            let before = p.proposal.as_ref().unwrap().folder().join("before").join(MAIN);
             assert_eq!(fs::read_to_string(before).unwrap(), SOURCE);
         });
     }
@@ -316,11 +342,48 @@ echo '{}'
     assert_eq!(fs::read_to_string(root.join(MAIN))?, NEW);
     assert_eq!(fs::read_to_string(root.join("game.md"))?, "old draft");
     assert!(!root.join(".forge").exists() && !root.join(".forge.lock").exists());
+    let mut legacy = Nova::landing()?;
+    legacy.switch_project(editor(&old, false)?)?;
+    assert!(!legacy.external_game);
+    legacy.show_center(false)?;
+    legacy.center_form(crate::center::Op::Upgrade)?;
     host.update_entity(&v, |s, _| {
         s.inspect_game()?;
         wait(s)?;
         s.existing_open_child()?;
         assert!(s.in_workspace());
+        let native = Base::new(&s.lib, &s.opened_directory);
+        for name in ["game.json", "web.json", "nova.json", "survival.json"] {
+            assert!(
+                Request::prepare(&native, &BTreeSet::from([name.to_owned()]), "Change file".into())
+                    .is_err()
+            );
+        }
+        let script = "scripts/main.js";
+        let key = BTreeSet::from([script.to_owned()]);
+        let native_req = Request::prepare(&native, &key, "Change speed".into())?;
+        let original = &native_req.files[script];
+        let invalid =
+            serde_json::json!({"edits":[{"file":script,"before":original,"after":"const = ;"}]});
+        let suggestion = native_req
+            .review(Copies::create(&home.join("invalid-entry"), &native_req)?, &invalid.to_string())?;
+        assert!(suggestion.apply().is_err());
+        let valid=serde_json::json!({"edits":[{"file":script,"before":original,"after":format!("// Test only\n{original}")}]});
+        let suggestion=native_req.review(Copies::create(&home.join("valid-entry"),&native_req)?,&valid.to_string())?;
+        let _lock = s.lib.lock()?;
+        assert!(suggestion.apply().is_err());
+        let child=BTreeSet::from([format!("nova/{script}")]);
+        assert!(Request::prepare(&base,&child,"Change speed".into()).is_err());
+        drop(_lock);
+        let entry=s.lib.0.join("game.json");
+        let saved=fs::read(&entry)?;
+        fs::write(&entry,b"{}")?;
+        assert!(suggestion.apply().is_err());
+        fs::write(&entry,saved)?;
+        assert_eq!(fs::read_to_string(s.lib.0.join(script))?, *original);
+        suggestion.apply()?;
+        assert!(fs::read_to_string(s.lib.0.join(script))?.starts_with("// Test only"));
+        workfile::active(&s.lib)?.context("Project no longer readable")?;
         Ok::<_, anyhow::Error>(())
     })?;
     Ok(())

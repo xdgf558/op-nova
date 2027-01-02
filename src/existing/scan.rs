@@ -26,22 +26,25 @@ pub fn external(root: &Path) -> bool {
     {
         return false;
     }
-    [
-        "game.json",
+    // Old workspaces can contain src/ and assets/ alongside a draft.
+    // A recognized project file or executable entry outranks those weak hints.
+    let strong = [
         "project.godot",
         "game.js",
+        "main.lua",
         "index.html",
         "package.json",
         "project.config.json",
         "project.json",
         "Game.project",
         "deno.json",
+        "play/index.html",
+        "play/game.js",
+        "nova/nova.json",
     ]
     .iter()
     .any(|f| plain(&root.join(f), false))
-        || ["nova", "play", "Assets", "ProjectSettings", "src", "Source"]
-            .iter()
-            .any(|d| plain(&root.join(d), true))
+        || (plain(&root.join("Assets"), true) && plain(&root.join("ProjectSettings"), true))
         || root.read_dir().is_ok_and(|mut it| {
             it.by_ref().take(256).flatten().any(|e| {
                 e.file_type().is_ok_and(|t| t.is_file())
@@ -49,7 +52,29 @@ pub fn external(root: &Path) -> bool {
                         .extension()
                         .is_some_and(|ext| ext == "uproject" || ext == "html" || ext == "love")
             })
-        })
+        });
+    if strong {
+        return true;
+    }
+    if root.join(".forge").exists()
+        || root.join("game.md").exists()
+        || root.join("dimension.txt").exists()
+        || root.join("web.json").exists()
+    {
+        return false;
+    }
+    plain(&root.join("game.json"), false)
+        || ["nova", "play", "Assets", "ProjectSettings", "src", "Source"]
+            .iter()
+            .any(|d| plain(&root.join(d), true))
+}
+
+// Project metadata is managed by the editor. Standard external game.json
+// files (e.g. mini game settings) are not Station Cat manifests.
+pub(super) fn managed(key: &str, native: bool) -> bool {
+    let lower = key.to_ascii_lowercase();
+    matches!(lower.as_str(), "battle.json" | "battle.draft.json" | "survival.json")
+        || (native && matches!(lower.as_str(), "web.json" | "game.json"))
 }
 
 pub fn ignored(name: &str) -> bool {
@@ -209,7 +234,7 @@ impl Report {
     pub fn inspect(root: &Path) -> Result<Self> {
         let id = workfile::directory_id(root)?;
         let mut report = Self::default();
-        report.walk(root, root, 0)?;
+        report.walk(root, root, 0, false, workfile::present(&root.join("nova.json"))?)?;
         ensure!(workfile::directory_id(root)? == id, "Project changed");
         let has = |name: &str| plain(&root.join(name), false);
         report.kind = if has("nova.json") {
@@ -258,7 +283,7 @@ impl Report {
         Ok(report)
     }
 
-    fn walk(&mut self, root: &Path, dir: &Path, depth: usize) -> Result<()> {
+    fn walk(&mut self, root: &Path, dir: &Path, depth: usize, nested: bool, native: bool) -> Result<()> {
         if depth > 12 || self.seen >= MAX_ITEMS {
             self.partial = true;
             return Ok(());
@@ -267,6 +292,7 @@ impl Report {
             self.partial = true;
             return Ok(());
         }
+        let nested = nested || (depth > 0 && workfile::present(&dir.join("nova.json"))?);
         for file in fs::read_dir(dir)? {
             if self.seen >= MAX_ITEMS {
                 self.partial = true;
@@ -287,7 +313,7 @@ impl Report {
                 continue;
             };
             if meta.is_dir() {
-                if self.walk(root, &path, depth + 1).is_err() {
+                if self.walk(root, &path, depth + 1, nested, native).is_err() {
                     self.partial = true
                 }
                 continue;
@@ -333,7 +359,12 @@ impl Report {
                 | "swift" | "py" | "lua" | "java" | "kt" | "c" => self.code += 1,
                 _ => (),
             }
-            if allowed(&file) && meta.len() > 0 && meta.len() <= FILE_LIMIT {
+            if !nested
+                && !managed(&file, native)
+                && allowed(&file)
+                && meta.len() > 0
+                && meta.len() <= FILE_LIMIT
+            {
                 let modified = meta
                     .modified()
                     .ok()

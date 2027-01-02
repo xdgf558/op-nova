@@ -160,7 +160,7 @@ fn details(p: &Panel, width: f32) -> Vec<(String, u32)> {
                 ),
                 MUTED,
             );
-            add(&copy.folder.to_string_lossy(), MUTED);
+            add(&copy.folder().to_string_lossy(), MUTED);
         }
         Step::Files => (),
     }
@@ -267,7 +267,7 @@ impl Nova {
                         |s| {
                             let p = s.existing_panel()?;
                             if let Some(copy) = &p.proposal {
-                                crate::platform::open(&copy.folder)?;
+                                copy.open()?;
                             }
                             Ok(())
                         },
@@ -401,24 +401,19 @@ impl Nova {
                 matches!(p.step, Step::Review | Step::Consent | Step::Confirm) && p.page + 1 < p.pages;
             let stage = p.step;
             let primary = button(
-                if next_page { tr("下一页", "Next page") } else { next },
+                if next_page { tr("请先翻页", "Read next page") } else { next },
                 if compact_mode { 144. } else { 168. },
                 PRIMARY,
                 "",
             );
-            let primary = if total == 0 || (selecting && p.selected.is_empty()) {
-                primary.opacity(0.45)
+            let primary = if next_page || total == 0 || (selecting && p.selected.is_empty()) {
+                primary.opacity(0.45).id("existing-next")
             } else {
                 action(primary, v, "existing-next", move |s| {
                     if s.existing_panel()?.step != stage {
                         return Ok(());
                     }
-                    if next_page {
-                        s.existing_panel()?.next_page(1);
-                        Ok(())
-                    } else {
-                        s.existing_next()
-                    }
+                    s.existing_next()
                 })
             };
             let back = action(
