@@ -64,6 +64,34 @@ fn interactive_workspace() -> Result<()> {
         assert!(h.click(b.origin + b.size * 0.5), "{id:?}");
         Ok(())
     };
+    host.update_entity(&view, |s, cx| {
+        s.title_inset = 78.;
+        cx.notify();
+    });
+    for mode in [1, 2] {
+        host.update_entity(&view, |s, cx| {
+            s.mode = mode;
+            cx.notify()
+        });
+        for width in [1100, 1240, 1320, 1440, 1529, 1600] {
+            host.resize(width, 900, 1.)?;
+            let _ = host.render_offscreen_rgba8()?;
+            let project = host.window().element_bounds(&"project".into()).unwrap();
+            let first = host.window().element_bounds(&("mode", 0).into()).unwrap();
+            let last = host.window().element_bounds(&("mode", 3).into()).unwrap();
+            let routes = host.window().element_bounds(&"routing".into()).unwrap();
+            let gear = host.window().element_bounds(&"studio-settings".into()).unwrap();
+            let left = first.origin.x - project.origin.x - project.size.x;
+            let right = routes.origin.x - last.origin.x - last.size.x;
+            assert!(left >= 6. && right >= 6., "mode {mode} width {width}, gaps {left} {right}");
+            assert!(routes.origin.x + routes.size.x <= gear.origin.x);
+        }
+    }
+    host.resize(1320, 816, 1.)?;
+    host.update_entity(&view, |s, cx| {
+        s.title_inset = 0.;
+        cx.notify();
+    });
     snap(&mut host, "home")?;
     click(&mut host, "studio-settings".into())?;
     snap(&mut host, "studio-general")?;

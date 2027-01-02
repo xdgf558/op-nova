@@ -365,8 +365,16 @@ impl Nova {
             .when(active, |d| d.child(pos(10., height - 15., width - 20., 3.).rounded(2.).bg(c(LILAC))));
             tabs = tabs.child(action(tab, v, ("mode", i), move |s| s.mode(i)));
         }
-        let tab_x =
-            (w - span) * 0.5 + if self.title_inset > 0. { if wide { 67. } else { 27. } } else { 0. };
+        // Only the compact layouts need to offset tabs for the macOS controls.
+        // Wide toolbars also include the routing and studio settings buttons.
+        let offset = if self.title_inset == 0. || wide {
+            0.
+        } else if snug {
+            27.
+        } else {
+            10.
+        };
+        let tab_x = (w - span) * 0.5 + offset;
         let header = header
             .child(tabs.absolute().left(tab_x))
             .when(wide, |d| d.child(pos(tab_x - 24., (height - 22.) * 0.5, 1., 22.).child(divider(22.))));

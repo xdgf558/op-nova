@@ -150,7 +150,15 @@ fn workspace_interactions() -> Result<()> {
             })?;
             click(&mut host, ("ws-resource", 0).into())?;
             snap(&mut host, &format!("details-{id}-{w}"), w, h)?;
-            for id in ["ws-reveal", "ws-open", "ws-copy-path", "project", "run-game", "package"] {
+            for id in [
+                "ws-reveal",
+                "ws-open",
+                "ws-copy-path",
+                "project",
+                "studio-settings",
+                "run-game",
+                "package",
+            ] {
                 let r = host.window().element_bounds(&id.into()).unwrap();
                 assert!(
                     r.origin.x >= 0.
@@ -164,11 +172,35 @@ fn workspace_interactions() -> Result<()> {
             click(&mut host, ("option", 6).into())?;
             snap(&mut host, &format!("about-{id}-{w}"), w, h)?;
             assert!(host.window().element_bounds(&("option", 1).into()).is_none());
-            let close = host.window().element_bounds(&("option", 0).into()).unwrap();
-            assert!(close.origin.x >= 30. && close.origin.x + close.size.x <= w as f32 - 30.);
-            assert!(host.read_entity(&view, |s| !s.updater.busy() && s.menu.is_some()));
-            click(&mut host, ("option", 0).into())?;
-            assert!(host.read_entity(&view, |s| s.menu.is_none() && !s.updater.restart));
+            let close = host.window().element_bounds(&"prefs-back".into()).unwrap();
+            assert!(close.origin.x >= 20. && close.origin.x + close.size.x <= w as f32 - 20.);
+            assert!(host.read_entity(&view, |s| !s.updater.busy()
+                && s.preferences == Some(crate::studio::Preferences::Releases)));
+            let mut bottom = 0.;
+            for index in 0..3 {
+                let r = host.window().element_bounds(&("release-note", index).into()).unwrap();
+                assert!(
+                    r.origin.y >= bottom
+                        && r.size.y > 40.
+                        && r.origin.x >= 0.
+                        && r.origin.x + r.size.x <= w as f32
+                );
+                bottom = r.origin.y + r.size.y;
+            }
+            assert!(
+                bottom <= close.origin.y
+                    && host.window().element_bounds(&("release-note", 3).into()).is_none()
+            );
+            click(&mut host, "prefs-back".into())?;
+            assert!(
+                host.read_entity(&view, |s| s.preferences.is_none()
+                    && s.menu.is_none()
+                    && !s.updater.restart)
+            );
+            click(&mut host, "studio-settings".into())?;
+            click(&mut host, ("prefs-tab", 1).into())?;
+            snap(&mut host, &format!("prefs-tools-{id}-{w}"), w, h)?;
+            click(&mut host, "prefs-back".into())?;
             click(&mut host, ("ws-reference", 0).into())?;
             assert_eq!(
                 host.read_entity(&view, |s| s.workspace.as_ref().unwrap().current().unwrap().path.clone()),

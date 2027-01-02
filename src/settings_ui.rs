@@ -321,11 +321,10 @@ impl Nova {
             Releases => {
                 for (i, (tag, name, text)) in releases().into_iter().enumerate() {
                     let color = if i == 0 { LILAC } else { MUTED };
-                    let mut card = pos(f.pad, y(i), width, line).rounded(12.).bg(c(if i == 0 {
-                        0x302949
-                    } else {
-                        0x22233d
-                    }));
+                    let mut card = pos(f.pad, y(i), width, line)
+                        .id(("release-note", i))
+                        .rounded(12.)
+                        .bg(c(if i == 0 { 0x302949 } else { 0x22233d }));
                     let label = txt(format!("v{tag}"), 14., color, 640);
                     if f.small {
                         card = card.child(
