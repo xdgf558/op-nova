@@ -57,7 +57,10 @@ pub fn scene(model: &Model3d, cam: Camera, aspect: f32) -> Arc<Scene3d> {
     m.zoom = cam.zoom * 0.769;
     Arc::new(op_editor_ui::widgets::model3d::render_scene(&m, aspect, 0.))
 }
-pub struct Brand;
+pub enum Brand {
+    Mark,
+    Full,
+}
 impl IntoElement for Brand {
     type Element = Self;
     fn into_element(self) -> Self {
@@ -76,10 +79,15 @@ impl Element for Brand {
         window: &mut Window,
         _: &mut App,
     ) -> (LayoutId, ()) {
-        let size = taffy::Dimension::Length(36.);
+        // Both variants are 2× assets. Keep the cat circular and the wordmark unscaled.
+        let width = taffy::Dimension::Length(match self {
+            Self::Mark => 32.,
+            Self::Full => 139.,
+        });
+        let height = taffy::Dimension::Length(32.);
         (
             window.request_layout(
-                taffy::Style { size: taffy::Size { width: size, height: size }, ..Default::default() },
+                taffy::Style { size: taffy::Size { width, height }, flex_shrink: 0., ..Default::default() },
                 &[],
             ),
             (),
@@ -96,7 +104,10 @@ impl Element for Brand {
         _: &mut App,
         p: &mut dyn Painter,
     ) {
-        p.draw_image(r, 0xfe7721, include_bytes!("../assets/nova-mark-64.png"));
+        match self {
+            Self::Mark => p.draw_image(r, 0xfe7721, include_bytes!("../assets/nova-mark-64.png")),
+            Self::Full => p.draw_image(r, 0xfe7731, include_bytes!("../assets/station-cat.png")),
+        }
     }
 }
 pub struct Art {

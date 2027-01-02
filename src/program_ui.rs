@@ -297,7 +297,7 @@ impl Nova {
             let session_only =
                 m.end.as_ref().and_then(|result| result.restart) == Some(crate::program::Restart::Session);
             let resume = chip(if session_only { 230. } else { 165. }, 41., PRIMARY)
-                .child(ico(PLAY, 16., INK))
+                .child(ico(PLAY, 16., ON_PRIMARY))
                 .child(txt(
                     if session_only {
                         label("重玩（不保存）", "Play again (unsaved)")
@@ -307,7 +307,7 @@ impl Nova {
                         tr("继续游戏", "Resume")
                     },
                     14.,
-                    INK,
+                    ON_PRIMARY,
                     630,
                 ));
             panel = panel.child(action(resume, v, "resume-script", |s| {

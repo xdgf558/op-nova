@@ -79,7 +79,7 @@ fn bytes(size: u64) -> String {
     }
 }
 fn frame(w: f32, h: f32) -> Div {
-    div().w(w).h(h).bg(c(PANEL)).rounded(13.).border_1().border_color(c(0x303146)).overflow_hidden()
+    glass(div().w(w).h(h), 0.88).overflow_hidden()
 }
 fn cap(text: &str, w: f32) -> String {
     let mut used = 0.;
@@ -153,7 +153,7 @@ impl Nova {
         let state = self.workspace.as_mut().unwrap();
         state.page_size = (((height - 116.) / 52.).floor() as usize).max(1);
         let ws = self.workspace.as_ref().unwrap();
-        let mut root = div().size_full().bg(c(BG)).child(self.workspace_bar(v, w));
+        let mut root = studio_sky::studio(w, h).child(self.workspace_bar(v, w));
         if narrow {
             let mut tabs = row().gap(4.);
             for (i, (tab, name)) in [
@@ -210,14 +210,14 @@ impl Nova {
         let tiny = w < 880.;
         let inset = self.title_inset;
         let meta = self.design.active.as_ref().map(|a| &a.meta);
-        let name = meta.map_or("OP Nova", |m| m.name.as_str());
+        let name = meta.map_or(crate::STUDIO_NAME, |m| m.name.as_str());
         let width = if tiny { (w - inset - 191.).clamp(95., 190.) } else { (w * 0.25).min(285.) };
         let mut left = row().gap(10.);
         if w >= 640. {
             left = left
-                .child(crate::art::Brand)
-                .child(txt(tr("工作台", "Workspace"), 18., INK, 680))
-                .child(ico("M16 3L8 21", 17., 0x55586d));
+                .child(studio_brand(w >= 1100.))
+                .child(txt(tr("工作台", "Workspace"), 15., MUTED, 580))
+                .child(divider(21.));
         }
         left = left.child(menu(
             subtle(row().h(35.).px(6.))
@@ -512,7 +512,7 @@ impl Nova {
                 div()
                     .w(field_w - 70.)
                     .overflow_hidden()
-                    .when(self.typing && self.select_all, |d| d.bg(c(0x5948a6)))
+                    .when(self.typing && self.select_all, |d| d.bg(c(ACTIVE)))
                     .child(txt(tail(&input, field_w - 70.), 13., if empty { MUTED } else { INK }, 480)),
             );
         if !ws.search.is_empty() {
@@ -553,9 +553,9 @@ impl Nova {
                     .gap(11.)
                     .rounded(8.)
                     .border_1()
-                    .bg(c(if current { ACTIVE } else { PANEL }))
-                    .border_color(c(if current { 0x8875d1 } else { PANEL }))
-                    .hover(|s| s.bg(c(0x303349)))
+                    .bg(c(if current { ACTIVE } else { FIELD }))
+                    .border_color(c(if current { LILAC } else { FIELD }))
+                    .hover(|s| s.bg(c(0x353452)))
                     .child(badge(icon, color))
                     .child(
                         v_flex().w(name_w).gap(3.).child(txt(cap(name, name_w), 14., INK, 610)).child(txt(

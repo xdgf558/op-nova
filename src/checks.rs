@@ -110,6 +110,60 @@ fn interactive_workspace() -> Result<()> {
 }
 
 #[test]
+fn draft_reference_controls() -> Result<()> {
+    use crate::references::{self, Source};
+    let lib = fresh();
+    let files = ["beacon", "mail", "tram", "echo"].map(|name| {
+        std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("assets/studio")
+            .join(format!("{name}-soft.jpg"))
+    });
+    references::add(&lib, files.into_iter().map(Source::File).collect())?;
+    let mut app = Nova::new(lib.clone())?;
+    let text = "长行文本 Game design · ".repeat(220);
+    app.design.replace(&lib, text.clone(), true)?;
+    app.typing = true;
+    app.composing = "预览".into();
+    let mut host = WgpuWindowHost::new_offscreen(1100, 704, 1.)?;
+    let v = host.new_entity(|_| app);
+    host.mount_root_view(&v);
+    for (w, h, selected) in [(1100, 704, 2), (390, 844, 1)] {
+        host.resize(w, h, 1.)?;
+        let (_, pixels) = host.render_offscreen_rgba8()?;
+        if let Ok(dir) = std::env::var("OP_NOVA_QA") {
+            fs::create_dir_all(&dir)?;
+            image::save_buffer(format!("{dir}/refs-{w}.png"), &pixels, w, h, image::ColorType::Rgba8)?;
+        }
+        let bounds = |id: ElementId| host.window().element_bounds(&id).unwrap();
+        let input = bounds("brief".into());
+        let media = bounds("paste-visual".into());
+        let mut prev = 0.;
+        for i in 0..4 {
+            let r = bounds(("preview-ref", i).into());
+            assert!(
+                r.origin.x >= prev
+                    && r.origin.x + r.size.x <= w as f32
+                    && r.origin.y >= input.origin.y + input.size.y
+                    && r.origin.y + r.size.y <= media.origin.y
+            );
+            prev = r.origin.x + r.size.x;
+        }
+        let tab = bounds(("preview-ref", selected).into());
+        assert_ne!(host.read_entity(&v, |s| s.design.preview_ref), selected);
+        assert!(host.click(tab.origin + tab.size * 0.5));
+        assert_eq!(host.read_entity(&v, |s| s.design.preview_ref), selected);
+    }
+    let id = references::list(&lib)?[0].id.clone();
+    let _ = host.render_offscreen_rgba8()?;
+    let remove = host.window().element_bounds(&format!("remove-{id}").into()).unwrap();
+    assert!(host.click(remove.origin + remove.size * 0.5));
+    assert_eq!(references::list(&lib)?.len(), 3);
+    assert_eq!(crate::design::brief(&lib)?, text);
+    fs::remove_dir_all(lib.0)?;
+    Ok(())
+}
+
+#[test]
 fn parallel_runs_have_distinct_paths() {
     let mut seen = std::collections::HashSet::new();
     for _ in 0..2048 {
@@ -196,7 +250,7 @@ fn focus_and_project_menu() -> Result<()> {
 
 #[test]
 fn design_first_layout_and_harnesses() -> Result<()> {
-    use jian_ui::{Point2D, Rect};
+    use jian_ui::Rect;
     for (w, h, provider) in
         [(1100, 704, "Antigravity"), (1376, 850, "Claude Code"), (1600, 900, "OpenCode")]
     {
@@ -217,13 +271,15 @@ fn design_first_layout_and_harnesses() -> Result<()> {
             Ok(())
         };
         let _ = host.render_offscreen_rgba8()?;
-        assert!(host.window().element_bounds(&("mode", 3).into()).is_none());
+        assert!(host.window().element_bounds(&("mode", 3).into()).is_some());
         let input = rect(&host, "brief".into());
-        for id in ["example", "shuffle"] {
+        for id in ["example", "shuffle", "idea-prev"] {
             let box_ = rect(&host, id.into());
             assert!(
-                input.contains(box_.origin)
-                    && input.contains(box_.origin + box_.size + Point2D::new(0., 9.)),
+                box_.origin.y > 60.
+                    && box_.origin.x >= 0.
+                    && box_.origin.y + box_.size.y + 9. < input.origin.y
+                    && box_.origin.x + box_.size.x <= w as f32,
                 "{input:?} {box_:?}"
             )
         }
@@ -647,6 +703,71 @@ fn metal_mirrored_rig_and_instance_match_baked_normals() -> Result<()> {
     Ok(())
 }
 
+fn check_draft_layout(host: &mut WgpuWindowHost, language: &str) -> Result<()> {
+    for (w, h) in [(1529, 1029), (1376, 850), (1100, 704), (704, 1100), (390, 844)] {
+        host.resize(w, h, 1.)?;
+        let (_, pixels) = host.render_offscreen_rgba8()?;
+        if let Ok(dir) = std::env::var("OP_NOVA_QA") {
+            fs::create_dir_all(&dir)?;
+            image::save_buffer(
+                format!("{dir}/draft-{language}-{w}.png"),
+                &pixels,
+                w,
+                h,
+                image::ColorType::Rgba8,
+            )?;
+        }
+        let brand = host.window().element_bounds(&"studio-brand".into()).unwrap();
+        assert_eq!(brand.size.x, if w >= 640 { 139. } else { 32. }, "{language} {w} studio wordmark");
+        assert_eq!(brand.size.y, 32.);
+        if w >= 1100 {
+            let tab = host.window().element_bounds(&("mode", 0).into()).unwrap();
+            let project = host.window().element_bounds(&"project".into()).unwrap();
+            assert!(
+                project.origin.x + project.size.x <= tab.origin.x,
+                "{language} {w} {project:?} {tab:?}"
+            );
+        }
+        let mut bounds = Vec::<jian_ui::Rect>::new();
+        for id in [
+            "studio-brand",
+            "project",
+            "run-game",
+            "idea-prev",
+            "shuffle",
+            "example",
+            "brief",
+            "paste-visual",
+            "auto",
+            "2D",
+            "3D",
+            "split",
+        ] {
+            let r = host.window().element_bounds(&id.into()).unwrap();
+            assert!(
+                r.origin.x >= 0.
+                    && r.origin.y >= 0.
+                    && r.origin.x + r.size.x <= w as f32
+                    && r.origin.y + r.size.y <= h as f32
+                    && r.size.y >= 28.,
+                "{language} {w} {id} {r:?}"
+            );
+            for a in &bounds {
+                assert!(
+                    a.origin.y >= r.origin.y + r.size.y
+                        || a.origin.y + a.size.y <= r.origin.y
+                        || a.origin.x >= r.origin.x + r.size.x
+                        || a.origin.x + a.size.x <= r.origin.x,
+                    "{language} {w} {id} {r:?} overlaps {a:?}"
+                );
+            }
+            bounds.push(r);
+        }
+    }
+    host.resize(1100, 704, 1.)?;
+    Ok(())
+}
+
 #[test]
 fn language_picker() -> Result<()> {
     // Exercise the actual click handlers in an isolated process so neither this
@@ -668,7 +789,7 @@ fn language_picker() -> Result<()> {
     }
     assert_eq!(std::env::var_os("OP_NOVA_HOME"), std::env::var_os("OP_NOVA_TEST_LANGUAGE_HOME"));
     i18n::select(Language::English)?;
-    let lib = Library::open(&crate::tools::support().join("My project"), true)?;
+    let lib = Library::open(&crate::library::default_dir(), true)?;
     let mut app = Nova::new(lib.clone())?;
     app.title_inset = 78.;
     let mut host = WgpuWindowHost::new_offscreen(1100, 704, 1.)?;
@@ -688,21 +809,42 @@ fn language_picker() -> Result<()> {
         }
         Ok(())
     };
+    check_draft_layout(&mut host, "en")?;
     snap(&mut host, "en-home")?;
-    click(&mut host, "open-demo".into())?;
+    click(&mut host, "project".into())?;
+    click(&mut host, ("option", 2).into())?;
     snap(&mut host, "en-survival")?;
     click(&mut host, "survival-edit".into())?;
     snap(&mut host, "en-survival-settings")?;
     click(&mut host, "survival-apply".into())?;
     click(&mut host, "survival-exit".into())?;
-    click(&mut host, "language".into())?;
+    click(&mut host, "project".into())?;
+    click(&mut host, ("option", 5).into())?;
     snap(&mut host, "en-language")?;
     click(&mut host, ("option", 1).into())?;
     assert_eq!(i18n::current(), Language::Chinese);
+    check_draft_layout(&mut host, "zh")?;
     snap(&mut host, "zh-home")?;
+    click(&mut host, "idea-prev".into())?;
+    assert_eq!(host.read_entity(&view, |s| s.design.idea), 5);
+    for index in 0..=5 {
+        click(&mut host, "shuffle".into())?;
+        assert_eq!(host.read_entity(&view, |s| s.design.idea), index);
+        snap(&mut host, &format!("zh-idea-{index}"))?;
+    }
+    click(&mut host, "shuffle".into())?;
+    assert!(crate::design::brief(&lib)?.is_empty());
     click(&mut host, "example".into())?;
     let original = crate::design::brief(&lib)?;
     assert!(original.contains("飞船"));
+    click(&mut host, "shuffle".into())?;
+    assert_eq!(crate::design::brief(&lib)?, original);
+    click(&mut host, "example".into())?;
+    let appended = crate::design::brief(&lib)?;
+    assert!(appended.starts_with(&original) && appended.contains("飞行游戏"));
+    snap(&mut host, "zh-appended")?;
+    click(&mut host, "undo".into())?;
+    assert_eq!(crate::design::brief(&lib)?, original);
     click(&mut host, "project".into())?;
     click(&mut host, ("option", 5).into())?;
     click(&mut host, ("option", 2).into())?;
@@ -737,6 +879,10 @@ fn language_picker() -> Result<()> {
     click(&mut host, "project".into())?;
     click(&mut host, ("option", 3).into())?;
     assert_eq!(host.read_entity(&view, |s| s.lab.script.title.clone()), "Orbital Defense");
+    let _ = host.render_offscreen_rgba8()?;
+    let notice = host.window().element_bounds(&"studio-notice".into()).unwrap();
+    let attack = host.window().element_bounds(&("attack", 0).into()).unwrap();
+    assert!(notice.origin.y + notice.size.y <= attack.origin.y);
     snap(&mut host, "en-orbital")?;
     click(&mut host, "package".into())?;
     snap(&mut host, "en-game-package")?;

@@ -89,7 +89,7 @@ impl Nova {
                 },
             ))
             .child(action(ico_btn(ROTATE), v, "build-refresh", |s| s.build_job(Job::Refresh)));
-        let mut root = div().size_full().bg(c(BG)).child(
+        let mut root = studio_sky::studio(w, h).child(
             pos(inset + 14., 0., w - inset - 28., 62.)
                 .items_center()
                 .justify_between()
@@ -216,7 +216,8 @@ impl Panel {
                 } else {
                     (tr("需要处理", "Needs attention"), WARNING, GOLD)
                 };
-                (t.label, detail.to_owned(), icon, color)
+                let label = if w < 400. { platform(t.target) } else { t.label };
+                (label, detail.to_owned(), icon, color)
             };
             let selected = i == self.selected();
             let entry = subtle(row().w(w - 22.).h(62.).px(11.).gap(11.))

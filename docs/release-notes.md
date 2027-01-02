@@ -1,3 +1,13 @@
+## Station Cat 站猫工作台 0.5.1
+
+项目中心、设计实验室、工作台和地图工坊统一使用 Station Cat 字标、荧光黄绿圆底黑猫图标和深空配色。游戏设计页可翻看六组灵感。点「使用示例」写入空白草稿，已有内容时点「追加示例」会把新段落加到末尾。图片和视频仍可粘贴或拖入。通过项目菜单可切换语言、试玩星潮突围或打开开发者工具。
+
+### Station Cat 0.5.1
+
+The project center, design lab, workspace and map editor share a deep-space theme, the Station Cat wordmark and a black cat on a lime circle. Browse six ideas in Design, then use one to start a brief or append it to an existing draft. The project menu provides language settings, Star Surge and developer tools.
+
+---
+
 ## OP Nova 站猫工作台 0.5.0
 
 [安装和试玩](station-05-start.md) · [工程与命令行指南](station-05.md) · [潮汐港源码](../examples/harbor-shift)

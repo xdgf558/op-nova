@@ -499,7 +499,12 @@ impl Nova {
         }
         if g.editing {
             let mut panel = glass(div().flex_col().w(430.).p(26.).gap(18.), 0.98)
-                .child(txt(tr("OP Nova     /     星潮突围", "OP Nova     /     Star Surge"), 21., INK, 710))
+                .child(txt(
+                    format!("{}     /     {}", crate::STUDIO_NAME, tr("星潮突围", "Star Surge")),
+                    21.,
+                    INK,
+                    710,
+                ))
                 .child(txt(
                     tr(
                         "保存参数后可重开，或导出本机独立游戏。",
@@ -544,7 +549,7 @@ impl Nova {
                 chip(378., 44., PRIMARY).child(txt(
                     tr("保存并重新开始", "Save and restart"),
                     15.,
-                    INK,
+                    ON_PRIMARY,
                     650,
                 )),
                 v,
@@ -606,7 +611,7 @@ impl Nova {
                                 tr("再来一局    R", "Retry    R")
                             },
                             15.,
-                            INK,
+                            ON_PRIMARY,
                             640,
                         )),
                         v,

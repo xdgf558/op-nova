@@ -52,7 +52,6 @@ pub struct Nova {
     pub replay: Option<crate::demo::Replay>,
     pub arena: Option<crate::survival::Arena>,
     pub player_only: bool,
-    pub design_ready: bool,
     pub entries: Vec<Entry>,
     pub cache: HashMap<String, Media>,
     pub current: String,
@@ -127,7 +126,6 @@ impl Nova {
             replay: None,
             arena: None,
             player_only,
-            design_ready: false,
             default_project: lib.0 == crate::library::default_dir(),
             lib,
             entries: vec![],
@@ -189,7 +187,6 @@ impl Nova {
                 Err(e) => s.report(Err(e)),
             }
         }
-        s.design_ready = s.design.plan.is_some();
         s.mode = 0;
         if let Err(e) = s.refresh_preview() {
             s.report(Err(e));
@@ -340,7 +337,6 @@ impl Nova {
             self.design.prompts[self.mode] = std::mem::take(&mut self.prompt);
             self.prompt = std::mem::take(&mut self.design.prompts[k]);
         }
-        self.design_ready = true;
         if k == 0 {
             self.mode = 0;
             return self.refresh_preview();
@@ -816,7 +812,6 @@ impl Nova {
                 ));
             } else if v.get("plan").is_some() {
                 self.design = crate::design::Design::load(&self.lib)?;
-                self.design_ready = true;
                 self.mode(0)?;
                 if let Some(err) = v["proposalError"].as_str() {
                     self.note(tr_format!(
@@ -915,7 +910,6 @@ impl Nova {
             {
                 self.design.plan = Some(plan);
                 self.design.editing = false;
-                self.design_ready = true;
                 dirty = true;
             }
             if self.mode == 0 && !self.design.editing {

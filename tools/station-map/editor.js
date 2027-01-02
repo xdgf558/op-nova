@@ -2,6 +2,13 @@
 (() => {
   const $ = id => document.getElementById(id);
   const canvas = $("field"), ctx = canvas.getContext("2d");
+  const togglePanel = showInfo => {
+    document.body.classList.toggle("inspecting",showInfo);
+    $("map-view").setAttribute("aria-pressed",String(!showInfo));
+    $("info-view").setAttribute("aria-pressed",String(showInfo));
+  };
+  $("map-view").onclick=()=>togglePanel(false);
+  $("info-view").onclick=()=>togglePanel(true);
   const palette = {
     select:["选择","↖","#cce3d9"], spawn:["出生","◎","#94ed9b"],
     wall:["围墙","▥","#c9b99b"], building:["建筑","▤","#87bfb5"], rock:["岩石","⬟","#a9b6c3"],
@@ -210,7 +217,7 @@
     const line=(x,y,X,Y,c,n=1)=>{
       ctx.strokeStyle=c;ctx.lineWidth=n;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(X,Y);ctx.stroke();
     };
-    const text=(str,x,y,c="#9cb3ad",size=11)=>{
+    const text=(str,x,y,c="#c0c0df",size=11)=>{
       ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillStyle=c;
       ctx.font="bold "+size+"px monospace";ctx.fillText(str,x,y);
     };
@@ -219,34 +226,34 @@
       if(outline){ctx.lineWidth=1.3;ctx.strokeStyle=outline;ctx.strokeRect(x,y,w,h)}
     };
     const [X,Y]=screen(r,b);
-    box(x0,y0,w*scale,h*scale,"#162e2c","#58756b");
+    box(x0,y0,w*scale,h*scale,"#191c37","#8279ab");
     for(let i=1;i*step<w;i++){
       const x=x0+i*step*scale;
-      line(x,y0,x,Y,i%5?"#213733":"#2b4840");
+      line(x,y0,x,Y,i%5?"#282c4c":"#383b62");
     }
     for(let i=1;i*step<h;i++){
       const y=y0+i*step*scale;
-      line(x0,y,X,y,i%5?"#213733":"#2b4840");
+      line(x0,y,X,y,i%5?"#282c4c":"#383b62");
     }
     for(const x of [x0,X])for(const y of [y0,Y]){
-      line(x,y,x+(x===x0?9:-9),y,"#9cc4af",2);line(x,y,x,y+(y===y0?9:-9),"#9cc4af",2);
+      line(x,y,x+(x===x0?9:-9),y,"#dec2ff",2);line(x,y,x,y+(y===y0?9:-9),"#dec2ff",2);
     }
     text(l+" · "+t,x0+26,y0-12);
     text(r+" · "+b,X-30,Y+12);
-    text("N ↑",X-12,y0-12,"#d1d7b2");
+    text("N ↑",X-12,y0-12,"#cec6ec");
     const label=(id,x,y)=>{
       if(!$("labels").checked)return;
       const s=id.length>16?id.slice(0,15)+"…":id;
       const width=s.length*6.6+8;
       x=clamp(x,width/2,W-width/2);y=clamp(y,9,H-10);
-      box(x-width/2,y-8,width,16,"#0c1517dd");
-      text(s,x,y,"#d0dcd6");
+      box(x-width/2,y-8,width,16,"#0d0f21dd");
+      text(s,x,y,"#e1e0f6");
     };
     function block(o,active){
       const [a,b,c,d]=o.rect,[x,y]=screen(a,b),u=(c-a)*scale,v=(d-b)*scale;
       const kind=o.kind||"wall",color=palette[kind][2];
-      box(x+3,y+5,u,v,"#091516bb");
-      box(x,y,u,v,color+"48",active?"#ffbf58":color);
+      box(x+3,y+5,u,v,"#0b0a1ebb");
+      box(x,y,u,v,color+"48",active?"#e2c5ff":color);
       ctx.save();ctx.beginPath();ctx.rect(x,y,u,v);ctx.clip();
       for(let j=-v;j<u;j+=11)line(x+j,y+v,x+j+v,y,color+"42");
       if(kind==="building"){
@@ -254,7 +261,7 @@
         line(x+u*.2,y,x+u*.2,y+v,color+"98",3);
       }
       ctx.restore();
-      if(active)for(const xx of [x,x+u])for(const yy of [y,y+v])box(xx-3,yy-3,6,6,"#ffbf58");
+      if(active)for(const xx of [x,x+u])for(const yy of [y,y+v])box(xx-3,yy-3,6,6,"#e2c5ff");
       if(o.id && (active||u>45))label(o.id,x+u/2,y+v/2);
     }
     const point=(id,type,x,y,active)=>{

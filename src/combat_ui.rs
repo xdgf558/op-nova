@@ -378,10 +378,10 @@ impl Nova {
                 },
             )))
             .child(pos(16., h - 59., inner, 41.).child(action(
-                chip(inner, 41., PRIMARY).child(ico("M4 12l5 5L20 6", 16., INK)).child(txt(
+                chip(inner, 41., PRIMARY).child(ico("M4 12l5 5L20 6", 16., ON_PRIMARY)).child(txt(
                     tr("应用脚本", "Apply script"),
                     14.,
-                    INK,
+                    ON_PRIMARY,
                     600,
                 )),
                 v,
@@ -403,6 +403,7 @@ impl Nova {
             return div()
                 .size_full()
                 .bg(c(BG))
+                .child(studio_sky::scene(w, h, 0, None, 0.44))
                 .child(self.bar(v, w))
                 .child(
                     glass(pos((w - width) * 0.5, (h - 236.) * 0.43, width, 236.), 0.96)
@@ -425,7 +426,7 @@ impl Nova {
                             chip(158., 39., PRIMARY).child(txt(
                                 tr("新建回合对战", "Create battle"),
                                 14.,
-                                INK,
+                                ON_PRIMARY,
                                 630,
                             )),
                             v,
@@ -460,7 +461,7 @@ impl Nova {
             .size_full()
             .bg(c(0x11182c))
             .when(!placeholder || !r.background.is_empty(), |d| {
-                d.child(design_ui::backdrop(w, h, self.cache.get(&r.background)))
+                d.child(studio_sky::backdrop(w, h, self.cache.get(&r.background)))
             })
             .child(pos(0., 0., w, h).bg(Color::rgba_u8(4, 5, 18, 0.27)));
         let y = if focus { 36. } else { 68. };
@@ -766,7 +767,12 @@ impl Nova {
                         500,
                     ))
                     .child(action(
-                        chip(144., 44., PRIMARY).child(txt(tr("再战一局", "Play again"), 15., INK, 600)),
+                        chip(144., 44., PRIMARY).child(txt(
+                            tr("再战一局", "Play again"),
+                            15.,
+                            ON_PRIMARY,
+                            600,
+                        )),
                         v,
                         "again",
                         |s| {
@@ -779,7 +785,6 @@ impl Nova {
         }
         if !focus {
             d = d
-                .child(pos(0., 0., w, 60.).bg(Color::rgba_u8(9, 10, 22, 0.74)))
                 .child(self.bar(v, w))
                 .child(self.encounter_panel(v, left, h - 72.))
                 .child(self.script_panel(v, w - right - 12., right, h - 72.))

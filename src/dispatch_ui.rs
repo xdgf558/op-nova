@@ -39,7 +39,7 @@ fn toggle(on: bool) -> Div {
         .bg(c(if on { PRIMARY } else { 0x393c51 }))
         .px(3.)
         .when(on, |d| d.justify_end())
-        .child(div().size(14.).rounded_full().bg(c(if on { INK } else { 0xa3a7bc })))
+        .child(div().size(14.).rounded_full().bg(c(if on { ON_PRIMARY } else { 0xa3a7bc })))
 }
 fn tag(text: &str, color: u32) -> Div {
     row().h(23.).px(9.).rounded(6.).bg(Color { a: 0.11, ..c(color) }).child(txt(text, 11., color, 600))
@@ -48,7 +48,7 @@ fn heading(label: &str, sub: &str) -> Div {
     v_flex().gap(7.).child(txt(label, 21., INK, 680)).child(txt(sub, 13., MUTED, 450))
 }
 fn slim(w: f32, h: f32) -> Div {
-    row().w(w).h(h).px(13.).justify_between().rounded(11.).bg(c(FIELD)).border_1().border_color(c(0x303249))
+    row().w(w).h(h).px(13.).justify_between().rounded(11.).bg(c(FIELD)).border_1().border_color(c(LINE))
 }
 fn dock_button(label: &str, w: f32) -> Div {
     chip(w, 34., FIELD).child(txt(label, 13., INK, 500))
@@ -78,7 +78,7 @@ impl Nova {
         let y = (h - height) / 2.;
         let tab = self.panel.tab;
         let mut sidebar = pos(0., 0., side, height)
-            .bg(c(0x141521))
+            .bg(c(BG))
             .p(16.)
             .flex_col()
             .gap(6.)
@@ -100,7 +100,7 @@ impl Nova {
         {
             let color = if tab == i { LILAC } else { MUTED };
             let item = subtle(row().h(43.).px(13.).gap(11.))
-                .when(tab == i, |d| d.bg(c(0x2e2848)))
+                .when(tab == i, |d| d.bg(c(ACTIVE)))
                 .child(ico(SYMBOL[i], 17., color))
                 .child(txt(*name, 14., if tab == i { INK } else { MUTED }, 560));
             sidebar = sidebar.child(action(item, v, ("dispatch-tab", i), move |s| {
@@ -152,8 +152,7 @@ impl Nova {
             2 => self.records(v, inner, height),
             _ => self.queue(v, inner, height),
         };
-        let sheet = glass(pos(x, y, width, height), 1.)
-            .bg(c(0x1a1b29))
+        let sheet = glass(pos(x, y, width, height), 0.965)
             .rounded(20.)
             .overflow_hidden()
             .when(!narrow, |d| d.child(sidebar))
@@ -351,10 +350,10 @@ impl Nova {
             )));
         }
         d = d.child(options.child(action(
-            chip(124., 36., PRIMARY).child(ico(PLUS, 16., INK)).child(txt(
+            chip(124., 36., PRIMARY).child(ico(PLUS, 16., ON_PRIMARY)).child(txt(
                 tr("加入顺序", "Add to list"),
                 13.,
-                INK,
+                ON_PRIMARY,
                 620,
             )),
             v,
@@ -397,7 +396,7 @@ impl Nova {
                     .rounded(12.)
                     .child(txt(
                         if rule.auto {
-                            tr("工坊将按本机能力分配", "OP Nova will choose from your available tools")
+                            tr("工坊将按本机能力分配", "Station Cat will choose from your available tools")
                         } else {
                             tr("请添加至少一个工具", "Add at least one tool")
                         },
@@ -742,7 +741,7 @@ impl Nova {
             let item = slim(w, 56.)
                 .child(
                     chip(22., 22., if selected { PRIMARY } else { FIELD })
-                        .when(selected, |d| d.child(ico("M5 12l5 5L19 7", 15., INK))),
+                        .when(selected, |d| d.child(ico("M5 12l5 5L19 7", 15., ON_PRIMARY))),
                 )
                 .child(ico(glyph(k), 17., paint(k)))
                 .child(div().w(w * 0.34).child(txt(&t.name, 14., INK, 550)))
@@ -800,8 +799,9 @@ impl Nova {
                 )
                 .when(!running, |d| d.child(run_button(v, "run-queue")))
                 .child(action(
-                    chip(149., 39., if ready { PRIMARY } else { FIELD }).child(ico(ROUTE, 16., INK)).child(
-                        txt(
+                    chip(149., 39., if ready { PRIMARY } else { FIELD })
+                        .child(ico(ROUTE, 16., if ready { ON_PRIMARY } else { INK }))
+                        .child(txt(
                             if running {
                                 tr("正在制作…", "Running…")
                             } else if self.panel.art_only {
@@ -812,10 +812,9 @@ impl Nova {
                                 tr("开始制作", "Start")
                             },
                             14.,
-                            INK,
+                            if ready { ON_PRIMARY } else { INK },
                             620,
-                        ),
-                    ),
+                        )),
                     v,
                     "start-batch",
                     move |s| {

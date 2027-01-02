@@ -1,5 +1,6 @@
 use super::{Manifest, valid_path};
 use anyhow::{Context, Result, ensure};
+use base64::{Engine, engine::general_purpose::STANDARD};
 use std::{collections::HashSet, fs, path::Path};
 
 pub(super) const SDK: &str = concat!(
@@ -93,6 +94,8 @@ pub(in crate::portable) fn editor_html(json: &str) -> Result<Option<String>> {
     let data = serde_json::to_string(&packs)?.replace('<', "\\u003c");
     Ok(Some(
         include_str!("../../../tools/station-map/index.html")
+            .replace("@@mark@@", &STANDARD.encode(include_bytes!("../../../assets/nova-mark.png")))
+            .replace("@@studio@@", &STANDARD.encode(include_bytes!("../../../assets/studio/beacon.jpg")))
             .replace("@@style@@", include_str!("../../../tools/station-map/editor.css"))
             .replace("@@catalog@@", include_str!("../../../native/browser/station/catalog.js"))
             .replace("@@editor@@", include_str!("../../../tools/station-map/editor.js"))

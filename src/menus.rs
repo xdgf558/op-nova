@@ -67,7 +67,7 @@ impl Nova {
             Menu::Updates if crate::update::manual_only() => (
                 tr(
                     concat!("站猫工作台 v", env!("CARGO_PKG_VERSION")),
-                    concat!("StationCat v", env!("CARGO_PKG_VERSION")),
+                    concat!("Station Cat v", env!("CARGO_PKG_VERSION")),
                 ),
                 labels(&[tr("关闭", "Close")]),
                 None,
@@ -122,11 +122,12 @@ impl Nova {
                     tr("回到设计实验室", "Return to Design Lab"),
                     "Language / 语言",
                     if crate::update::manual_only() {
-                        tr("关于站猫工作台…", "About StationCat…")
+                        tr("关于站猫工作台…", "About Station Cat…")
                     } else {
                         tr("软件更新…", "Software update…")
                     },
                     tr("打开示例 · 四号地堡", "Open Bunker Four"),
+                    tr("开发者工具", "Developer tools"),
                 ]),
                 None,
             ),
@@ -359,6 +360,7 @@ impl Nova {
                 2 => self.start_survival(false)?,
                 3 => self.open_demo()?,
                 7 => self.open_station_demo()?,
+                8 => self.open_menu(Menu::Developer),
                 5 => self.open_menu(Menu::Language),
                 6 => {
                     self.open_menu(Menu::Updates);
@@ -451,7 +453,7 @@ impl Nova {
         )
         .id("dropdown")
         .rounded(13.)
-        .border_color(c(0x414454))
+        .border_color(c(LINE))
         .flex_col()
         .p(7.);
         for (i, name) in options.into_iter().enumerate().skip(start).take(count) {
@@ -471,8 +473,9 @@ impl Nova {
                         ROTATE
                     },
                     PLAY,
+                    CLI,
                 ][i];
-                label = label.child(ico(glyph, 16., 0xb6bed5));
+                label = label.child(ico(glyph, 16., LILAC));
             }
             label = label.child(txt(
                 name,
@@ -538,12 +541,12 @@ impl Nova {
             + if pages > 1 { 45. } else { 0. }
             + if m == Menu::Updates { 32. } else { 0. };
         let about = m == Menu::Updates && crate::update::manual_only();
-        let width = if about { (w - 24.).clamp(300., 392.) } else { 392. };
+        let width = (w - 24.).clamp(300., 392.);
         let inner = width - 40.;
         let mut sheet = pos((w - width) * 0.5, (h - height) * 0.5, width, height)
             .bg(c(PANEL))
             .border_1()
-            .border_color(c(0x585475))
+            .border_color(c(0x77719a))
             .rounded(17.)
             .shadow_md()
             .flex_col()
@@ -558,7 +561,7 @@ impl Nova {
             )));
         if m == Menu::Updates {
             let message = if about {
-                tr("请使用站猫版安装包手动更新。", "Install StationCat updates manually.")
+                tr("请使用站猫版安装包手动更新。", "Install Station Cat updates manually.")
             } else {
                 &self.updater.message
             };

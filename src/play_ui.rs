@@ -42,7 +42,7 @@ impl Nova {
         let mut root = div().size_full().bg(c(0x0a0f20));
         if let Some(bg) = asset("background") {
             root = root
-                .child(design_ui::backdrop(w, h, Some(bg)))
+                .child(studio_sky::backdrop(w, h, Some(bg)))
                 .child(pos(0., 0., w, h).bg(Color::rgba_u8(5, 10, 23, 0.59)));
         }
         let nav = row()
@@ -118,7 +118,7 @@ impl Nova {
             }
             if scene.choices.is_empty() {
                 card = card.child(action(
-                    chip(138., 44., PRIMARY).child(txt("重新选择", 15., INK, 590)),
+                    chip(138., 44., PRIMARY).child(txt("重新选择", 15., ON_PRIMARY, 590)),
                     v,
                     "story-again",
                     retry,
@@ -324,7 +324,7 @@ impl Nova {
                         500,
                     ))
                     .child(action(
-                        chip(132., 37., PRIMARY).child(txt("再玩一次", 14., INK, 620)),
+                        chip(132., 37., PRIMARY).child(txt("再玩一次", 14., ON_PRIMARY, 620)),
                         v,
                         "board-again",
                         retry,

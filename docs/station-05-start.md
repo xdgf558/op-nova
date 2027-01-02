@@ -1,8 +1,10 @@
-# OP Nova 站猫工作台 0.5.0
+# Station Cat 站猫工作台 0.5.1
 
 想先玩一局，直接打开同目录的 **潮汐港试玩.html**。想看地图、任务和战斗怎么协作，打开 **四号地堡试玩.html**。两个文件均可离线使用，不需要模型账号。
 
 ## 安装与校验
+
+打开后，顶栏显示荧光黄绿圆底的黑猫和 **Station Cat**。为兼容原有的项目路径与外部工具，安装包和可执行文件保留 OP Nova 文件名。
 
 在 `BUILD.json` 查看这一份交付的版本、源码提交和包含的平台。安装前请核对 `SHA256SUMS`。在这个目录打开终端，macOS 运行 `shasum -a 256 -c SHA256SUMS`，Linux 运行 `sha256sum -c SHA256SUMS`。Windows 可用 PowerShell 的 `Get-FileHash -Algorithm SHA256 文件路径` 对照对应条目。校验文件覆盖同目录中的归档和单独文件。解压后请保留完整应用目录。
 

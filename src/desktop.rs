@@ -343,7 +343,7 @@ impl ApplicationHandler for Desktop {
                     .map(|s| s.title.as_str())
                     .unwrap_or("星潮突围")
             } else {
-                "OP Nova"
+                crate::STUDIO_NAME
             })
             .with_min_inner_size(LogicalSize::new(1100., 704.))
             .with_inner_size(LogicalSize::new(1376., 850.));

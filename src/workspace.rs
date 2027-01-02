@@ -263,7 +263,6 @@ impl Nova {
                     _ => 0,
                 };
                 self.mode(k)?;
-                self.design_ready = true;
                 self.workspace = None;
             }
         }

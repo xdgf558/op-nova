@@ -361,7 +361,6 @@ impl Nova {
         self.design.plan = Some(plan);
         self.design.page = 0;
         self.design.editing = false;
-        self.design_ready = true;
         self.typing = false;
         self.refresh_preview()
     }

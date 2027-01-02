@@ -1,5 +1,5 @@
-<p align="center"><img src="assets/nova.png" alt="OP Nova" width="104"></p>
-<h1 align="center">OP Nova · StationCat 0.5.0</h1>
+<p align="center"><img src="assets/nova.png" alt="Station Cat" width="104"></p>
+<h1 align="center">Station Cat 0.5.1</h1>
 <p align="center">An AI-native game engine for 2D and 3D games, from the first gameplay idea to a playable export.</p>
 <p align="center"><a href="docs/station-05-start.md">Quick start (中文)</a> · <a href="README.md">简体中文</a> · <a href="examples/orbital-defense">Example project</a> · <a href="LICENSE">MIT</a></p>
 
@@ -8,7 +8,7 @@
   <a href="LICENSE"><img alt="MIT" src="https://img.shields.io/badge/license-MIT-29aa92"></a>
 </p>
 
-**StationCat 0.5.0** · Try [Harbor Shift](examples/harbor-shift) for a complete 2D trading game with saves, undo and two pages of orders. Create a **Bunker Four** project in the project center or select **Project → Open Bunker Four** in the editor for a legacy copy. Press **F5** to play in your browser. Use **Map editor** for offline maps. Choose **Build** to inspect targets, export a Web ZIP and verify the output. Use `op-nova --project DIR preview` or `preview map` to write just the HTML page. See [the workbench guide](docs/station-05.md) and [content packs and saves](docs/station-04.md) in Chinese. Download links below refer to upstream builds.
+**Station Cat 0.5.1** · Try [Harbor Shift](examples/harbor-shift) for a complete 2D trading game with saves, undo and two pages of orders. Create a **Bunker Four** project in the project center or select **Project → Open Bunker Four** in the editor for a legacy copy. Press **F5** to play in your browser. Use **Map editor** for offline maps. Choose **Build** to inspect targets, export a Web ZIP and verify the output. Use `op-nova --project DIR preview` or `preview map` to write just the HTML page. See [the workbench guide](docs/station-05.md) and [content packs and saves](docs/station-04.md) in Chinese. Download links below refer to upstream builds.
 
 ![Harbor Shift with a warehouse and paginated orders](docs/screenshots/harbor-en.png)
 
@@ -20,7 +20,7 @@ OP Nova is written in Rust. [Jian UI](https://github.com/ZSeven-W/jian) renders 
 
 **Switch languages** using **English / 中文** in the project center or **Language / 语言** in the project menu. **System default** uses Simplified Chinese for Chinese system languages and English otherwise. The editor saves the choice locally and switches immediately. New examples and built-in AI instructions follow this setting. Existing project text and filenames stay as you wrote them.
 
-## Get StationCat
+## Get Station Cat
 
 Choose the editor for your OS in the StationCat distribution or build the [0.5 development branch](https://github.com/xdgf558/op-nova/tree/dev/stationcat-0.5). Open either standalone HTML demo locally. The editable sample archive contains two project folders. Open one containing `nova.json` and press F5.
 
@@ -62,7 +62,7 @@ To reproduce Orbital Defense from a source checkout, run these commands on macOS
 git clone --branch dev/stationcat-0.5 https://github.com/xdgf558/op-nova.git
 cd op-nova
 OP_NOVA_STATIONCAT=1 scripts/bundle.sh
-nova="$PWD/out/stationcat-0.5.0/OP Nova 站猫版.app/Contents/MacOS/op-nova"
+nova="$PWD/out/stationcat-0.5.1/OP Nova 站猫版.app/Contents/MacOS/op-nova"
 projects="$(mktemp -d)"
 "$nova" --project "$projects" demo 3D
 project="$projects/轨道防线"
@@ -98,11 +98,15 @@ Open **OP Nova 站猫版.app**. The editor uses your previous default project an
 
 ## Workflow
 
+![Design Lab](docs/screenshots/start-en.png)
+
+Use the arrows to browse six ideas. Choose **Use idea** to start a brief or **Append idea** to add to an existing draft. The project menu includes language settings, Star Surge and developer tools.
+
 - Describe the gameplay and click **Generate game**. Nova creates a draft and art plan in `plan.json`. In workbench projects, review and accept changes under **Proposals** to replace the playable game in `game.json`. New projects use a QuickJS runtime with engine drawing and input functions. Only play projects you trust.
 - Click **▷ F5**, press **F5**, or run `op-nova --project DIR play`. Press **P** to pause or **Esc** to return.
 - **Generate art** shows the proposed work and providers before requests are sent. The queue supports up to five parallel jobs, including multiple jobs on one provider. Provider usage may incur charges.
 - Scripted games support standalone builds on the current desktop OS. Apply a battle script before using the cross-platform battle exporter.
-- Use **Project → About StationCat** to view the editor version. StationCat 0.5 updates are manual. Install each version in a separate folder and keep the previous package. The editor leaves older update preferences and error logs untouched.
+- Use **Project → About Station Cat** to view the editor version. Station Cat 0.5 updates are manual. Install each version in a separate folder and keep the previous package. The editor leaves older update preferences and error logs untouched.
 - Import PNG, JPEG, WebP, an editable OP 3D layer, GLB or self-contained glTF 2.0. Imported models use a static pose. The native builds approximate textures with vertex colors.
 - Choose [2D sprites](docs/screenshots/sprites.png) or [3D models](docs/screenshots/model-en.png). Adjust three skills, one to five waves, attack patterns and the turn limit. Review the draft and apply it to `battle.json`.
 - Run `review` to replay a solution and capture frames at two sizes. The legacy exporter supports applied turn-based battles and asset galleries.

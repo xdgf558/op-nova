@@ -19,9 +19,9 @@ pub(super) fn button(label: &str, width: f32, kind: u32, glyph: &'static str) ->
     let b = if glyph.is_empty() {
         b
     } else {
-        b.child(ico(glyph, 16., if kind == FIELD { LILAC } else { INK }))
+        b.child(ico(glyph, 16., if kind == FIELD { LILAC } else { on_fill(kind) }))
     };
-    b.child(txt(label, 13., INK, 590))
+    b.child(txt(label, 13., on_fill(kind), 590))
 }
 
 fn actions_per_row(width: f32) -> usize {
@@ -86,8 +86,18 @@ impl Nova {
         let mut root = div()
             .size_full()
             .bg(c(BG))
-            .child(design_ui::backdrop(w, h, None))
-            .child(pos(0., 0., w, h).bg(Color::rgba_u8(6, 8, 21, 0.42)));
+            .child(
+                if self
+                    .center
+                    .as_ref()
+                    .is_some_and(|center| center.items.is_empty() && center.form.is_none())
+                {
+                    studio_sky::ambient(w, h)
+                } else {
+                    studio_sky::scene(w, h, 0, None, 0.22)
+                },
+            )
+            .child(pos(0., 0., w, h).bg(Color::rgba_u8(10, 10, 30, 0.14)));
         let gap = if width > 600. { 28. } else { 16. };
         let inner = width - 2. * gap;
         let action_rows = 7_usize.div_ceil(actions_per_row(inner));
@@ -173,14 +183,9 @@ impl Nova {
             .h(60.)
             .pl(self.title_inset + 18.)
             .pr(20.)
-            .bg(Color::rgba_u8(10, 11, 23, 0.84))
+            .bg(title_tint())
             .justify_between()
-            .child(
-                row()
-                    .gap(10.)
-                    .child(crate::art::Brand)
-                    .when(w > 540., |d| d.child(txt("OP Nova", 20., INK, 720))),
-            )
+            .child(studio_brand(w > 540.))
             .child(
                 row()
                     .gap(12.)
@@ -224,7 +229,7 @@ impl Nova {
                     )),
             );
         root = root.child(header);
-        let mut panel = glass(pos(x, y, width, height), 0.965).id("center-panel").overflow_hidden();
+        let mut panel = glass(pos(x, y, width, height), 0.87).id("center-panel").overflow_hidden();
         let top = if let Some(form) = form {
             row()
                 .w(inner)
@@ -313,9 +318,6 @@ impl Nova {
     }
 
     fn starter_games(&self, v: &Entity<Self>, w: f32, h: f32) -> Div {
-        use std::sync::{Arc, OnceLock};
-        static ORBIT: OnceLock<Arc<Vec<u8>>> = OnceLock::new();
-        let backdrop = ORBIT.get_or_init(|| Arc::new(include_bytes!("../assets/orbit.png").to_vec()));
         let compact = w < 850.;
         let height = (h - if compact { 332. } else { 166. }).clamp(154., 322.);
         let mut body = pos(0., 0., w, h).child(pos(0., 5., w, 24.).child(txt(
@@ -333,15 +335,13 @@ impl Nova {
                 Ok(())
             }
         };
-        let mut feature = pos(0., 41., w, height)
-            .overflow_hidden()
-            .rounded(9.)
-            .child(pos(0., 0., w, height).child(Art {
-                media: Some(crate::art::Media::Photo(backdrop.clone(), 0x81be2b, 1672. / 941.)),
-                main: false,
-                camera: Camera::default(),
-            }))
-            .child(pos(0., 0., w, height).rounded(9.).bg(Color::rgba_u8(5, 7, 21, 0.40)));
+        let mut feature = pos(0., 41., w, height).overflow_hidden().rounded(16.).child(studio_sky::scene(
+            w,
+            height,
+            0,
+            None,
+            if compact { 0.34 } else { 0.06 },
+        ));
         let left = if compact { 18. } else { 28. };
         let y = height - 145.;
         feature = feature
@@ -391,7 +391,7 @@ impl Nova {
                 .border_1()
                 .bg(c(FIELD))
                 .border_color(c(LINE))
-                .hover(|d| d.bg(c(0x34324d)))
+                .hover(|d| d.bg(c(ACTIVE)))
                 .child(ico(icon, 24., LILAC))
                 .child(v_flex().gap(4.).child(txt(name, 16., INK, 640)).child(txt(hint, 13., MUTED, 490)))
                 .child(div().flex_1())
@@ -461,9 +461,9 @@ impl Nova {
                 .px(12.)
                 .rounded(9.)
                 .border_1()
-                .border_color(c(if selected { 0x8371c4 } else { 0x26283a }))
-                .bg(c(if selected { ACTIVE } else { 0x171925 }))
-                .hover(|s| s.bg(c(0x2a2b40)))
+                .border_color(c(if selected { LILAC } else { LINE }))
+                .bg(c(if selected { ACTIVE } else { FIELD }))
+                .hover(|s| s.bg(c(0x353452)))
                 .child(ico(if item.favorite { STAR } else { FOLDER }, 19., col))
                 .child(
                     v_flex()
@@ -596,9 +596,9 @@ impl Nova {
                     .gap(if stack { 6. } else { 12. })
                     .rounded(9.)
                     .border_1()
-                    .border_color(c(if active { 0x9f88f4 } else { LINE }))
-                    .bg(c(if active { ACTIVE } else { 0x1c1e2d }))
-                    .hover(|s| s.bg(c(0x34324d)))
+                    .border_color(c(if active { LILAC } else { LINE }))
+                    .bg(c(if active { ACTIVE } else { FIELD }))
+                    .hover(|s| s.bg(c(ACTIVE)))
                     .when(tw >= 150., |d| d.child(ico(glyph, 19., if active { LILAC } else { MUTED })));
                 tile = tile
                     .child(
@@ -655,14 +655,14 @@ impl Nova {
                     .h(43.)
                     .px(12.)
                     .rounded(8.)
-                    .bg(c(0x101220))
+                    .bg(c(BG))
                     .border_1()
-                    .border_color(c(if self.typing { 0x9b80f6 } else { LINE }))
+                    .border_color(c(if self.typing { LILAC } else { LINE }))
                     .child(
                         div()
                             .overflow_hidden()
                             .max_w(width - 28.)
-                            .when(self.select_all, |d| d.bg(c(0x5948a6)))
+                            .when(self.select_all, |d| d.bg(c(ACTIVE)))
                             .child(txt(tail(&input, width - 32.), 15., INK, 500)),
                     ),
                 v,

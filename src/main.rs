@@ -43,6 +43,9 @@ mod workfile;
 mod workspace;
 use anyhow::Result;
 use library::{Library, default_dir};
+
+const STUDIO_NAME: &str = "Station Cat";
+
 fn main() -> Result<()> {
     let mut args = std::env::args().skip(1).collect::<Vec<_>>();
     if args.first().is_some_and(|a| a == "--nova-install") {

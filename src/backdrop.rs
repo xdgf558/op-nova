@@ -53,7 +53,7 @@ impl Element for Backdrop {
             p.fill_round_rect_radial_gradient(
                 r,
                 0.,
-                &[(0., c(0x222535)), (1., c(0x0e0f16))],
+                &[(0., c(0x353054)), (1., c(0x0c0f24))],
                 0.5,
                 0.5,
                 0.78,
@@ -67,7 +67,7 @@ impl Element for Backdrop {
         p.fill_round_rect_radial_gradient(
             r,
             0.,
-            &[(0., c(0x555979)), (0.34, c(0x383c59)), (0.72, c(0x1d2032)), (1., c(0x10121d))],
+            &[(0., c(0x67618d)), (0.34, c(0x3e3c68)), (0.72, c(0x202143)), (1., c(0x0e0f23))],
             cx / r.size.x,
             cy / r.size.y,
             0.715,
@@ -117,7 +117,7 @@ impl Element for Backdrop {
                     pt(rx * t.cos(), base + ry * t.sin())
                 })
                 .collect::<Vec<_>>();
-            p.stroke_polyline(&dots, tint(0xb99dff, alpha), stroke);
+            p.stroke_polyline(&dots, tint(0xdec2ff, alpha), stroke);
         }
         let fade = Rect::xywh(0., r.size.y * 0.80, r.size.x, r.size.y * 0.20);
         if !self.focused {
