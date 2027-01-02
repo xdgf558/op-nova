@@ -49,7 +49,7 @@ if len(sys.argv)>1 and sys.argv[1]=="worker":
         result=json.loads((folder/"baseline.json").read_text())
         result["hp"]+=1
     elif who=="Tuner":
-        assert data["kind"]=="text" and "OP Nova balance proposal" in data["brief"]
+        assert data["kind"]=="text" and "Station Cat balance proposal" in data["brief"]
         assert "crawler" in data["brief"] and "/enemies/0/hp" in data["brief"]
         assert not any(word in data["brief"] for word in ["private-brief","web/demo", "actor.js", "content/", "camp", "bunker4"])
         assert not data["references"]

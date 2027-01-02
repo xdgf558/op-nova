@@ -96,7 +96,7 @@ jobs:
           [[ "$(cat build/WINDOWS_COMMIT)" = "$REVISION" ]]
           [[ "$(cat build/LINUX_COMMIT)" = "$REVISION" ]]
           mkdir dist
-          for f in "OP-Nova-$TAG-macOS-arm64.zip" "OP-Nova-$TAG-source.tar.gz" "OP-Nova-$TAG-Windows-x64.zip" "OP-Nova-$TAG-Linux-x64.tar.gz"; do
+          for f in "Station-Cat-$TAG-macOS-arm64.zip" "Station-Cat-$TAG-source.tar.gz" "Station-Cat-$TAG-Windows-x64.zip" "Station-Cat-$TAG-Linux-x64.tar.gz"; do
             [[ -s "build/$f" && ! -L "build/$f" ]]
             cp "build/$f" dist/
           done
@@ -107,13 +107,13 @@ jobs:
 
           [构建源码](https://github.com/$GH_REPO/commit/$REVISION) · [CI 验证](https://github.com/$GH_REPO/actions/runs/$RUN_ID) · [中文说明](https://github.com/$GH_REPO/blob/$REVISION/README.md) · [English](https://github.com/$GH_REPO/blob/$REVISION/README.en.md)
 
-          此次构建对应的源码为 **OP-Nova-$TAG-source.tar.gz**。重新打包会保留原始 Git 标签，GitHub 自动生成的 Source code 归档仍对应原标签。
+          此次构建对应的源码为 **Station-Cat-$TAG-source.tar.gz**。重新打包会保留原始 Git 标签，GitHub 自动生成的 Source code 归档仍对应原标签。
           EOF
           if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
             gh release upload "$TAG" --clobber dist/*
-            gh release edit "$TAG" --title "OP Nova · 星启 ${TAG#v}" --notes-file notes.md
+            gh release edit "$TAG" --title "Station Cat ${TAG#v}" --notes-file notes.md
           else
-            gh release create "$TAG" --verify-tag --title "OP Nova · 星启 ${TAG#v}" --notes-file notes.md dist/*
+            gh release create "$TAG" --verify-tag --title "Station Cat ${TAG#v}" --notes-file notes.md dist/*
           fi
           gh release view "$TAG" --json assets > assets.json
           for f in dist/*; do

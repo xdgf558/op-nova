@@ -1,4 +1,4 @@
-"""Assemble local StationCat deliverables from one Git commit on Apple silicon."""
+"""Assemble local Station Cat deliverables from one Git commit on Apple silicon."""
 import argparse
 import ctypes
 import hashlib
@@ -16,7 +16,9 @@ import tempfile
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-APP = "OP Nova 站猫版.app"
+NAME = "Station Cat"
+APP = f"{NAME}.app"
+CLI_ALIASES = ("op-nova", "op-forge")
 PLAYERS = {"NovaPlayer.exe": "Windows", "NovaPlayer-linux-x64": "Linux"}
 LICENSES = ("LICENSE", "LICENSE-OP", "LICENSE-Jian", "THIRD_PARTY_NOTICES.txt")
 
@@ -62,19 +64,18 @@ def publish(folder, dest):
 
 
 def archive(folder, dest, *, application=False):
-    # Mark the Chinese paths as UTF-8. Preserve the executable and the single
-    # relative compatibility link in the signed Mac application.
+    # Preserve the executable and only the known relative CLI aliases.
     with zipfile.ZipFile(dest, "x", zipfile.ZIP_DEFLATED) as out:
         for file in sorted(folder.rglob("*")):
             relative = file.relative_to(folder).as_posix()
             name = f"{folder.name}/{relative}" if application else relative
             if file.is_symlink():
-                check(application and relative == "Contents/MacOS/op-forge"
-                      and os.readlink(file) == "op-nova", f"Unexpected link {file}")
+                check(application and relative in {f"Contents/MacOS/{alias}" for alias in CLI_ALIASES}
+                      and os.readlink(file) == NAME, f"Unexpected link {file}")
                 info = zipfile.ZipInfo(name)
                 info.create_system = 3
                 info.external_attr = file.lstat().st_mode << 16
-                out.writestr(info, b"op-nova")
+                out.writestr(info, NAME.encode())
             elif file.is_file():
                 out.write(file, name)
             else:
@@ -95,7 +96,7 @@ def build_mac(source, work, dist, version, players):
     cached = ROOT / ".deps/op"
     if (cached / ".ready").is_file():
         shutil.copytree(cached, source / ".deps/op")
-    env = dict(os.environ, OP_NOVA_STATIONCAT="1", OP_NOVA_HOME=str(work / "settings"),
+    env = dict(os.environ, OP_NOVA_HOME=str(work / "settings"),
                CARGO_TARGET_DIR=str(work / "cargo"))
     env["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join([
         f"--remap-path-prefix={source}=/src", f"--remap-path-prefix={work}=/build",
@@ -103,7 +104,7 @@ def build_mac(source, work, dist, version, players):
     ])
     subprocess.run(["bash", "scripts/bundle.sh"], cwd=source, env=env, check=True)
     app = source / "out" / f"stationcat-{version}" / APP
-    package = dist / f"OP-Nova-StationCat-{version}-macOS-arm64.zip"
+    package = dist / f"Station-Cat-v{version}-macOS-arm64.zip"
     archive(app, package, application=True)
     subprocess.run(["/usr/bin/ditto", "-x", "-k", package, dist], check=True)
 
@@ -113,9 +114,12 @@ def build_mac(source, work, dist, version, players):
     contents = extracted / "Contents"
     info = plistlib.loads((contents / "Info.plist").read_bytes())
     check(info["CFBundleShortVersionString"] == version and
-          info["CFBundleIdentifier"] == "studio.opforge.stationcat", "Wrong macOS bundle")
-    exe = contents / "MacOS/op-nova"
-    check(os.readlink(exe.parent / "op-forge") == "op-nova", "Broken CLI link")
+          info["CFBundleIdentifier"] == "studio.opforge.stationcat" and
+          all(info[key] == NAME for key in ("CFBundleName", "CFBundleDisplayName", "CFBundleExecutable")),
+          "Wrong macOS bundle")
+    exe = contents / "MacOS" / NAME
+    for alias in CLI_ALIASES:
+        check(os.readlink(exe.parent / alias) == NAME, f"Broken CLI link {alias}")
     check(subprocess.check_output([exe, "--version"], env=env, text=True).strip() == version,
           "Editor version mismatch")
     for name in PLAYERS:
@@ -135,32 +139,32 @@ def include_editors(editors, dist, version, revision):
     for system, suffix in (("Windows", "zip"), ("Linux", "tar.gz")):
         marker = editors / f"{system.upper()}_COMMIT"
         check(marker.read_text(encoding="ascii").strip() == revision, f"{system} commit mismatch")
-        file = dist / f"OP-Nova-StationCat-{version}-{system}-x64.{suffix}"
-        shutil.copyfile(editors / f"OP-Nova-v{version}-{system}-x64.{suffix}", file)
+        file = dist / f"Station-Cat-v{version}-{system}-x64.{suffix}"
+        shutil.copyfile(editors / file.name, file)
+        resources = {f"{NAME}/Resources/{name}" for name in expected}
         if system == "Windows":
             with zipfile.ZipFile(file) as z:
-                entries = {"OP Nova/OP Nova.exe"} | {f"OP Nova/Resources/{name}" for name in expected}
+                entries = {f"{NAME}/{NAME}.exe"} | resources
                 check(sorted(z.namelist()) == sorted(entries) and not z.testzip()
                       and not any(stat.S_ISLNK(f.external_attr >> 16) for f in z.infolist()),
                       "Unexpected Windows archive")
-                with z.open("OP Nova/OP Nova.exe") as exe:
+                with z.open(f"{NAME}/{NAME}.exe") as exe:
                     check_x64(exe, system)
                 for name in expected:
-                    compare_resource(system, name, z.read(f"OP Nova/Resources/{name}"))
+                    compare_resource(system, name, z.read(f"{NAME}/Resources/{name}"))
         else:
             with tarfile.open(file, "r:gz") as tar:
-                entries = {"op-nova/op-nova", "op-nova/Resources/nova.png"}
-                entries.update(f"op-nova/Resources/{name}" for name in expected)
+                entries = {f"{NAME}/{NAME}", f"{NAME}/Resources/station-cat.png"} | resources
                 files = [member.name for member in tar if member.isfile()]
                 check(sorted(files) == sorted(entries) and all(
-                    f.isfile() or (f.isdir() and f.name in ("op-nova", "op-nova/Resources"))
+                    f.isfile() or (f.isdir() and f.name in (NAME, f"{NAME}/Resources"))
                     for f in tar), "Unexpected Linux archive")
-                exe = tar.getmember("op-nova/op-nova")
+                exe = tar.getmember(f"{NAME}/{NAME}")
                 check(exe.mode & 0o111, "Linux editor lacks execute permission")
                 with tar.extractfile(exe) as binary:
                     check_x64(binary, system)
                 for name in expected:
-                    compare_resource(system, name, tar.extractfile(f"op-nova/Resources/{name}").read())
+                    compare_resource(system, name, tar.extractfile(f"{NAME}/Resources/{name}").read())
 
 
 def samples(exe, env, work, dist, version):
@@ -210,21 +214,21 @@ def main():
     check(platform.system() == "Darwin" and platform.machine() == "arm64", "Apple silicon required")
     dest = args.destination.absolute()
     check(dest.parent.is_dir() and not os.path.lexists(dest), f"Use a new destination: {dest}")
-    check(Path(git("rev-parse", "--show-toplevel")).resolve() == ROOT, "Use the StationCat Git checkout")
+    check(Path(git("rev-parse", "--show-toplevel")).resolve() == ROOT, "Use the Station Cat Git checkout")
     check(not git("status", "--porcelain", "--untracked-files=no"), "Commit tracked changes first")
     revision = git("rev-parse", "HEAD")
     manifest = git("show", f"{revision}:Cargo.toml")
     match = re.search(r'^version = "([0-9]+\.[0-9]+\.[0-9]+)"$', manifest, re.MULTILINE)
     check(match, "A stable x.y.z version is required")
     version = match.group(1)
-    prefix = f"op-nova-stationcat-{version}/"
+    prefix = f"station-cat-{version}/"
 
     with tempfile.TemporaryDirectory(dir=os.environ.get("TMPDIR"), prefix="nova-") as tmp, \
             tempfile.TemporaryDirectory(dir=dest.parent, prefix=".stationcat-") as output:
         work = Path(tmp).resolve()
         dist = Path(output) / "dist"
         dist.mkdir()
-        sources = dist / f"OP-Nova-StationCat-{version}-source.zip"
+        sources = dist / f"Station-Cat-v{version}-source.zip"
         git("archive", "--format=zip", f"--prefix={prefix}", "-o", sources, revision)
         subprocess.run(["/usr/bin/ditto", "-x", "-k", sources, work], check=True)
         source = work / prefix
@@ -243,7 +247,7 @@ def main():
         (dist / "SHA256SUMS").write_text(sums, encoding="utf-8")
         subprocess.run(["/usr/bin/shasum", "-a", "256", "-c", "SHA256SUMS"], cwd=dist, check=True)
         publish(dist, dest)
-        print(f"StationCat {version} {revision} → {dest}")
+        print(f"Station Cat {version} {revision} → {dest}")
 
 
 if __name__ == "__main__":

@@ -274,7 +274,7 @@ pub(crate) fn copy_sources(
 ) -> Result<(Library, Value)> {
     // An empty staging directory becomes recognizable when .forge is made.
     // Establish identity from the source, before creating anything.
-    ensure!(inspect(src)?["format"] != "unknown", "Not an OP Nova project");
+    ensure!(inspect(src)?["format"] != "unknown", "Not a recognized Station Cat project");
     let path = destination(dest)?;
     ensure!(!path.starts_with(&src.0), "Choose a destination outside the source project");
     let revisions = project::revisions(src);
@@ -416,7 +416,7 @@ pub(super) fn upgrade(lib: &Library, dest: &Path) -> Result<(Library, Value)> {
     ensure!(manifest(lib)?.is_none(), "Already a workbench project");
     copy_sources(lib, dest, |copy| {
         let old = legacy(lib)?;
-        ensure!(old.recognized, "Not an OP Nova project");
+        ensure!(old.recognized, "Not a recognized Station Cat project");
         initialize(copy, old, design::dimension(lib))
     })
 }

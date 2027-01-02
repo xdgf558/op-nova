@@ -33,7 +33,7 @@ impl Recent {
     fn capture(lib: &Library) -> Result<Self> {
         let directory = workfile::directory_id(&lib.0)?;
         let info = workfile::inspect(lib)?;
-        ensure!(info["format"] != "unknown", "Not an OP Nova project");
+        ensure!(info["format"] != "unknown", "Not a recognized Station Cat project");
         let meta = &info["manifest"];
         Ok(Self {
             path: workfile::canonical(&lib.0)?,

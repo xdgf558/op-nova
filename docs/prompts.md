@@ -2,7 +2,7 @@
 
 ## 早期界面概念稿 · docs/interface.png
 
-以下记录保留设计时的旧名称。当前界面请看 [OP Nova 实机截图](screenshots/battle.png)。
+以下记录保留设计时的旧名称。当前界面请看 [Station Cat 实机截图](screenshots/design.png)。
 
 Use case: ui-mockup. Make one highly polished, realistic pixel-perfect desktop software screenshot, landscape 16:10 edge-to-edge, no wrapper, no laptop, no presentation around it. This is a new professional native creative workstation named 'OP Forge' in simplified Chinese. Art direction: matte obsidian charcoal ink with cool purple blue-gray tinted panels, hairline borders, clean modern sans-serif, high legibility, precise spacing, purposeful bright lavender violet (#a48bff) highlights and a very restrained blue-violet glow. Modern high-end industrial creative suite. No big marketing words. No excessive boxes, gradients or neon.
 Topmost slim integrated toolbar, custom layered angular violet geometric origami mark next to OP Forge in white, breadcrumb '设计实验室  /  探索者', at center a pill mode selector 图片  3D  (3D selected), right small outline undo redo buttons and violet export button '导出'.

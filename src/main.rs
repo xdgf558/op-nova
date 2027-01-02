@@ -78,8 +78,10 @@ fn main() -> Result<()> {
         i18n::init();
     }
     if matches!(command, "-h" | "--help" | "help") {
+        let program = std::env::args_os().next().unwrap_or_default();
+        let command = std::path::Path::new(&program).file_name().unwrap_or_default().to_string_lossy();
         println!(
-            "OP Nova {}\nUsage: op-nova [--project DIR] [gui | play | preview [map] | project '[JSON object]' | init | mcp | survival [--auto] | survival-export | demo [2D|3D|station] | COMMAND '[JSON object]']\n{}",
+            "{STUDIO_NAME} {}\nUsage: \"{command}\" [--project DIR] [gui | play | preview [map] | project '[JSON object]' | init | mcp | survival [--auto] | survival-export | demo [2D|3D|station] | COMMAND '[JSON object]']\n{}",
             env!("CARGO_PKG_VERSION"),
             serde_json::to_string_pretty(&api::schema())?
         );

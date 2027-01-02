@@ -1,5 +1,5 @@
 <p align="center"><img src="assets/nova.png" alt="Station Cat" width="104"></p>
-<h1 align="center">Station Cat · 站猫工作台 0.5.1</h1>
+<h1 align="center">Station Cat 0.5.2</h1>
 <p align="center">面向 2D 和 3D 游戏的 AI 原生游戏引擎。和 AI 在同一个项目里设计玩法、制作素材、试玩和打包。</p>
 
 <p align="center">
@@ -15,7 +15,7 @@
   <a href="LICENSE"><img alt="MIT" src="https://img.shields.io/badge/license-MIT-29aa92"></a>
 </p>
 
-**站猫工作台 0.5.1** · [新建和备份项目、按 F5 试玩、在构建中心打包并校验](docs/station-05.md) · [经营小游戏《潮汐港》](examples/harbor-shift) · [内容包、地图工坊与存档迁移](docs/station-04.md) · [Web 渲染与 Toy 适配](docs/station-web.md)。下方下载链接指向上游发行版。
+**Station Cat 0.5.2** · [新建和备份项目、按 F5 试玩、在构建中心打包并校验](docs/station-05.md) · [经营小游戏《潮汐港》](examples/harbor-shift) · [内容包、地图工坊与存档迁移](docs/station-04.md) · [Web 渲染与 Toy 适配](docs/station-web.md)。下方下载链接指向上游发行版。
 
 ![《潮汐港》试玩中的码头仓库和两页委托](docs/screenshots/harbor-zh.png)
 
@@ -27,9 +27,9 @@
 
 **切换语言**　在项目中心点击右上角「English / 中文」，或在项目菜单选择「Language / 语言」，即可切换并保存到本机。默认跟随系统，中文系统显示简体中文，其他系统显示英文。新建示例和内置 AI 提示会跟随所选语言，已有项目内容和文件名保持原样。
 
-## 获取站猫工作台
+## 获取 Station Cat
 
-从站猫版交付目录选择对应平台的编辑器，或[从源码构建](#从源码构建)。随包的两个小游戏可以直接在浏览器离线试玩。详见[开始使用](docs/station-05-start.md)与[版本说明](docs/release-notes.md)。
+从 Station Cat 交付目录选择对应平台的编辑器，或[从源码构建](#从源码构建)。随包的两个小游戏可以直接在浏览器离线试玩。详见[开始使用](docs/station-05-start.md)与[版本说明](docs/release-notes.md)。
 
 <details>
 <summary>原版 OP Nova 0.2.1 历史下载</summary>
@@ -79,14 +79,16 @@ Mac 版采用临时签名，未经 Apple 公证。Windows 版未签名。Linux �
 想录一段演示视频，可以直接录制 F8 回放，也可以用 [录制脚本](scripts/record-demo.py) 从引擎导出 1080p、30 fps 的 MP4。默认录制《星潮突围》。指定 `--demo orbital` 则展示制作清单、可编辑的 3D 飞行器、2D 与 3D 战场和完整通关过程。脚本需要 Python 3 和 FFmpeg。
 
 ```sh
-python3 scripts/record-demo.py --binary "out/stationcat-0.5.1/OP Nova 站猫版.app/Contents/MacOS/op-nova" --output star.mp4
+python3 scripts/record-demo.py --binary "out/stationcat-0.5.2/Station Cat.app/Contents/MacOS/Station Cat" --output star.mp4
 ```
 
 [游戏设定](examples/orbital-defense/game.md) · [战斗脚本](examples/orbital-defense/battle.json) · [通关记录](examples/orbital-defense/solution.json)。测试和验收流程参考了 [Ember Forge](https://github.com/Kayshen-X/ember-forge-codex)。
 
-### 从 OP Forge 升级
+### 从 OP Nova 或 OP Forge 升级
 
-安装 **OP Nova 站猫版.app** 后直接打开即可。若尚未创建同名的新项目目录或配置目录，工作台会分别沿用旧项目和模型设置，原文件保留在原位。自选项目仍可从项目菜单打开。已接入外部 MCP 客户端的用户，请在「开发者工具」重新复制配置，更新应用路径。
+打开 **Station Cat.app** 即可使用。项目中心、设计实验室和设置分别按 `Station Cat`、`OP Nova`、`OP Forge` 的顺序查找已有目录，文件留在原处。可从「打开文件夹」选择其他工程。0.4 工程建议使用「升级副本」。
+
+Mac 应用内保留 `op-nova` 和 `op-forge` 命令别名。外部 MCP 客户端若写死旧应用路径，可在「开发者工具」重新复制配置。
 
 ## 从游戏设定开始
 
@@ -115,7 +117,7 @@ python3 scripts/record-demo.py --binary "out/stationcat-0.5.1/OP Nova 站猫版.
 
 ### 软件更新
 
-在编辑器里选择「项目 → 关于站猫工作台」查看版本。站猫版 0.5 需要手动安装更新，启动和退出时不会访问上游更新服务。建议将各版本解压到独立目录，保留原安装包。0.4 项目可以用「升级副本」另建工作台项目。详见[版本与旧工程](docs/station-05.md)。
+在编辑器里选择「项目 → 关于 Station Cat」查看版本。Station Cat 0.5 需要手动安装更新，启动和退出时不会访问上游更新服务。建议将各版本解压到独立目录，保留原安装包。0.4 项目可以用「升级副本」另建工作台项目。详见[版本与旧工程](docs/station-05.md)。
 
 | 工作区 | 可以做什么 |
 | --- | --- |
@@ -162,8 +164,8 @@ python3 scripts/record-demo.py --binary "out/stationcat-0.5.1/OP Nova 站猫版.
 ```sh
 git clone --branch dev/stationcat-0.5 https://github.com/xdgf558/op-nova.git
 cd op-nova
-OP_NOVA_STATIONCAT=1 scripts/bundle.sh
-open "out/stationcat-0.5.1/OP Nova 站猫版.app"
+scripts/bundle.sh
+open "out/stationcat-0.5.2/Station Cat.app"
 ```
 
 在 Ubuntu 上从源码构建 0.5 编辑器还需安装 pkg-config 和 libasound2-dev。Windows 和 Linux 的源码构建步骤见[导出指南](docs/exports.md)。只编译或测试 Rust 代码时，先执行 `scripts/prepare.sh`。已有上游仓库时可设置 `OP_REPO` 和 `JIAN_REPO` 指向本地 Git 仓库。外部精修可通过 `OP_STUDIO_BIN` 指定 OP Studio 可执行文件。
@@ -187,10 +189,10 @@ bash scripts/check-station.sh --unit
 
 ### CLI 与 MCP
 
-项目中心默认在 `~/Documents/OP Nova/Projects` 创建新项目。原设计实验室仍使用 `~/Documents/OP Nova/设计实验室`。下列命令在示例的副本上运行，不需要模型账号。
+首次安装后，新项目默认放在 `~/Documents/Station Cat/Projects`，设计实验室使用 `~/Documents/Station Cat/设计实验室`。已使用旧版本时会优先复用现有目录。下列命令在示例的副本上运行，不需要模型账号。
 
 ```sh
-nova="$PWD/out/stationcat-0.5.1/OP Nova 站猫版.app/Contents/MacOS/op-nova"
+nova="$PWD/out/stationcat-0.5.2/Station Cat.app/Contents/MacOS/Station Cat"
 projects="$(mktemp -d)"
 "$nova" --project "$projects" demo 3D
 project="$projects/轨道防线"
@@ -221,7 +223,7 @@ Apple 端使用 Swift 和 SceneKit，Android 端使用 Java 和 OpenGL ES。Andr
 
 ## 自动构建与发布
 
-本地站猫交付包由[打包脚本](scripts/package-stationcat.py)从单次提交生成。参阅[交付包构建](docs/station-05.md#交付包构建)。该命令只在本机输出，不创建标签或公开发布。
+本地 Station Cat 交付包由[打包脚本](scripts/package-stationcat.py)从单次提交生成。参阅[交付包构建](docs/station-05.md#交付包构建)。该命令只在本机输出，不创建标签或公开发布。
 
 [构建和测试](.github/workflows/ci.yml) 在 GitHub 托管的 Apple 芯片 Mac、Windows 和 Linux 上从源码构建编辑器。测试会启动原生播放器、在 Chrome 回放离线战斗，并检查微信页面逻辑。
 
@@ -231,4 +233,4 @@ Apple 端使用 Swift 和 SceneKit，Android 端使用 Java 和 OpenGL ES。Andr
 
 ## 许可与素材
 
-OP Nova 采用 [MIT 许可](LICENSE)。查看 [第三方声明](THIRD_PARTY_NOTICES.txt) 和 [内置图像生成记录](docs/prompts.md)。外部工具、模型服务和自行导入的素材各自适用其许可。
+Station Cat 采用 [MIT 许可](LICENSE)。查看 [第三方声明](THIRD_PARTY_NOTICES.txt) 和 [内置图像生成记录](docs/prompts.md)。外部工具、模型服务和自行导入的素材各自适用其许可。

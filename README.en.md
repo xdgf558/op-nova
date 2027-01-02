@@ -1,5 +1,5 @@
 <p align="center"><img src="assets/nova.png" alt="Station Cat" width="104"></p>
-<h1 align="center">Station Cat 0.5.1</h1>
+<h1 align="center">Station Cat 0.5.2</h1>
 <p align="center">An AI-native game engine for 2D and 3D games, from the first gameplay idea to a playable export.</p>
 <p align="center"><a href="docs/station-05-start.md">Quick start (中文)</a> · <a href="README.md">简体中文</a> · <a href="examples/orbital-defense">Example project</a> · <a href="LICENSE">MIT</a></p>
 
@@ -8,21 +8,21 @@
   <a href="LICENSE"><img alt="MIT" src="https://img.shields.io/badge/license-MIT-29aa92"></a>
 </p>
 
-**Station Cat 0.5.1** · Try [Harbor Shift](examples/harbor-shift) for a complete 2D trading game with saves, undo and two pages of orders. Create a **Bunker Four** project in the project center or select **Project → Open Bunker Four** in the editor for a legacy copy. Press **F5** to play in your browser. Use **Map editor** for offline maps. Choose **Build** to inspect targets, export a Web ZIP and verify the output. Use `op-nova --project DIR preview` or `preview map` to write just the HTML page. See [the workbench guide](docs/station-05.md) and [content packs and saves](docs/station-04.md) in Chinese. Download links below refer to upstream builds.
+**Station Cat 0.5.2** · Try [Harbor Shift](examples/harbor-shift) for a complete 2D trading game with saves, undo and two pages of orders. Create a **Bunker Four** project in the project center or select **Project → Open Bunker Four** in the editor for a legacy copy. Press **F5** to play in your browser. Use **Map editor** for offline maps. Choose **Build** to inspect targets, export a Web ZIP and verify the output. Use `op-nova --project DIR preview` or `preview map` to write just the HTML page. See [the workbench guide](docs/station-05.md) and [content packs and saves](docs/station-04.md) in Chinese. Download links below refer to upstream builds.
 
 ![Harbor Shift with a warehouse and paginated orders](docs/screenshots/harbor-en.png)
 
-**Describe what players do and press F5 to play.** OP Nova generates project-specific rules, controls and artwork tasks. Build a convoy escort, a first-person extraction game or a two-lane siege from the same editor. English and Simplified Chinese are available in the language menu.
+**Describe what players do and press F5 to play.** Station Cat generates project-specific rules, controls and artwork tasks. Build a convoy escort, a first-person extraction game or a two-lane siege from the same editor. English and Simplified Chinese are available in the language menu.
 
 You work in the visual editor. AI agents use the CLI or one of 15 MCP tools to work on the same project. Start with a game brief, let an agent break it into tasks, and choose different models for planning, art, 3D modeling and combat rules. Generate assets in parallel, edit the results and playtest a draft before applying it.
 
-OP Nova is written in Rust. [Jian UI](https://github.com/ZSeven-W/jian) renders the editor and 3D viewport. [OP Studio](https://github.com/ZSeven-W/op-studio) supplies model editing and GLB export.
+Station Cat is written in Rust. [Jian UI](https://github.com/ZSeven-W/jian) renders the editor and 3D viewport. [OP Studio](https://github.com/ZSeven-W/op-studio) supplies model editing and GLB export.
 
 **Switch languages** using **English / 中文** in the project center or **Language / 语言** in the project menu. **System default** uses Simplified Chinese for Chinese system languages and English otherwise. The editor saves the choice locally and switches immediately. New examples and built-in AI instructions follow this setting. Existing project text and filenames stay as you wrote them.
 
 ## Get Station Cat
 
-Choose the editor for your OS in the StationCat distribution or build the [0.5 development branch](https://github.com/xdgf558/op-nova/tree/dev/stationcat-0.5). Open either standalone HTML demo locally. The editable sample archive contains two project folders. Open one containing `nova.json` and press F5.
+Choose the editor for your OS in the Station Cat distribution or build the [0.5 development branch](https://github.com/xdgf558/op-nova/tree/dev/stationcat-0.5). Open either standalone HTML demo locally. The editable sample archive contains two project folders. Open one containing `nova.json` and press F5.
 
 <details>
 <summary>Upstream OP Nova 0.2.1 downloads</summary>
@@ -61,8 +61,8 @@ To reproduce Orbital Defense from a source checkout, run these commands on macOS
 ```sh
 git clone --branch dev/stationcat-0.5 https://github.com/xdgf558/op-nova.git
 cd op-nova
-OP_NOVA_STATIONCAT=1 scripts/bundle.sh
-nova="$PWD/out/stationcat-0.5.1/OP Nova 站猫版.app/Contents/MacOS/op-nova"
+scripts/bundle.sh
+nova="$PWD/out/stationcat-0.5.2/Station Cat.app/Contents/MacOS/Station Cat"
 projects="$(mktemp -d)"
 "$nova" --project "$projects" demo 3D
 project="$projects/轨道防线"
@@ -92,9 +92,11 @@ Leave the dimension on **Auto** to infer 2D or a depth-tested 3D scene. Portrait
 
 The [built-in character rig](docs/movement.md) uses individual foot contacts, knee bends, independent aiming and recoil. Use `g.actor` with a stable ID and pass the ground speed for scrolling tracks.
 
-### Upgrading from OP Forge
+### Upgrading from OP Nova or OP Forge
 
-Open **OP Nova 站猫版.app**. The editor uses your previous default project and settings in place when their respective new directories are absent. Custom projects still open from the project menu. If an MCP client points to the old app, copy the updated configuration from **Developer tools** (开发者工具) to use the new executable path.
+Open **Station Cat.app** on macOS, **Station Cat.exe** on Windows or **Station Cat** on Linux. The new packages start with `Station-Cat-v0.5.2-`. Keep the old version in its own folder. The editor looks up Design Lab, Projects and preferences independently. It uses the first existing folder under `Station Cat`, `OP Nova` or `OP Forge`, in that order. New installations use `Station Cat`. Original folders stay in place. You can still open a custom folder or set `--project`. Use **Upgrade copy** for a 0.4 project.
+
+The Mac bundle keeps `op-nova` and `op-forge` command aliases in `Contents/MacOS`. If an external client uses an absolute path to the old app, copy the new command from **Developer tools**. `OP_NOVA_HOME` and `FORGE_HOME` still work.
 
 ## Workflow
 

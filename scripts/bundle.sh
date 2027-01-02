@@ -8,21 +8,11 @@ export MACOSX_DEPLOYMENT_TARGET=14.0
 test "$(uname -m)" = arm64 || { echo "Apple silicon is required." >&2; exit 1; }
 cargo build --release --locked
 binary="${CARGO_TARGET_DIR:-target}/release/op-nova"
-output=out
-name="OP Nova"
-display_name="$name"
-identifier=studio.opforge.editor
-build=4
-archive="OP-Nova-macOS-arm64.zip"
-if [[ "${OP_NOVA_STATIONCAT:-0}" == 1 ]]; then
-    version="${version%%-*}"
-    output="out/stationcat-$version"
-    name="OP Nova 站猫版"
-    display_name="Station Cat"
-    identifier=studio.opforge.stationcat
-    build=7
-    archive="OP-Nova-StationCat-$version-macOS-arm64.zip"
-fi
+output="out/stationcat-$version"
+name="Station Cat"
+identifier=studio.opforge.stationcat
+build=8
+archive="Station-Cat-v$version-macOS-arm64.zip"
 app="$output/$name.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$output/Nova.iconset"
 for size in 16 32 128 256 512; do
@@ -30,16 +20,20 @@ for size in 16 32 128 256 512; do
     sips -z "$((size*2))" "$((size*2))" assets/nova.png --out "$output/Nova.iconset/icon_${size}x${size}@2x.png" >/dev/null
 done
 iconutil -c icns "$output/Nova.iconset" -o "$app/Contents/Resources/Nova.icns"
-cp "$binary" "$app/Contents/MacOS/op-nova.tmp"
-mv "$app/Contents/MacOS/op-nova.tmp" "$app/Contents/MacOS/op-nova"
-ln -sfn op-nova "$app/Contents/MacOS/op-forge"
+cp "$binary" "$app/Contents/MacOS/$name.tmp"
+mv "$app/Contents/MacOS/$name.tmp" "$app/Contents/MacOS/$name"
+# Keep earlier command names usable inside the new signed application.
+for alias in op-nova op-forge; do
+    ln -sfn "$name" "$app/Contents/MacOS/$alias"
+done
 cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-<key>CFBundleExecutable</key><string>op-nova</string>
+<key>CFBundleExecutable</key><string>${name}</string>
 <key>CFBundleIconFile</key><string>Nova.icns</string>
-<key>CFBundleName</key><string>${display_name}</string>
+<key>CFBundleName</key><string>${name}</string>
+<key>CFBundleDisplayName</key><string>${name}</string>
 <key>CFBundleDevelopmentRegion</key><string>en</string>
 <key>CFBundleLocalizations</key><array><string>en</string><string>zh-Hans</string></array>
 <key>CFBundleIdentifier</key><string>${identifier}</string>

@@ -281,7 +281,7 @@ pub(crate) fn assemble(
         .or_else(|| battle.as_ref().map(|r| r.title.as_str()))
         .or_else(|| doc.active.as_ref().map(|a| a.meta.name.as_str()))
         .or_else(|| lib.0.file_name()?.to_str())
-        .unwrap_or("OP Nova Preview");
+        .unwrap_or("Station Cat Preview");
     ensure!(
         crate::play::valid(title, 120) && (doc.active.is_some() || title.len() <= 120),
         tr("应用名无效", "Invalid app name")

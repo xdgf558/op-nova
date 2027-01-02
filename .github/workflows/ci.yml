@@ -107,7 +107,7 @@ jobs:
         with:
           name: linux-editor
           path: |
-            out/linux/OP-Nova-*-Linux-x64.tar.gz
+            out/linux/Station-Cat-v*-Linux-x64.tar.gz
             out/linux/LINUX_COMMIT
           if-no-files-found: error
           compression-level: 0
@@ -197,7 +197,11 @@ jobs:
       - name: Create short-lived test fixtures and verify combat
         shell: pwsh
         run: |
-          $bin = "out/windows/OP Nova/OP Nova.exe"
+          $bin = "out/windows/Station Cat/Station Cat.exe"
+          $info = (Get-Item -LiteralPath $bin).VersionInfo
+          if ($info.ProductName -ne 'Station Cat' -or $info.FileDescription -ne 'Station Cat' -or $info.OriginalFilename -ne 'Station Cat.exe') {
+            throw 'Missing Station Cat executable metadata'
+          }
           node scripts/check-runtime.cjs "$bin"
           if ($LASTEXITCODE -ne 0) {exit $LASTEXITCODE}
           python scripts/check-workbench.py "$bin"
@@ -209,7 +213,7 @@ jobs:
         with:
           name: windows-editor
           path: |
-            out/windows/OP-Nova-*-Windows-x64.zip
+            out/windows/Station-Cat-v*-Windows-x64.zip
             out/windows/WINDOWS_COMMIT
           if-no-files-found: error
           compression-level: 0

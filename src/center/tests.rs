@@ -27,6 +27,13 @@ fn project_center_controls() -> Result<()> {
     i18n::select(Language::English)?;
     let mut app = Nova::landing()?;
     assert!(!library::default_dir().exists());
+    // A 0.5 user may have created projects without ever opening Design Lab.
+    let documents = library::home().join("Documents");
+    let previous = documents.join("OP Nova/Projects");
+    assert_eq!(default_parent(), documents.join("Station Cat/Projects"));
+    fs::create_dir_all(&previous)?;
+    assert_eq!(default_parent(), previous);
+    assert_eq!(library::default_dir(), documents.join("Station Cat/设计实验室"));
     app.title_inset = 78.;
     let mut host = WgpuWindowHost::new_offscreen(1100, 704, 1.)?;
     let view = host.new_entity(|_| app);

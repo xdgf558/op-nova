@@ -4,14 +4,17 @@ import json
 import os
 import subprocess
 import tempfile
+import tomllib
 import zipfile
 
 with tempfile.TemporaryDirectory() as tmp:
     base = Path(tmp)
     os.environ["OP_NOVA_HOME"] = str(base / "settings")
     stage = Path("out/linux")
-    subprocess.run(["tar","-xzf", next(stage.glob("OP-Nova-*.tar.gz")), "-C", base], check=True)
-    exe = base / "op-nova/op-nova"
+    version = tomllib.loads(Path("Cargo.toml").read_text(encoding="utf-8"))["package"]["version"]
+    subprocess.run(["tar","-xzf",stage / f"Station-Cat-v{version}-Linux-x64.tar.gz","-C",base],check=True)
+    exe = base / "Station Cat/Station Cat"
+    assert subprocess.check_output([exe, "--help"]).startswith(f"Station Cat {version}".encode())
     for script in ["integration.py", "check-dispatch.py", "check-workbench.py"]:
         subprocess.run(["python3", "scripts/" + script, exe], check=True, timeout=150)
     for mode in ["2D","3D","Gallery"]:

@@ -1,3 +1,11 @@
+## Station Cat 0.5.2
+
+macOS、Windows 和 Linux 的应用与安装包统一命名为 Station Cat。新版本会分别查找原来的工程目录、设计实验室和设置。0.5 工程沿用原身份和存档，0.4 工程仍可使用「升级副本」。默认项目位置、命令别名和安装方法见[开始使用](station-05-start.md)。
+
+The app and desktop packages now use the Station Cat name. Existing projects, settings and recent files stay in place. Open 0.5 projects directly or use **Upgrade copy** for 0.4. Update absolute paths in external clients that still point to the old app.
+
+---
+
 ## Station Cat 站猫工作台 0.5.1
 
 项目中心、设计实验室、工作台和地图工坊统一使用 Station Cat 字标、荧光黄绿圆底黑猫图标和深空配色。游戏设计页可翻看六组灵感。点「使用示例」写入空白草稿，已有内容时点「追加示例」会把新段落加到末尾。图片和视频仍可粘贴或拖入。通过项目菜单可切换语言、试玩星潮突围或打开开发者工具。

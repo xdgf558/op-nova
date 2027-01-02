@@ -231,7 +231,7 @@ fn javascript(scene: &Scene, dir: &Path, mini: bool, appid: Option<&str>) -> Res
         fs::write(
             folder.join("project.config.json"),
             serde_json::to_vec_pretty(&json!({
-                "appid":appid,"projectname":"OP-Nova","compileType":"miniprogram","miniprogramRoot":"./",
+                "appid":appid,"projectname":"Station-Cat","compileType":"miniprogram","miniprogramRoot":"./",
                 "setting":{"es6":true,"minified":true,"urlCheck":true,"postcss":true,"enhance":true}
             }))?,
         )?;
