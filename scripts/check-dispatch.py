@@ -86,6 +86,92 @@ if len(sys.argv)>1 and sys.argv[1]=="worker":
     print(json.dumps(result))
     sys.exit(0)
 binary=Path(sys.argv[1] if len(sys.argv)>1 else "target/release/op-nova").resolve()
+
+
+def check_planning(root):
+    """Use the same game/plan path as the editor, without using real model accounts."""
+    home = root / "Harness/node/bin"
+    home.mkdir(parents=True)
+    project = root / "project"
+    log = root / "calls"
+    cache = root / "Codex.login"
+    env = dict(os.environ, OP_NOVA_HOME=str(root), HOME=str(root))
+    # Shadow every built-in, including fallback tools installed on the host.
+    for name in ("codex", "agy", "claude", "opencode", "grok", "dsh"):
+        exe = home / name
+        exe.write_text(r'''#!/bin/sh
+set -eu
+tool=${0##*/}
+echo "$tool $1" >> "$OP_NOVA_HOME/calls"
+case "$tool $1" in
+  'codex login')
+    if [ "$CASE" = max ]; then
+      echo 'Error loading configuration: unknown variant `max`, expected one of `high`, `xhigh`' >&2
+      exit 1
+    fi
+    if [ "$CASE" = logout ]; then echo 'Not logged in' >&2; exit 1; fi
+    if [ "$CASE" = error ]; then echo 'Unrelated CLI error' >&2; exit 1; fi
+    echo 'Logged in' >&2; exit 0 ;;
+  'codex -c')
+    test "$CASE" = max && test "$2" = 'model_reasoning_effort="high"' && test "$3 $4" = 'login status' || exit 2
+    echo 'Logged in' >&2; exit 0 ;;
+  'codex exec')
+    cat >/dev/null
+    if [ "$CASE" = fail ]; then exit 1; fi
+    printf '%s\n' "$@" > "$OP_NOVA_HOME/exec-args" ;;
+  'agy --mode') test "$2" = plan ;;
+  *) exit 2 ;;
+esac
+echo '{"title":"Test","pitch":"Play","tasks":[{"name":"Sky","kind":"image","brief":"Sunset"}]}'
+''', encoding="utf-8")
+        exe.chmod(0o755)
+
+    def call(command, case="normal", **args):
+        log.write_text("")
+        result = subprocess.run([binary, "--project", project, command, json.dumps(args)],
+                                env=dict(env, CASE=case), text=True, capture_output=True, timeout=15)
+        assert result.returncode == 0, result.stderr
+        return json.loads(result.stdout)
+
+    call("game", op="save", brief="Test brief")
+    cache.write_text("no")
+    assert call("game", "max", op="plan")["provider"] == "Codex"
+    assert log.read_text().splitlines() == ["codex login", "codex -c", "codex exec"]
+    assert cache.read_bytes() == b"yes"
+    assert not any("reasoning_effort" in arg for arg in (root / "exec-args").read_text().splitlines())
+    preview = call("schedule")
+    assert not log.read_text()
+    assert [t["provider"] for t in preview["routes"]["plan"]["candidates"][:2]] == ["Codex", "Antigravity"]
+    assert next(d for d in preview["devices"] if d["name"] == "Codex")["status"] == "已登录"
+
+    assert call("game", "logout", op="plan")["provider"] == "Antigravity"
+    assert cache.read_bytes() == b"no" and log.read_text().splitlines() == ["codex login", "agy --mode"]
+    assert call("game", "error", op="plan")["provider"] == "Antigravity"
+    assert cache.read_bytes() == b"no" and "codex -c" not in log.read_text()
+    assert call("game", "fail", op="plan")["provider"] == "Antigravity"
+    assert log.read_text().splitlines() == ["codex login", "codex exec", "agy --mode"]
+    call("schedule", op="configure", disabled=["Codex"])
+    assert call("game", op="plan")["provider"] == "Antigravity"
+    assert log.read_text().splitlines() == ["agy --mode"]
+    call("schedule", op="configure", disabled=[], retry=False, kind="plan",
+         rule=dict(auto=True, priority=[dict(provider="Antigravity")]))
+    assert call("game", op="plan")["provider"] == "Antigravity"
+    assert log.read_text().splitlines() == ["agy --mode"]
+
+    # Image references must skip the text-only tool even when explicitly preferred.
+    refs = project / ".forge/references"
+    (refs / "1").mkdir(parents=True)
+    (refs / "list.json").write_text(json.dumps([dict(id="1", name="test", frames=1, video=False)]))
+    shutil.copyfile(Path(__file__).resolve().parents[1]/"assets/nova-mark-64.png", refs/"1/0.jpg")
+    assert call("game", op="plan")["provider"] == "Codex"
+    assert "--image" in (root / "exec-args").read_text().splitlines()
+    print("OK: Codex status, cache recovery, Antigravity fallback, explicit rules and image references")
+
+
+if os.name == "posix":
+    with tempfile.TemporaryDirectory() as wd:
+        check_planning(Path(wd))
+
 with tempfile.TemporaryDirectory() as wd:
     base=Path(wd)
     env=dict(os.environ,OP_NOVA_HOME=wd)

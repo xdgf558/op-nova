@@ -202,6 +202,7 @@ impl Job {
                 return Ok(json!({"manual":true,"provider":FLOW,"model":"","dispatch":record.id}));
             }
             if matches!(t.provider.as_str(), "Claude Code" | "Codex")
+                && !(self.kind == 4 && t.provider == "Codex")
                 && !tools::support().join(format!("{}.login", t.provider)).exists()
                 && crate::discovery::login(&t.provider) == Some(false)
             {
@@ -277,7 +278,11 @@ pub fn generate(
     prompt: &str,
     source: Option<&str>,
 ) -> Result<Value> {
-    let photo = (k == 4 && !crate::references::list(lib)?.is_empty())
+    let project = design::brief(lib)?;
+    let dimension = design::draft_dimension(lib);
+    let refs = if k == 4 { Some(crate::references::list(lib)?) } else { None };
+    let preference = design::preference(lib);
+    let photo = refs.as_ref().is_some_and(|items| !items.is_empty())
         || source.is_some_and(|f| !f.to_lowercase().ends_with(".op"));
     if let Some(file) = source {
         lib.path(file)?;
@@ -286,7 +291,15 @@ pub fn generate(
             tr("该任务不支持此类型的参考文件", "Unsupported reference type for this task")
         )
     }
-    let route = routing::resolve(s, k, photo);
+    let route = routing::for_generation(s, k, photo);
+    if let Some(snapshot) = refs {
+        // A sign-in check can run while the user changes the reference images.
+        lib.verify_opened()?;
+        ensure!(
+            snapshot == crate::references::list(lib)? && preference == design::preference(lib),
+            "参考或维度已改变，请重新生成"
+        );
+    }
     Job {
         trace: stamp(),
         kind: k,
@@ -296,7 +309,7 @@ pub fn generate(
         prompt: prompt.into(),
         balance: false,
     }
-    .run(lib, source, &design::brief(lib)?, design::draft_dimension(lib), &Mutex::new(()))
+    .run(lib, source, &project, dimension, &Mutex::new(()))
 }
 
 pub(crate) fn balance(lib: &Library, route: Route, prompt: String) -> Result<String> {

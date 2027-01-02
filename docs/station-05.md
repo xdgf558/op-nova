@@ -1,10 +1,10 @@
-# Station Cat 0.5.2
+# Station Cat 0.5.3
 
 ## 版本与旧工程
 
 在编辑器里选择「项目 → 关于 Station Cat」或执行 `op-nova --version` 查看当前版本。Station Cat 0.5 采用手动更新。将各版本分别解压到独立目录，保留原安装包。0.5 不使用上游自动更新服务，不读取或清除旧版的更新设置及错误记录。`--check-update` 和内部安装入口会直接返回手动更新提示与非零退出码。
 
-从 0.5.2 起，应用名称统一为 Station Cat。`Documents` 下的 `Projects` 和 `设计实验室` 分别查找。每个目录按 `Station Cat`、`OP Nova`、`OP Forge` 的顺序使用现有目录，首次使用时才在 `Station Cat` 下创建。设置目录也独立查找，最近项目、语言、模型和工具配置随原设置目录继续使用。不会自动迁移或合并同名文件夹。0.5.0 和 0.5.1 工程可以直接打开。如需完全分开，请在启动相应版本前把 `OP_NOVA_HOME` 指向独立的可写目录。该位置也会影响最近项目与本机进度。请另外指定项目目录。旧项目建议先用「升级副本」生成独立工作目录，保留旧版和原文件。
+从 0.5.2 起，应用名称统一为 Station Cat。`Documents` 下的 `Projects` 和 `设计实验室` 分别查找。每个目录按 `Station Cat`、`OP Nova`、`OP Forge` 的顺序使用现有目录，首次使用时才在 `Station Cat` 下创建。设置目录也独立查找，最近项目、语言、模型和工具配置随原设置目录继续使用。不会自动迁移或合并同名文件夹。0.5.0 至 0.5.2 的工程可以直接打开。如需完全分开，请在启动相应版本前把 `OP_NOVA_HOME` 指向独立的可写目录。该位置也会影响最近项目与本机进度。请另外指定项目目录。旧项目建议先用「升级副本」生成独立工作目录，保留旧版和原文件。
 
 ## 项目中心
 
@@ -210,7 +210,7 @@ python3 scripts/package-stationcat.py out/StationCat-local
 
 脚本从 HEAD 的 Git 归档重新编译，使用 `TMPDIR` 下的独立构建目录，可复用 `.deps/op` 中准备好的依赖。它会将 Mac ZIP 解压并校验签名，使用解压出的应用创建两个项目、预检和导出 Web，核对主产物以及工程备份的源文件摘要。交付目录还包括[开始使用](station-05-start.md)、源码、可编辑示例、两个单文件试玩页、工坊、`station.js`、`BUILD.json` 与 `SHA256SUMS`。每次新建项目会分配新身份，存档命名和文件摘要可能随之变化。
 
-需要同时收录 Windows 和 Linux 时，选取对**同一个提交**运行成功的受信构建。在下载处先验证三份 CI 归档及来源。把解压后的四个文件放入同一目录，分别是 `WINDOWS_COMMIT`、`LINUX_COMMIT`、`Station-Cat-v0.5.2-Windows-x64.zip` 和 `Station-Cat-v0.5.2-Linux-x64.tar.gz`。两个播放器也请使用这次构建的版本。以下示例改用 `out/ci-players` 作为播放器目录。
+需要同时收录 Windows 和 Linux 时，选取对**同一个提交**运行成功的受信构建。在下载处先验证三份 CI 归档及来源。把解压后的四个文件放入同一目录，分别是 `WINDOWS_COMMIT`、`LINUX_COMMIT`、`Station-Cat-v0.5.3-Windows-x64.zip` 和 `Station-Cat-v0.5.3-Linux-x64.tar.gz`。两个播放器也请使用这次构建的版本。以下示例改用 `out/ci-players` 作为播放器目录。
 
 ```sh
 python3 scripts/package-stationcat.py out/StationCat-desktop --players out/ci-players --editors out/ci-editors

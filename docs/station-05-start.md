@@ -1,18 +1,20 @@
-# Station Cat 0.5.2
+# Station Cat 0.5.3
 
 想先玩一局，直接打开同目录的 **潮汐港试玩.html**。想看地图、任务和战斗怎么协作，打开 **四号地堡试玩.html**。两个文件均可离线使用，不需要模型账号。
 
 ## 安装与校验
 
-应用和安装包均已改名。0.5.0、0.5.1 的工程可直接打开。新版会分别查找项目、设计实验室和偏好设置，优先使用已存在的 `Station Cat` 目录，其次查找 `OP Nova` 和 `OP Forge`。不会移动原件。若外部工具仍指向旧应用，可在「开发者工具」复制新的启动路径。
+首页「AI 生成游戏」默认首选 Codex，纯文字任务的第一备用为 Antigravity。可在「模型调度 → 分配规则 → 游戏策划」指定其他工具。
+
+0.5.0 至 0.5.2 的工程可直接打开。新版会分别查找项目、设计实验室和偏好设置，优先使用已存在的 `Station Cat` 目录，其次查找 `OP Nova` 和 `OP Forge`。不会移动原件。若外部工具仍指向旧应用，可在「开发者工具」复制新的启动路径。
 
 在 `BUILD.json` 查看这一份交付的版本、源码提交和包含的平台。安装前请核对 `SHA256SUMS`。在这个目录打开终端，macOS 运行 `shasum -a 256 -c SHA256SUMS`，Linux 运行 `sha256sum -c SHA256SUMS`。Windows 可用 PowerShell 的 `Get-FileHash -Algorithm SHA256 文件路径` 对照对应条目。校验文件覆盖同目录中的归档和单独文件。解压后请保留完整应用目录。
 
 | 平台 | 使用方式 |
 | --- | --- |
-| Apple 芯片，macOS 14 或更新版本 | 打开 `Station Cat.app`，也可先解压 `Station-Cat-v0.5.2-macOS-arm64.zip`。采用本地临时签名，未经 Apple 公证 |
-| Windows x64 | 解压 `Station-Cat-v0.5.2-Windows-x64.zip`，运行 `Station Cat/Station Cat.exe`。保留 Resources 目录，编辑器未签名 |
-| Linux x86-64 | 解压 `Station-Cat-v0.5.2-Linux-x64.tar.gz`，在图形桌面打开 `Station Cat` 文件夹并运行同名程序。需可用的图形驱动、ALSA、中文字体和桌面工具 |
+| Apple 芯片，macOS 14 或更新版本 | 打开 `Station Cat.app`，也可先解压 `Station-Cat-v0.5.3-macOS-arm64.zip`。采用本地临时签名，未经 Apple 公证 |
+| Windows x64 | 解压 `Station-Cat-v0.5.3-Windows-x64.zip`，运行 `Station Cat/Station Cat.exe`。保留 Resources 目录，编辑器未签名 |
+| Linux x86-64 | 解压 `Station-Cat-v0.5.3-Linux-x64.tar.gz`，在图形桌面打开 `Station Cat` 文件夹并运行同名程序。需可用的图形驱动、ALSA、中文字体和桌面工具 |
 
 各版本分别放在独立目录，更新时手动安装。0.4 工程先保留原件，在项目中心选择「升级副本」。备份只包含引擎识别的工程文件。单独保管自定义目录、工程外的存档及密钥。只打开可信工程。
 

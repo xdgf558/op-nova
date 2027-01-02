@@ -229,14 +229,14 @@ impl Discovery {
     }
 }
 
-/// Only persist the login bit. Neither the account identifier nor the status output goes to disk.
-pub fn login(name: &str) -> Option<bool> {
-    let (bin, args): (&str, &[&str]) = match name {
-        "Codex" => ("codex", &["login", "status"]),
-        "Claude Code" => ("claude", &["auth", "status", "--json"]),
-        _ => return None,
-    };
-    let mut p = Command::new(find_bin(bin))
+fn login_output(bin: &str, args: &[&str], start: Instant) -> Option<std::process::Output> {
+    let mut cmd = Command::new(find_bin(bin));
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x08000000);
+    }
+    let mut p = cmd
         .args(args)
         .env("PATH", crate::tools::search_path())
         .stdin(Stdio::null())
@@ -244,7 +244,6 @@ pub fn login(name: &str) -> Option<bool> {
         .stderr(Stdio::piped())
         .spawn()
         .ok()?;
-    let start = Instant::now();
     while p.try_wait().ok()?.is_none() {
         if start.elapsed().as_secs() >= 5 {
             let _ = p.kill();
@@ -253,8 +252,23 @@ pub fn login(name: &str) -> Option<bool> {
         }
         thread::sleep(Duration::from_millis(30));
     }
-    let output = p.wait_with_output().ok()?;
+    p.wait_with_output().ok()
+}
+
+/// Only persist a confirmed login bit. Do not store the CLI output or account details.
+pub fn login(name: &str) -> Option<bool> {
+    let start = Instant::now();
     let ready = if name == "Codex" {
+        let mut output = login_output("codex", &["login", "status"], start)?;
+        if !output.status.success() && incompatible_effort(&output) {
+            // Older CLIs reject newer reasoning levels before checking credentials.
+            // Override only this status query, sharing the original five-second budget.
+            output = login_output(
+                "codex",
+                &["-c", r#"model_reasoning_effort="high""#, "login", "status"],
+                start,
+            )?;
+        }
         if output.status.success() {
             true
         } else if [&output.stdout, &output.stderr]
@@ -265,10 +279,22 @@ pub fn login(name: &str) -> Option<bool> {
         } else {
             return None;
         }
-    } else {
+    } else if name == "Claude Code" {
+        let output = login_output("claude", &["auth", "status", "--json"], start)?;
         serde_json::from_slice::<serde_json::Value>(&output.stdout).ok()?["loggedIn"].as_bool()?
+    } else {
+        return None;
     };
     let _ = fs::create_dir_all(support());
     let _ = atomic(&support().join(format!("{name}.login")), if ready { b"yes" } else { b"no" });
     Some(ready)
+}
+
+fn incompatible_effort(output: &std::process::Output) -> bool {
+    [&output.stdout, &output.stderr].iter().any(|bytes| {
+        let text = String::from_utf8_lossy(bytes).to_ascii_lowercase();
+        text.contains("unknown variant")
+            && (text.contains("model_reasoning_effort")
+                || (text.contains("error loading config") && text.contains("`xhigh`")))
+    })
 }
