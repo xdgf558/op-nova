@@ -15,11 +15,36 @@
 
 ## 本机工具
 
-打开项目时会在后台检查 Codex，游戏策划在分配任务时也会复查。旧版 Codex CLI 无法识别较新的推理强度时，工作室只为登录检查临时指定兼容值。不会改写 Codex 配置或更改生成时的推理强度。可在「本机工具」点「重新检测」，在「执行记录」查看实际使用的工具。发现命令和模型目录不代表账号有剩余配额。网页模式 Google Flow 只用于明确指定的首选，工坊不会在后台向网页提交。生成完成后需手动导回图片。
+打开项目时会在后台检查 Codex，游戏策划在分配任务时也会复查。旧版 Codex CLI 无法识别较新的推理强度时，工作室只为登录检查临时指定兼容值。不会改写 Codex 配置或更改生成时的推理强度。可在「本机工具」点「重新检测」，在「执行记录」查看实际使用的工具。发现命令和模型目录不代表账号有剩余配额。生图规则中的 Google Flow 只用于明确指定的首选，图片需手动导回。下方的网页音频任务使用独立入口。
 
 macOS 新装默认目录为 `~/Library/Application Support/Station Cat`。Windows 使用 `%APPDATA%`，Linux 使用 `$XDG_CONFIG_HOME` 或 `~/.config`。若没有 `Station Cat` 目录，会依次查找同级的 `OP Nova` 和 `OP Forge` 并原地沿用。可通过 `OP_NOVA_HOME` 指定目录，也兼容 `FORGE_HOME`。调度设置保存在目录内的 `dispatch.json`。首次使用会读取旧版 settings.json，沿用明确偏好，将没有指定模型的旧版默认 Codex 作为自动选择。
 
 一个任务可能使用多个服务的账号额度。对敏感项目，先停用不需要的服务，或在对应规则中关闭自动补位，只添加允许接收内容的模型。
+
+## Google Flow 配乐与音效
+
+工作台选择「音频」，窄窗口先点「工具 → 音频」。设计实验室的图片和 3D 页可点「素材库 → ＋」。两处入口都直接使用 Google Flow，沿用「本机工具」的 Google Flow 停用开关。配乐和音效不进入后台制作队列，不改动 Codex 图片或 Blender 设置。
+
+- **Flow 配乐** 打开 [Google Flow Music](https://www.flowmusic.app/)。描述风格、速度、配器和循环要求。需要手动选取时，试听后从歌曲的「更多 → 下载」保存单曲，详见 [Google 的操作说明](https://support.google.com/flow/answer/17084348?hl=en)。
+- **Flow 音效** 打开 [Mondo Sónico](https://flow.google.com/shared/tool/3bc30441-f559-4ab8-a1b7-6e7046613ad2)。它用于视频拟音、环境声和分轨导出，部分操作需要在网页选择视频。工作室不会上传项目里的视频。请下载单条音轨，优先选 48 kHz 以内、5 秒内的 WAV。参见 [Google 的工具说明](https://blog.google/innovation-and-ai/models-and-research/google-labs/six-new-tools-built-by-creatives/)。
+
+首次使用请在弹出的专用 Chrome 窗口登录已有 Google 账号。登录状态保存在工作室设置目录的 `Flow/Profile`，无需填写 API 密钥。不要分享该目录。网页生成可能消耗 Google 账号额度，服务开放范围和界面以账号实际显示为准。请只提交有权使用的材料。
+
+工作室只在对应网页识别到唯一的空白描述框和发送按钮时尝试提交一次，不会自动重试或确认购买。新结果能和本次描述明确对应，且只有一个下载选项时，工作室会尝试下载。网页布局变化、要求确认或有多个版本时，请在**原任务标签页**中完成操作。可点悬浮提示里的「复制描述」。关闭任务窗口可取消，等待上限约 14 分钟，同一设置目录一次只运行一个任务。工作室不扫描系统下载文件夹。
+
+一次只接收一个 WAV、MP3、M4A 或 OGG 文件，视频和 ZIP 不会入库。单个文件上限 64 MiB，项目音频库上限 256 个文件、合计 256 MiB。支持 8–192 kHz、单声道或双声道。配乐不超过 10 分钟和 57,600,000 个声道采样，音效不超过 5 秒和 480,000 个声道采样。超限时不自动裁剪。完整接收到的音频原件在「工具设置 → 打开生成日志」下的 `Runs/任务目录/result.*`，可先另存再清理。通过校验后自动写入 `audio/bgm-001.*` 或 `audio/sfx-001.*`，遇到已有名称自动换号。工作台会刷新并选中资源，设计实验室会定位文件。脚本如何使用见[脚本游戏的音频](station-05.md#脚本游戏的音频)。
+
+### 安装网页组件
+
+安装桌面版 Google Chrome、Node.js 20 或更新版本。进入实际使用的工作室设置目录，在终端执行一次以下命令。不要在游戏项目目录安装。组件由当前用户维护，应用升级后可以继续使用。
+
+```sh
+npm install --prefix ./Flow --no-fund --no-audit --ignore-scripts --no-package-lock playwright-core@1.66.1
+```
+
+CLI 和 MCP 的 `generate` 接受 `{"kind":"music","prompt":"原创游戏配乐描述"}` 或 `{"kind":"sfx","prompt":"音效描述"}`，同样会打开可见窗口。请在用户发起相应任务后调用。不要传入 `source`。结果返回 `file`、`key`、`kind` 和 `provider`。用 `assets` 查看音频资源名。如果旧工程的音频目录存在冲突，`audioError` 会说明原因，原图片和模型列表仍可读取。
+
+开发者可将 `NODE_PATH` 指向测试用的 `node_modules`，运行 `node scripts/check-flow-audio.cjs /path/to/op-nova`。测试使用独立的 Chrome 配置和内存中的本地素材，无需登录。
 
 ## 本机 Blender 建模
 

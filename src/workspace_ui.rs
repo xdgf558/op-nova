@@ -151,7 +151,8 @@ impl Nova {
         let footer = if w < 468. { 78. } else { 53. };
         let height = h - y - footer;
         let state = self.workspace.as_mut().unwrap();
-        state.page_size = (((height - 116.) / 52.).floor() as usize).max(1);
+        let audio_bar = if state.filter == Some(Kind::Audio) { 48. } else { 0. };
+        state.page_size = (((height - 116. - audio_bar) / 52.).floor() as usize).max(1);
         let ws = self.workspace.as_ref().unwrap();
         let mut root = studio_sky::studio(w, h).child(self.workspace_bar(v, w));
         if narrow {
@@ -536,6 +537,27 @@ impl Nova {
         let mut pane = frame(w, h)
             .child(pos(17., 13., w - 36., 36.).child(header))
             .child(pos(12., 58., w - 24., 1.).child(line(w - 24.)));
+        let mut top = 65.;
+        if ws.filter == Some(Kind::Audio) {
+            use crate::audio::flow::Kind::{Effect, Music};
+            let width = (w - 42.) * 0.5;
+            let controls = row()
+                .gap(8.)
+                .child(action(
+                    button(tr("Flow 配乐", "Flow Music"), width, PRIMARY, SOUND),
+                    v,
+                    "flow-music",
+                    |s| s.flow_audio(Music),
+                ))
+                .child(action(
+                    button(tr("Flow 音效", "Flow SFX"), width, FIELD, SOUND),
+                    v,
+                    "flow-effect",
+                    |s| s.flow_audio(Effect),
+                ));
+            pane = pane.child(pos(17., top + 1., w - 34., 36.).child(controls));
+            top += 48.;
+        }
         let size = ws.page_size;
         let page = ws.selected / size;
         if let Some(catalog) = &ws.index {
@@ -568,7 +590,7 @@ impl Nova {
                     .child(div().flex_1())
                     .child(txt(bytes(r.bytes), 12., MUTED, 490))
                     .child(ico(FORWARD, 14., if current { LILAC } else { MUTED }));
-                pane = pane.child(pos(10., 65. + (i % size) as f32 * 52., w - 22., 49.).child(action(
+                pane = pane.child(pos(10., top + (i % size) as f32 * 52., w - 22., 49.).child(action(
                     item,
                     v,
                     ("ws-resource", i),
@@ -586,6 +608,8 @@ impl Nova {
                 tr("正在索引…", "Indexing…")
             } else if ws.failed.is_some() {
                 tr("索引失败，请刷新", "Index failed. Refresh to retry.")
+            } else if ws.filter == Some(Kind::Audio) && ws.search.is_empty() {
+                tr("从 Flow 下载的音频会自动出现在这里", "Flow audio downloads will appear here")
             } else {
                 tr("没有匹配的资源", "No matching files")
             };
@@ -725,7 +749,7 @@ impl Nova {
             )));
         }
         let mut actions = row().w(width).h(36.).gap(8.);
-        let can_edit = matches!(file.kind, Kind::Project | Kind::Script | Kind::Content)
+        let can_edit = matches!(file.kind, Kind::Project | Kind::Script | Kind::Content | Kind::Audio)
             || self.entries.iter().any(|e| e.file == file.path);
         let reveal_width = if can_edit { (width - 8.) * 0.5 } else { width };
         actions = actions.child(action(

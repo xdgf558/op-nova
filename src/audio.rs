@@ -2,6 +2,7 @@
 //! the editor, to a probe, or to the next game after a restart.
 mod assets;
 mod decode;
+pub mod flow;
 mod rate;
 #[cfg(test)]
 mod tests;

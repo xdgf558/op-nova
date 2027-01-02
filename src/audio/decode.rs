@@ -38,7 +38,7 @@ impl Job {
                 check_format(&source)?;
                 let rate = source.sample_rate();
                 let channels = source.channels();
-                let count = (rate as usize * channels as usize * 5).min(480_000);
+                let count = effect_limit(rate, channels);
                 let data: Vec<f32> = source.take(count + 1).collect();
                 ensure!(
                     !data.is_empty() && data.len() <= count && data.iter().all(|s| s.is_finite()),
@@ -49,7 +49,10 @@ impl Job {
         }
     }
 }
-fn check_format(source: &impl Source) -> Result<()> {
+pub(super) fn effect_limit(rate: u32, channels: u16) -> usize {
+    (rate as usize * channels as usize * 5).min(480_000)
+}
+pub(super) fn check_format(source: &impl Source) -> Result<()> {
     ensure!(
         (1..=2).contains(&source.channels()) && (8000..=192000).contains(&source.sample_rate()),
         "Unsupported sample format"

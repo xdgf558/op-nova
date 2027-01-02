@@ -58,7 +58,11 @@ pub fn choose(folder: bool) -> Result<Option<PathBuf>> {
     Ok(out.status.success().then(|| PathBuf::from(String::from_utf8_lossy(&out.stdout).trim_end())))
 }
 pub fn model_id() -> Result<Option<String>> {
-    let prompt = tr("输入工具支持的模型 ID", "Enter a model ID supported by this tool");
+    ask(tr("输入工具支持的模型 ID", "Enter a model ID supported by this tool"))
+}
+
+// Only static, application-owned labels are passed to the platform dialogs.
+pub fn ask(prompt: &'static str) -> Result<Option<String>> {
     #[cfg(windows)]
     let out = {
         use std::os::windows::process::CommandExt;

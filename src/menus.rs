@@ -130,6 +130,8 @@ impl Nova {
                 let mut items = labels(&[
                     tr("导入图片、.op、GLB 或 glTF…", "Import image, .op, GLB or glTF…"),
                     tr("新建 3D 模型", "New 3D model"),
+                    tr("生成配乐 · Flow Music…", "Music · Flow Music…"),
+                    tr("生成音效 · Google Flow…", "Sound effect · Google Flow…"),
                 ]);
                 if self.spec().is_some() {
                     items.extend(
@@ -323,7 +325,9 @@ impl Nova {
             Menu::Add => match i {
                 0 => self.choose(false)?,
                 1 => self.blank()?,
-                _ => self.add(i - 2)?,
+                2 => self.flow_audio(crate::audio::flow::Kind::Music)?,
+                3 => self.flow_audio(crate::audio::flow::Kind::Effect)?,
+                _ => self.add(i - 4)?,
             },
             Menu::Updates if crate::update::manual_only() => (),
             Menu::Updates => {

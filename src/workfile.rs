@@ -10,6 +10,7 @@ pub(crate) use identity::{directory_id, verify_identity};
 #[cfg(test)]
 mod tests;
 mod transfer;
+pub(crate) use transfer::publish_new;
 
 use crate::{
     battle,

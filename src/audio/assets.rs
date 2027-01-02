@@ -9,7 +9,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-const MAX_FILE: u64 = 64 * 1024 * 1024;
+pub(super) const MAX_FILE: u64 = 64 * 1024 * 1024;
 const MAX_BANK: u64 = 256 * 1024 * 1024;
 
 pub struct Bank {
@@ -18,6 +18,22 @@ pub struct Bank {
     pub files: BTreeMap<String, (String, u64)>,
 }
 impl Bank {
+    pub(super) fn can_add(&self, bytes: u64) -> Result<()> {
+        ensure!(
+            self.files.len() < 256
+                && bytes <= MAX_FILE
+                && self.files.values().map(|(_, size)| size).sum::<u64>() + bytes <= MAX_BANK,
+            crate::i18n::tr(
+                "音频库容量不足，单个文件最多 64 MiB，项目最多 256 项、256 MiB",
+                "Audio budget exceeded. Limit 64 MiB per file, 256 files and 256 MiB per project."
+            )
+        );
+        Ok(())
+    }
+
+    pub(super) fn directory(&self) -> Option<&str> {
+        self.directory.as_deref()
+    }
     pub fn discover(lib: &Library) -> Result<Self> {
         lib.verify_opened()?;
         let dir = lib.0.join("audio");

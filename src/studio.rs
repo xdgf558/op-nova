@@ -673,6 +673,24 @@ impl Nova {
         self.build_pending = false;
         Some(result)
     }
+    pub fn flow_audio(&mut self, kind: crate::audio::flow::Kind) -> Result<()> {
+        ensure!(self.busy.is_none(), tr("已有任务运行中", "A task is already running"));
+        if self.in_workspace() {
+            self.check_workspace()?;
+            ensure!(!self.workspace()?.scanning(), tr("正在索引，请稍候", "Indexing. Try again shortly."));
+        }
+        let Some(prompt) = crate::platform::ask(kind.prompt())? else { return Ok(()) };
+        let lib = self.lib.clone();
+        let (tx, rx) = mpsc::channel();
+        self.busy = Some((rx, Instant::now()));
+        self.typing = false;
+        self.menu = None;
+        self.status.clear();
+        std::thread::spawn(crate::i18n::inherit(move || {
+            let _ = tx.send(crate::audio::flow::generate(&lib, kind, &prompt));
+        }));
+        Ok(())
+    }
     pub fn run(&mut self, k: usize) -> Result<()> {
         ensure!(self.busy.is_none(), tr("已有任务运行中", "A task is already running"));
         let text = if k == 4 && self.design.text.trim().is_empty() && !self.design.refs.is_empty() {
@@ -789,7 +807,15 @@ impl Nova {
                 self.check_workspace()?;
             }
             self.menu = None;
-            if let Some(file) = v["workspaceImport"].as_str() {
+            if v.get("key").is_some() && matches!(v["kind"].as_str(), Some("music" | "sfx")) {
+                let file = v["file"].as_str().context("Missing audio file")?;
+                if self.in_workspace() {
+                    self.after_import(file)?;
+                } else {
+                    crate::platform::reveal(self.lib.0.join(file))?;
+                }
+                self.note(tr_format!("音频已导入 · {file}", "Audio imported · {file}"));
+            } else if let Some(file) = v["workspaceImport"].as_str() {
                 self.after_import(file)?;
             } else if v["references"] == true {
                 self.refresh_refs()?;
