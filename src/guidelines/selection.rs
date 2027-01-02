@@ -328,6 +328,15 @@ fn mentions(text: &str, term: &str) -> bool {
     })
 }
 
+fn add_dimension(topics: &mut BTreeSet<Topic>, text: &str) {
+    if mentions(text, "3d") || text.contains("三维") {
+        topics.insert(Model);
+    }
+    if mentions(text, "2d") || text.contains("二维") {
+        topics.insert(Art);
+    }
+}
+
 fn topics(text: &str) -> BTreeSet<Topic> {
     let mut found: BTreeSet<_> = VOCABULARY
         .iter()
@@ -335,12 +344,7 @@ fn topics(text: &str) -> BTreeSet<Topic> {
         .collect();
     // "3D 游戏的菜单" describes the game, not a request to model anything.
     if found.iter().all(|t| *t == Game) {
-        if mentions(text, "3d") || text.contains("三维") {
-            found.insert(Model);
-        }
-        if mentions(text, "2d") || text.contains("二维") {
-            found.insert(Art);
-        }
+        add_dimension(&mut found, text);
     }
     found
 }
@@ -447,7 +451,9 @@ pub(super) fn select(rules: &[Rule], task: Task<'_>, prompt: &str) -> Vec<usize>
                 "2D" => {
                     wanted.insert(Art);
                 }
-                _ => {}
+                // A new game can specify both its dimension and gameplay in one
+                // sentence. An existing game's UI-only edit stays UI-only.
+                _ => add_dimension(&mut wanted, &request),
             }
         }
         Task::Brief => {}
@@ -523,6 +529,9 @@ mod tests {
     fn respects_explicit_dimension_but_auto_does_not_assume_3d() {
         let rules = examples();
         assert!(select(&rules, Task::Game("auto"), "create a game").is_empty());
+        assert_eq!(select(&rules, Task::Game("auto"), "做一款 3D 战斗游戏"), [0, 3, 4, 7]);
+        assert_eq!(select(&rules, Task::Game("auto"), "Make a 2D combat game"), [3, 5]);
+        assert_eq!(select(&rules, Task::Brief, "改一下 3D 游戏的菜单"), [1]);
         assert_eq!(select(&rules, Task::Game("3D"), "create a game"), [0, 4, 7]);
         assert_eq!(select(&rules, Task::Game("2D"), "create a game"), [5]);
         assert_eq!(select(&rules, Task::Game("auto"), "3D 建模和界面"), [0, 1, 4, 7]);

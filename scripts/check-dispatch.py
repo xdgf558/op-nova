@@ -144,7 +144,7 @@ echo '{"title":"Test","pitch":"Play","tasks":[{"name":"Sky","kind":"image","brie
         return json.loads(result.stdout)
 
     rules = root / "design-requirements.json"
-    texts = ["建模\n" + "甲" * 9996 + "一", "界面\n" + "乙" * 9996 + "二"]
+    texts = ["建模\n" + "甲" * 9996 + "一", "界面\n" + "乙" * 9996 + "二", "战斗数值与伤害"]
     entries = [dict(text=text, enabled=True) for text in texts]
     entries.insert(1, dict(text="OFF_RULE", enabled=False, always=True))
     entries.append(dict(text="音效设计 AUDIO_ONLY", enabled=True))
@@ -156,7 +156,7 @@ echo '{"title":"Test","pitch":"Play","tasks":[{"name":"Sky","kind":"image","brie
         assert sent.count(expected) == 1 and sent.index(expected) < sent.index("Test brief")
         assert "OFF_RULE" not in sent and "AUDIO_ONLY" not in sent
 
-    call("game", op="save", brief="Test brief · 3D 建模和 UI 界面")
+    call("game", op="save", brief="Test brief · 做一款 3D 战斗游戏，支持 UI 界面")
     cache.write_text("no")
     assert call("game", "max", op="plan")["provider"] == "Codex"
     verify_rules()
