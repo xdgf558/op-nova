@@ -1,3 +1,11 @@
+## Station Cat 0.5.4
+
+在「模型调度 → 分配规则 → 3D 建模」可以指定 **Blender + Codex**。Codex 根据描述和所选参考生成部件参数，本机 Blender 保存可编辑的 `.blend`，工作室将静态 `.glb` 导入项目。单次生成和制作队列都支持这项设置。详见[本机 Blender 建模](scheduling.md#本机-blender-建模)。
+
+Choose **Blender + Codex** under Model routing → Routing rules → 3D modeling. Codex interprets the brief and optional reference. Local Blender saves an editable `.blend` and the editor imports a static `.glb` for both individual requests and queued tasks.
+
+---
+
 ## Station Cat 0.5.3
 
 修复旧版 Codex CLI 无法读取新版推理强度配置时，工作室未能更新登录状态的问题。首页「AI 生成游戏」默认首选 Codex，纯文字任务的第一备用为 Antigravity。保留手动选择、停用和重试设置。

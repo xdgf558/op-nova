@@ -871,7 +871,14 @@ impl Nova {
                 ))
             } else if let Some(file) = v["file"].as_str() {
                 self.activate(file.into())?;
-                self.note(tr("已生成新素材 · 原文件保留", "New asset created. The original is unchanged."))
+                self.note(if v.get("blender").is_some() {
+                    tr(
+                        "已导入 GLB · 在「工具设置 → 打开生成日志」中查看 .blend 源文件",
+                        "GLB imported. Find the .blend in Tool settings → Open generation logs.",
+                    )
+                } else {
+                    tr("已生成新素材 · 原文件保留", "New asset created. The original is unchanged.")
+                })
             } else if let Some(text) = v["text"].as_str() {
                 self.select_all = false;
                 self.prompt = text.replace('\n', " ");

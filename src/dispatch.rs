@@ -93,6 +93,9 @@ fn save(lib: &Library, project: &str, old: Option<&battle::Rules>, product: Prod
         }
         Product::Text(t) => json!({"text":t}),
         Product::Model(name, m) => json!({"file":lib.add_model(&name,&m)?}),
+        Product::Blender { name, glb, blend } => {
+            json!({"file":lib.import(&glb,Some(&name))?,"blender":blend})
+        }
         Product::File(path, name) => json!({"file":lib.import(&path,name.as_deref())?}),
     })
 }
@@ -201,11 +204,25 @@ impl Job {
                 record.attempts.push(Attempt { target: t.clone(), status: record.status.clone(), ms: 0 });
                 return Ok(json!({"manual":true,"provider":FLOW,"model":"","dispatch":record.id}));
             }
-            if matches!(t.provider.as_str(), "Claude Code" | "Codex")
-                && !(self.kind == 4 && t.provider == "Codex")
-                && !tools::support().join(format!("{}.login", t.provider)).exists()
-                && crate::discovery::login(&t.provider) == Some(false)
+            // A queued job can outlive the settings and login snapshot used for its preview.
+            if matches!(t.provider.as_str(), "Codex" | crate::blender::NAME)
+                && !Settings::load()?.enabled(&t.provider)
             {
+                record.attempts.push(Attempt { target: t.clone(), status: "已停用".into(), ms: 0 });
+                errors.push(tr_format!("{} · 已停用", "{} · Disabled", t.provider));
+                continue;
+            }
+            let login = match t.provider.as_str() {
+                crate::blender::NAME | "Codex" if !self.ids.is_empty() => Some("Codex"),
+                "Codex" if matches!(self.kind, 1 | 2 | 4) => None,
+                "Claude Code" | "Codex"
+                    if !tools::support().join(format!("{}.login", t.provider)).exists() =>
+                {
+                    Some(t.provider.as_str())
+                }
+                _ => None,
+            };
+            if login.is_some_and(|name| crate::discovery::login(name) == Some(false)) {
                 record.attempts.push(Attempt { target: t.clone(), status: "未登录".into(), ms: 0 });
                 errors.push(tr_format!("{} · 未登录", "{} · Signed out", t.provider));
                 continue;
@@ -444,7 +461,11 @@ pub fn batch_jobs(
         };
         let mut result = match execute() {
             Ok(v) => {
-                json!({"ok":v["manual"]!=true,"manual":v["manual"]==true,"provider":v["provider"],"model":v["model"],"file":v["file"],"dispatch":v["dispatch"],"proposal":v["proposal"]})
+                let mut row = json!({"ok":v["manual"]!=true,"manual":v["manual"]==true,"provider":v["provider"],"model":v["model"],"file":v["file"],"dispatch":v["dispatch"],"proposal":v["proposal"]});
+                if let Some(path) = v.get("blender") {
+                    row["blender"] = path.clone();
+                }
+                row
             }
             Err(err) => json!({"ok":false,"error":err.to_string()}),
         };

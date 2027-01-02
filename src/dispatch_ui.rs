@@ -112,7 +112,7 @@ impl Nova {
             .panel
             .devices
             .iter()
-            .filter(|d| d.usable && d.name != FLOW && !self.settings.disabled.contains(&d.name))
+            .filter(|d| d.usable && d.name != FLOW && self.settings.enabled(&d.name))
             .count();
         sidebar = sidebar
             .child(div().flex_1())
@@ -330,10 +330,17 @@ impl Nova {
             ))
             .child(heading(
                 routing::label(k),
-                tr(
-                    "从上到下依次尝试。选择不同模型，可以把同一工具加入多次。",
-                    "Tried in order. Add the same tool more than once by choosing different models.",
-                ),
+                if t.provider == crate::blender::NAME {
+                    tr(
+                        "描述与所选参考将发送给 Codex 并使用账号额度。本机 Blender 负责建模。",
+                        "Codex reads your brief and reference using account credits. Blender runs locally.",
+                    )
+                } else {
+                    tr(
+                        "从上到下依次尝试。选择不同模型，可以把同一工具加入多次。",
+                        "Tried in order. Add the same tool more than once by choosing different models.",
+                    )
+                },
             ))
             .child(div().h(3.));
         let model = crate::discovery::display(&t.provider, &t.model);
@@ -429,7 +436,7 @@ impl Nova {
         }
         for (i, choice) in rule.priority.iter().enumerate().skip(page * 4).take(4) {
             let info = routing::inspect(&choice.provider, k);
-            let disabled = self.settings.disabled.contains(&choice.provider);
+            let disabled = !self.settings.enabled(&choice.provider);
             let label = if disabled {
                 tr("已停用", "Disabled")
             } else if !info.usable || choice.provider == FLOW {
@@ -567,7 +574,9 @@ impl Nova {
         for (i, dev) in list.iter().enumerate().skip(self.panel.page * size).take(size) {
             let name = dev.name.clone();
             let on = !self.settings.disabled.contains(&name);
-            let label = if self.discovery.pending(&name) {
+            let label = if name == crate::blender::NAME && !self.settings.enabled("Codex") {
+                tr("Codex 已停用", "Codex disabled")
+            } else if self.discovery.pending(&name) {
                 tr("检测中", "Scanning")
             } else {
                 crate::i18n::status(dev.status)

@@ -76,6 +76,9 @@ impl Default for Settings {
 }
 
 impl Settings {
+    pub fn enabled(&self, name: &str) -> bool {
+        !self.disabled.contains(name) && (name != crate::blender::NAME || !self.disabled.contains("Codex"))
+    }
     pub fn load() -> Result<Self> {
         let path = support().join("dispatch.json");
         if path.exists() {
@@ -167,7 +170,7 @@ impl Settings {
         let list:Vec<_>=NAMES.iter().enumerate().map(|(k,name)|{
             let options:Vec<_>=tools::providers(slot(k)).iter().map(|v|{
                 let entry=inspect(v,k);
-                json!({"name":v,"models":tools::models(v,slot(k)),"backend":entry.backend,"status":entry.status,"enabled":!self.disabled.contains(v)})
+                json!({"name":v,"models":tools::models(v,slot(k)),"backend":entry.backend,"status":entry.status,"enabled":self.enabled(v)})
             }).collect();
             json!({"kind":name,"options":options,"rule":self.rules[k],"resolved":resolve(self,k,false)})
         }).collect();
@@ -187,6 +190,15 @@ pub fn inspect(name: &str, k: usize) -> Device {
 }
 
 fn inspect_with_login(name: &str, k: usize, live: Option<bool>) -> Device {
+    if name == crate::blender::NAME {
+        let mut device = inspect_with_login("Codex", k, live);
+        device.name = name.into();
+        if crate::blender::executable().is_none() {
+            device.status = "未安装 Blender";
+            device.usable = false;
+        }
+        return device;
+    }
     let (backend, program) = match name {
         FLOW => ("网页", String::new()),
         "Codex" => ("CLI", "codex".into()),
@@ -212,13 +224,7 @@ fn inspect_with_login(name: &str, k: usize, live: Option<bool>) -> Device {
     };
     let count = tools::models(name, slot(k)).len().saturating_sub(1);
     let path = tools::find_bin(&program);
-    #[cfg(unix)]
-    let executable = {
-        use std::os::unix::fs::PermissionsExt;
-        path.metadata().is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
-    };
-    #[cfg(not(unix))]
-    let executable = path.is_file();
+    let executable = tools::executable(&path);
     let login = live.or_else(|| {
         if !matches!(name, "Codex" | "Claude Code") {
             return None;
@@ -302,7 +308,7 @@ pub fn resolve(s: &Settings, k: usize, photo: bool) -> Route {
 // Probe only in the generation worker. A stale signed-out cache would otherwise
 // exclude Codex before the job ever gets a chance to check its credentials.
 pub fn for_generation(s: &Settings, k: usize, photo: bool) -> Route {
-    resolve_candidates(s, k, photo, k == 4)
+    resolve_candidates(s, k, photo, matches!(k, 1 | 2 | 4))
 }
 
 fn resolve_candidates(s: &Settings, k: usize, photo: bool, check_codex: bool) -> Route {
@@ -314,7 +320,9 @@ fn resolve_candidates(s: &Settings, k: usize, photo: bool, check_codex: bool) ->
     if rule.auto {
         available.sort_by_key(|name| priorities(k).iter().position(|v| *v == name).unwrap_or(99));
         for name in &available {
-            if name != FLOW && !requests.iter().any(|v| v.provider == *name) {
+            if !matches!(name.as_str(), FLOW | crate::blender::NAME)
+                && !requests.iter().any(|v| v.provider == *name)
+            {
                 requests.push(auto_choice(name, k))
             }
         }
@@ -322,12 +330,13 @@ fn resolve_candidates(s: &Settings, k: usize, photo: bool, check_codex: bool) ->
     let codex_login = std::cell::OnceCell::new();
     for (i, t) in requests.into_iter().enumerate() {
         let name = &t.provider;
-        let entry = if check_codex && name == "Codex" && !s.disabled.contains(name) {
-            inspect_with_login(name, k, *codex_login.get_or_init(|| discovery::login(name)))
-        } else {
-            inspect(name, k)
-        };
-        let reason = if s.disabled.contains(name) {
+        let entry =
+            if check_codex && matches!(name.as_str(), "Codex" | crate::blender::NAME) && s.enabled(name) {
+                inspect_with_login(name, k, *codex_login.get_or_init(|| discovery::login("Codex")))
+            } else {
+                inspect(name, k)
+            };
+        let reason = if !s.enabled(name) {
             Some("已停用")
         } else if !available.contains(name) {
             Some("未配置")
