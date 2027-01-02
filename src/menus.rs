@@ -561,7 +561,7 @@ impl Nova {
             )));
         if m == Menu::Updates {
             let message = if about {
-                tr("请使用站猫版安装包手动更新。", "Install StationCat updates manually.")
+                tr("请使用站猫版安装包手动更新。", "Install Station Cat updates manually.")
             } else {
                 &self.updater.message
             };

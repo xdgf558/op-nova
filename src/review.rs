@@ -29,7 +29,8 @@ pub fn review(lib: &Library) -> Result<Value> {
     let lang = tr("zh-CN", "en");
     let css = r#"<style>body{max-width:1060px;margin:40px auto;background:#0f1020;color:#e9e7ff;font:16px system-ui}img{max-width:100%;border-radius:16px}section{margin:32px 0}button,textarea,select{font:inherit;color:inherit;background:#292841;border:1px solid #57577a;padding:10px;border-radius:8px}textarea{width:74%;vertical-align:middle}button{cursor:pointer;background:#7149c9}p{color:#b5b2d6}</style>"#;
     let mut body = format!(
-        r#"<!doctype html><html lang="{lang}"><meta charset="utf-8"><title>OP Nova · {title}</title>{css}<h1>{title}</h1>"#
+        r#"<!doctype html><html lang="{lang}"><meta charset="utf-8"><title>{} · {title}</title>{css}<h1>{title}</h1>"#,
+        crate::STUDIO_NAME
     );
     body.push_str(&tr_format!(
         "<p>{} · {} · 检查 {} 个状态 · 技能序列 {:?}</p>",
