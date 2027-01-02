@@ -8,7 +8,10 @@ function build(sample) {
     path.join(root, "examples/station-04/content", name + ".json"));
   const pack = files.map(file => JSON.parse(read(file)));
   if (!pack[0]?.maps?.length) throw Error("起始包中至少需要一张地图");
+  const image = file => fs.readFileSync(path.join(root,"assets",file)).toString("base64");
   const parts = {
+    mark: image("nova-mark.png"),
+    studio: image("studio/beacon.jpg"),
     style: read("editor.css"),
     catalog: read("../../native/browser/station/catalog.js"),
     sample: JSON.stringify(pack).replaceAll("<", "\\u003c"),

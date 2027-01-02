@@ -544,7 +544,7 @@ impl Nova {
                 chip(378., 44., PRIMARY).child(txt(
                     tr("保存并重新开始", "Save and restart"),
                     15.,
-                    INK,
+                    ON_PRIMARY,
                     650,
                 )),
                 v,
@@ -606,7 +606,7 @@ impl Nova {
                                 tr("再来一局    R", "Retry    R")
                             },
                             15.,
-                            INK,
+                            ON_PRIMARY,
                             640,
                         )),
                         v,

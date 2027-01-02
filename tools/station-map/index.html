@@ -3,16 +3,20 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
 <title>OP Nova · 地图工坊</title>
 <style>@@style@@</style>
 </head>
-<body>
+<body style="--studio:url(data:image/jpeg;base64,@@studio@@)">
 <header>
-  <div class="logo"><svg width="34" height="34" viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 2l14 8v16l-14 8-14-8V10ZM4 10l14 8 14-8M18 18v16M11 6l14 8v8M11 14v8l7 4"/></svg>
-  <div>OP NOVA <small>0.4</small><strong>地图工坊</strong></div></div>
+  <div class="logo"><img alt="" width="60" height="40" src="data:image/png;base64,@@mark@@">
+  <div>OP Nova<strong>地图工坊</strong></div></div>
   <nav><input id="upload" type="file" accept=".json,application/json" hidden><button id="open">导入</button><button id="json">JSON</button><button id="save" class="primary">导出地图包 ↓</button></nav>
 </header>
+<div class="panes" role="group" aria-label="切换工作区">
+  <button id="map-view" aria-pressed="true" aria-controls="canvas-panel">编辑地图</button>
+  <button id="info-view" aria-pressed="false" aria-controls="inspector">对象属性</button>
+</div>
 <main>
   <section class="tools">
     <h2>部署工具 <span>01</span></h2>
@@ -20,7 +24,7 @@
     <label class="inline"><input type="checkbox" id="snap" checked>吸附网格</label>
     <label class="inline"><input type="checkbox" id="labels" checked>显示编号</label>
   </section>
-  <section class="chart">
+  <section class="chart" id="canvas-panel">
     <div class="bar">
       <select id="maps" aria-label="当前地图"></select>
       <button id="add">＋ 新图</button>
@@ -31,7 +35,7 @@
     <p id="hint"></p>
     <div id="notice" role="status"></div>
   </section>
-  <section class="info">
+  <section class="info" id="inspector">
     <h2>属性检查 <span>02</span></h2>
     <label>当前内容包<select id="packs"></select></label><label>当前对象<select id="objects"></select></label>
     <form id="details" autocomplete="off">

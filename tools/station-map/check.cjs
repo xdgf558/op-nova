@@ -12,11 +12,13 @@ async function check(engine,mobile) {
     p.setDefaultTimeout(4000);
     const errors=[];
     p.on("pageerror",e=>errors.push(e.message));
+    p.on("console",entry=>{if(entry.type()==="error")errors.push(entry.text())});
     const url="http://station.test/";
     await p.route("**/*",r=>r.request().url()===url?r.fulfill({contentType:"text/html",body:html}):r.abort());
     await p.goto(url);
     assert.deepEqual(errors,[]);
     assert.match(await p.textContent("#notice"),/通过/);
+    assert.ok(await p.evaluate(()=>document.querySelector(".logo img").naturalWidth>0));
     assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth),viewport.width);
     if(process.env.SHOTS)await p.screenshot({path:process.env.SHOTS+"-"+engine.name()+".png"});
     const click=s=>p.click(s);
@@ -26,10 +28,12 @@ async function check(engine,mobile) {
       await click("#dismiss");
       return data;
     };
+    if(mobile)await click("#info-view");
     await p.selectOption("#packs","deep");
     assert.equal((await dump()).id,"deep");
     await p.selectOption("#packs","camp");
     assert.deepEqual(await dump(),camp);
+    if(mobile)await click("#map-view");
     await click("#add");
     await p.locator("#field").scrollIntoViewIfNeeded();
     const {x,y,width:w,height:h}=await p.locator("#field").boundingBox();
@@ -38,7 +42,10 @@ async function check(engine,mobile) {
     if(mobile) {
       await p.tap("[data-tool=loot]");
       await p.touchscreen.tap(...at(420,220));
+      await click("#info-view");
       assert.equal(await p.inputValue("#objects"),"points/0");
+      await click("#map-view");
+      assert.ok(await p.isVisible("#field"));
     } else {
       const drag=async(a,b,c,d)=>{
         await p.mouse.move(...at(a,b));await p.mouse.down();

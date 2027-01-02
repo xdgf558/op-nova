@@ -1,4 +1,4 @@
-# 站猫工作台 0.5.0
+# 站猫工作台 0.5.1
 
 ## 版本与旧工程
 
@@ -9,6 +9,8 @@
 ## 项目中心
 
 直接启动桌面版会进入项目中心，选择「新建项目」可从空白设计、轨道防线 2D 或 3D、四号地堡、星潮突围或潮汐港开始。点选示例后可以先改名或选择位置，只有确认创建时才会写入工程。已有工程可用「打开文件夹」，也可用 `op-nova --project "项目路径" gui` 直接打开。编辑器的「项目 → 项目中心」可随时返回。设计实验室保留原有示例库。
+
+设计实验室的左右箭头可翻看六组灵感。点「使用示例」可写入空白草稿，点「追加示例」会把新段落加到已有内容末尾。可用撤销按钮撤回追加。输入区支持拖入或粘贴最多四份图片和视频。按 Enter 换行，输入时按 Cmd + Enter 或 Ctrl + Enter 发起生成。
 
 最近项目只在本机保存。收藏项置顶，用上下键选择、翻页键换页、回车打开。用 Ctrl 或 ⌘ 加 N 新建、加 O 打开文件夹。移出列表保留磁盘文件。遇到项目已移动或目录被替换时，请重新打开文件夹。
 
@@ -208,7 +210,7 @@ python3 scripts/package-stationcat.py out/StationCat-local
 
 脚本从 HEAD 的 Git 归档重新编译，使用 `TMPDIR` 下的独立构建目录，可复用 `.deps/op` 中准备好的依赖。它会将 Mac ZIP 解压并校验签名，使用解压出的应用创建两个项目、预检和导出 Web，核对主产物以及工程备份的源文件摘要。交付目录还包括[开始使用](station-05-start.md)、源码、可编辑示例、两个单文件试玩页、工坊、`station.js`、`BUILD.json` 与 `SHA256SUMS`。每次新建项目会分配新身份，存档命名和文件摘要可能随之变化。
 
-需要同时收录 Windows 和 Linux 时，选取对**同一个提交**运行成功的受信构建。在下载处先验证三份 CI 归档及来源。把解压后的四个文件放入同一目录，分别是 `WINDOWS_COMMIT`、`LINUX_COMMIT`、`OP-Nova-v0.5.0-Windows-x64.zip` 和 `OP-Nova-v0.5.0-Linux-x64.tar.gz`。两个播放器也请使用这次构建的版本。以下示例改用 `out/ci-players` 作为播放器目录。
+需要同时收录 Windows 和 Linux 时，选取对**同一个提交**运行成功的受信构建。在下载处先验证三份 CI 归档及来源。把解压后的四个文件放入同一目录，分别是 `WINDOWS_COMMIT`、`LINUX_COMMIT`、`OP-Nova-v0.5.1-Windows-x64.zip` 和 `OP-Nova-v0.5.1-Linux-x64.tar.gz`。两个播放器也请使用这次构建的版本。以下示例改用 `out/ci-players` 作为播放器目录。
 
 ```sh
 python3 scripts/package-stationcat.py out/StationCat-desktop --players out/ci-players --editors out/ci-editors

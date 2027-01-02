@@ -432,7 +432,7 @@ fn apple(
         fs::copy(p, res.join("Nova.icns"))?;
     }
     if !mac {
-        fs::write(work.join("Icon.png"), include_bytes!("../assets/nova.png"))?;
+        fs::write(work.join("Icon.png"), include_bytes!("../assets/game-default.png"))?;
         for (scale, size) in [(2, "120"), (3, "180")] {
             let icon = res.join(format!("AppIcon60x60@{scale}x.png"));
             run(work, "/usr/bin/sips", &["-z", size, size, "Icon.png", "--out", icon.to_str().unwrap()])?;

@@ -80,7 +80,7 @@ impl Nova {
                 530,
             ));
         }
-        let mut root = div().size_full().bg(c(BG)).child(
+        let mut root = studio_sky::studio(w, h).child(
             pos(inset + 14., 0., w - inset - 28., 62.)
                 .items_center()
                 .justify_between()

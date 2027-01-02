@@ -57,7 +57,7 @@ pub fn scene(model: &Model3d, cam: Camera, aspect: f32) -> Arc<Scene3d> {
     m.zoom = cam.zoom * 0.769;
     Arc::new(op_editor_ui::widgets::model3d::render_scene(&m, aspect, 0.))
 }
-pub struct Brand;
+pub struct Brand(pub f32);
 impl IntoElement for Brand {
     type Element = Self;
     fn into_element(self) -> Self {
@@ -76,10 +76,11 @@ impl Element for Brand {
         window: &mut Window,
         _: &mut App,
     ) -> (LayoutId, ()) {
-        let size = taffy::Dimension::Length(36.);
+        let width = taffy::Dimension::Length(self.0);
+        let height = taffy::Dimension::Length(self.0 / 1.5);
         (
             window.request_layout(
-                taffy::Style { size: taffy::Size { width: size, height: size }, ..Default::default() },
+                taffy::Style { size: taffy::Size { width, height }, ..Default::default() },
                 &[],
             ),
             (),
@@ -96,7 +97,7 @@ impl Element for Brand {
         _: &mut App,
         p: &mut dyn Painter,
     ) {
-        p.draw_image(r, 0xfe7721, include_bytes!("../assets/nova-mark-64.png"));
+        p.draw_image(r, 0xfe7721, include_bytes!("../assets/nova-mark.png"));
     }
 }
 pub struct Art {

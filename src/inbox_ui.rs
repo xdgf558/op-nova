@@ -68,7 +68,7 @@ impl Nova {
                 510,
             ));
         }
-        let mut root = div().size_full().bg(c(BG)).child(
+        let mut root = studio_sky::studio(w, h).child(
             pos(14. + inset, 0., w - inset - 28., 62.).items_center().justify_between().child(title).child(
                 action(ico_btn(ROTATE), v, "inbox-refresh", |s| {
                     s.inbox_mut()?.mode = Mode::Read;
@@ -302,7 +302,7 @@ impl Inbox {
             ));
         }
         card = card.child(pos(18., h - 58., w - 36., 37.).child(controls));
-        div().size_full().bg(c(BG)).child(pos((width - w) * 0.5, 58., w, h).child(card))
+        studio_sky::studio(width, height).child(pos((width - w) * 0.5, 58., w, h).child(card))
     }
 
     fn pending_list(&self, v: &Entity<Nova>, w: f32, h: f32) -> Div {

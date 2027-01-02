@@ -1,5 +1,5 @@
 <p align="center"><img src="assets/nova.png" alt="OP Nova" width="104"></p>
-<h1 align="center">OP Nova · 站猫工作台 0.5.0</h1>
+<h1 align="center">OP Nova · 站猫工作台 0.5.1</h1>
 <p align="center">面向 2D 和 3D 游戏的 AI 原生游戏引擎。和 AI 在同一个项目里设计玩法、制作素材、试玩和打包。</p>
 
 <p align="center">
@@ -15,7 +15,7 @@
   <a href="LICENSE"><img alt="MIT" src="https://img.shields.io/badge/license-MIT-29aa92"></a>
 </p>
 
-**站猫工作台 0.5.0** · [新建和备份项目、按 F5 试玩、在构建中心打包并校验](docs/station-05.md) · [经营小游戏《潮汐港》](examples/harbor-shift) · [内容包、地图工坊与存档迁移](docs/station-04.md) · [Web 渲染与 Toy 适配](docs/station-web.md)。下方下载链接指向上游发行版。
+**站猫工作台 0.5.1** · [新建和备份项目、按 F5 试玩、在构建中心打包并校验](docs/station-05.md) · [经营小游戏《潮汐港》](examples/harbor-shift) · [内容包、地图工坊与存档迁移](docs/station-04.md) · [Web 渲染与 Toy 适配](docs/station-web.md)。下方下载链接指向上游发行版。
 
 ![《潮汐港》试玩中的码头仓库和两页委托](docs/screenshots/harbor-zh.png)
 
@@ -79,7 +79,7 @@ Mac 版采用临时签名，未经 Apple 公证。Windows 版未签名。Linux �
 想录一段演示视频，可以直接录制 F8 回放，也可以用 [录制脚本](scripts/record-demo.py) 从引擎导出 1080p、30 fps 的 MP4。默认录制《星潮突围》。指定 `--demo orbital` 则展示制作清单、可编辑的 3D 飞行器、2D 与 3D 战场和完整通关过程。脚本需要 Python 3 和 FFmpeg。
 
 ```sh
-python3 scripts/record-demo.py --binary "out/stationcat-0.5.0/OP Nova 站猫版.app/Contents/MacOS/op-nova" --output star.mp4
+python3 scripts/record-demo.py --binary "out/stationcat-0.5.1/OP Nova 站猫版.app/Contents/MacOS/op-nova" --output star.mp4
 ```
 
 [游戏设定](examples/orbital-defense/game.md) · [战斗脚本](examples/orbital-defense/battle.json) · [通关记录](examples/orbital-defense/solution.json)。测试和验收流程参考了 [Ember Forge](https://github.com/Kayshen-X/ember-forge-codex)。
@@ -91,6 +91,8 @@ python3 scripts/record-demo.py --binary "out/stationcat-0.5.0/OP Nova 站猫版.
 ## 从游戏设定开始
 
 ![游戏设计首页](docs/screenshots/design.png)
+
+用左右箭头浏览六组灵感。点「使用示例」开始写草稿，已有内容会显示「追加示例」，新段落加到末尾。项目菜单里可切换语言、试玩星潮突围和打开开发者工具。
 
 1. 保持默认的 **自动**，写下一句话或粘贴参考图、视频，再点 **AI 生成游戏**。例如“护送商队穿越虫潮，每次过关都能改变路线和能力”。策划工具负责设计玩法、操作、胜负条件及美术任务。界面无需选择玩法类别。
 2. 点击顶部 **▷ F5** 或按 **F5** 试玩当前项目。**P** 暂停，**Esc** 返回。命令行可运行 `op-nova --project 项目目录 play`。
@@ -161,7 +163,7 @@ python3 scripts/record-demo.py --binary "out/stationcat-0.5.0/OP Nova 站猫版.
 git clone --branch dev/stationcat-0.5 https://github.com/xdgf558/op-nova.git
 cd op-nova
 OP_NOVA_STATIONCAT=1 scripts/bundle.sh
-open "out/stationcat-0.5.0/OP Nova 站猫版.app"
+open "out/stationcat-0.5.1/OP Nova 站猫版.app"
 ```
 
 在 Ubuntu 上从源码构建 0.5 编辑器还需安装 pkg-config 和 libasound2-dev。Windows 和 Linux 的源码构建步骤见[导出指南](docs/exports.md)。只编译或测试 Rust 代码时，先执行 `scripts/prepare.sh`。已有上游仓库时可设置 `OP_REPO` 和 `JIAN_REPO` 指向本地 Git 仓库。外部精修可通过 `OP_STUDIO_BIN` 指定 OP Studio 可执行文件。
@@ -188,7 +190,7 @@ bash scripts/check-station.sh --unit
 项目中心默认在 `~/Documents/OP Nova/Projects` 创建新项目。原设计实验室仍使用 `~/Documents/OP Nova/设计实验室`。下列命令在示例的副本上运行，不需要模型账号。
 
 ```sh
-nova="$PWD/out/stationcat-0.5.0/OP Nova 站猫版.app/Contents/MacOS/op-nova"
+nova="$PWD/out/stationcat-0.5.1/OP Nova 站猫版.app/Contents/MacOS/op-nova"
 projects="$(mktemp -d)"
 "$nova" --project "$projects" demo 3D
 project="$projects/轨道防线"

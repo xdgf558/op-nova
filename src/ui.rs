@@ -29,6 +29,8 @@ mod preview;
 pub(crate) mod program_ui;
 #[path = "stage.rs"]
 mod stage;
+#[path = "studio_sky.rs"]
+mod studio_sky;
 #[path = "survival_ui.rs"]
 mod survival_ui;
 #[path = "workspace_ui.rs"]
@@ -38,51 +40,56 @@ const GLOBE: &str = "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M2 12h20M12 2c6 6 6
 const BOOK: &str = "M5 4h14v17H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM7 4v17M11 9h5M11 13h4";
 
 const PLAY: &str = "M7 4l12 8-12 8z";
-fn run_button(v: &Entity<Nova>, id: &'static str) -> Div {
+const BG: u32 = 0x0d0f21;
+const PANEL: u32 = 0x191a33;
+const FIELD: u32 = 0x262844;
+const LINE: u32 = 0x48496a;
+const MUTED: u32 = 0xb9bad5;
+const INK: u32 = 0xfaf9ff;
+const LILAC: u32 = 0xdec2ff;
+const PRIMARY: u32 = 0xd2adff;
+const ON_PRIMARY: u32 = 0x19102f;
+const ACTIVE: u32 = 0x43385f;
+
+fn on_fill(fill: u32) -> u32 {
+    if fill == PRIMARY { ON_PRIMARY } else { INK }
+}
+fn title_tint() -> Color {
+    Color::rgba_u8(13, 14, 33, 0.91)
+}
+fn divider(h: f32) -> Div {
+    div().w(1.).h(h).bg(Color::rgba_u8(215, 210, 255, 0.39))
+}
+fn play_control(v: &Entity<Nova>, id: &'static str, size: f32, show_label: bool) -> Div {
     action(
-        row()
-            .h(34.)
-            .px(10.)
-            .gap(6.)
-            .rounded(10.)
-            .bg(c(0x7150dc))
-            .border_1()
-            .border_color(c(0x997aff))
-            .hover(|s| s.bg(c(0x855ff6)))
-            .child(ico("M6 4L19 12L6 20Z", 15., INK))
-            .child(
-                row()
-                    .h(19.)
-                    .px(5.)
-                    .rounded(5.)
-                    .bg(Color::rgba_u8(27, 14, 76, 0.27))
-                    .child(txt("F5", 11., 0xeee8ff, 580)),
-            ),
+        subtle(row().h(36.).gap(7.).px(5.))
+            .child(ico(PLAY, size + 5., INK))
+            .when(show_label, |d| d.child(txt(tr("试玩", "Play"), size, INK, 560)))
+            .child(row().h(size + 6.).px(5.).rounded(5.).border_1().border_color(c(0x9293ad)).child(txt(
+                "F5",
+                size - 2.,
+                INK,
+                540,
+            ))),
         v,
         id,
         Nova::play_in_editor,
     )
 }
-fn toolbar_icon(d: &'static str) -> Div {
-    subtle(row().w(30.).h(32.).justify_center()).child(ico(d, 17., 0xc2c4d7))
+fn run_button(v: &Entity<Nova>, id: &'static str) -> Div {
+    play_control(v, id, 14., false)
 }
-const BG: u32 = 0x12131d;
-const PANEL: u32 = 0x191a27;
-const FIELD: u32 = 0x202231;
-const LINE: u32 = 0x36384f;
-const MUTED: u32 = 0xa4a7bf;
-const INK: u32 = 0xf1f2ff;
-const LILAC: u32 = 0xbea7ff;
-const PRIMARY: u32 = 0x7952eb;
-const ACTIVE: u32 = 0x373353;
+fn toolbar_icon(d: &'static str) -> Div {
+    subtle(row().w(30.).h(32.).justify_center()).child(ico(d, 18., INK))
+}
 const FOLDER: &str = "M3 7V5a1.5 1.5 0 0 1 1.5-1.5H9l2.3 2.6h8.2A1.5 1.5 0 0 1 21 7.6V18a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18V7ZM3 9h18";
 const FOCUS: &str = "M3 9V4h5M16 4h5v5M21 15v5h-5M8 20H3v-5";
 const RESTORE: &str = "M8 4v5H3M21 9h-5V4M16 20v-5h5M3 15h5v5";
 fn glass(d: Div, opacity: f32) -> Div {
-    d.rounded(17.)
-        .bg(Color { a: opacity, ..c(0x121420) })
+    d.rounded(18.)
+        .bg(Color { a: opacity, ..c(PANEL) })
         .border_1()
-        .border_color(Color::rgba_u8(217, 217, 255, 0.13))
+        .border_color(Color::rgba_u8(218, 209, 255, 0.24))
         .block_mouse()
         .shadow(BoxShadow {
             offset_x: 0.,
@@ -133,13 +140,20 @@ fn ico(d: &'static str, size: f32, col: u32) -> IconElement {
     icon(d).size(size).color(c(col)).stroke(1.9)
 }
 fn chip(w: f32, h: f32, fill: u32) -> Div {
-    row().w(w).h(h).justify_center().rounded(8.).bg(c(fill)).border_1().border_color(c(if fill == ACTIVE {
-        0x9873f2
-    } else if fill == PRIMARY {
-        0xa78bff
-    } else {
-        LINE
-    }))
+    row()
+        .w(w)
+        .h(h)
+        .justify_center()
+        .rounded(if fill == PRIMARY { 12. } else { 10. })
+        .bg(c(fill))
+        .border_1()
+        .border_color(c(if fill == ACTIVE {
+            0xc59bfc
+        } else if fill == PRIMARY {
+            0xe1c9ff
+        } else {
+            LINE
+        }))
 }
 fn action(
     d: Div,
@@ -151,7 +165,7 @@ fn action(
     d.id(id)
         .block_mouse()
         .cursor_pointer()
-        .hover(|h| h.border_color(c(0x6d708b)))
+        .hover(|h| h.border_color(c(0xb8a6de)))
         .active(|a| a.opacity(0.78))
         .on_click(move |_, _, app| {
             state.update(app, |s, cx| {
@@ -177,7 +191,7 @@ fn menu(d: Div, v: &Entity<Nova>, id: &'static str, m: Menu) -> Div {
     d.id(id)
         .block_mouse()
         .cursor_pointer()
-        .hover(|h| h.border_color(c(0x70748a)))
+        .hover(|h| h.border_color(c(0xb8a6de)))
         .active(|a| a.opacity(0.80))
         .on_click(move |_, win, app| {
             let anchor = win.element_bounds(&id.into());
@@ -236,170 +250,148 @@ impl Nova {
         } else {
             self.lib.0.file_name().unwrap_or_default().to_string_lossy()
         };
-        let compact = w < 1190. && self.title_inset > 0.;
-        let heading = row()
-            .gap(if compact { 6. } else { 10. })
-            .child(crate::art::Brand)
-            .child(if self.design.active.is_some() {
-                action(
-                    subtle(row().h(34.).px(6.).gap(5.)).child(ico(LAYERS, 17., LILAC)).child(txt(
-                        tr("工作台", "Workspace"),
-                        13.,
-                        INK,
-                        620,
-                    )),
-                    v,
-                    "workbench",
-                    Nova::show_workspace,
-                )
-            } else {
-                row().child(txt("OP Nova", 20., INK, 720))
-            })
-            .when(!compact, |d| d.child(ico("M16 3L8 21", 16., 0x595d74)))
-            .child(menu(
-                subtle(
-                    row()
-                        .h(34.)
-                        .px(if compact { 5. } else { 10. })
-                        .gap(8.)
-                        .when(self.menu == Some(Menu::Project), |d| d.bg(c(FIELD)))
-                        .child(ico(FOLDER, 16., 0xc2c6da))
-                        .child(
-                            div()
-                                .max_w(if compact {
-                                    85.
-                                } else if w < 1320. {
-                                    112.
-                                } else {
-                                    156.
-                                })
-                                .child(txt(&*folder, 13., 0xd7daeb, 550)),
-                        )
-                        .child(ico(DOWN, 12., MUTED)),
-                ),
+        let wide = w >= 1440.;
+        let snug = w < 1240.;
+        let tiny = w < 640.;
+        let size = if wide {
+            17.
+        } else if snug {
+            13.
+        } else {
+            15.
+        };
+        let height = if wide && self.mode == 0 { 67. } else { 60. };
+        let left = 14. + self.title_inset;
+        let mut heading = row().gap(if snug { 6. } else { 12. }).child(crate::art::Brand(if wide {
+            80.
+        } else if snug {
+            54.
+        } else {
+            66.
+        }));
+        if self.design.active.is_some() {
+            heading = heading.child(action(
+                subtle(row().h(34.).px(4.))
+                    .child(ico(LAYERS, size + 3., LILAC))
+                    .when(!tiny, |d| d.child(txt(tr("工作台", "Workspace"), size, INK, 620))),
                 v,
-                "project",
-                Menu::Project,
+                "workbench",
+                Nova::show_workspace,
             ));
-        let mut mode = row().gap(3.).h(39.).p(3.).border_1().border_color(c(LINE)).bg(c(BG)).rounded(11.);
-        let nonbattle = self.nonbattle();
-        for (i, d, n) in [
+        } else if !tiny {
+            heading = heading.child(txt("OP Nova", size * 1.58, INK, 730));
+        }
+        heading = heading.when(!tiny, |d| d.child(divider(size + 4.).mx(4.))).child(menu(
+            subtle(
+                row()
+                    .h(36.)
+                    .px(6.)
+                    .gap(7.)
+                    .when(self.menu == Some(Menu::Project), |d| d.bg(c(FIELD)))
+                    .child(ico(FOLDER, size + 5., INK))
+                    .when(!tiny, |d| {
+                        d.child(
+                            div()
+                                .max_w(if snug {
+                                    78.
+                                } else if wide {
+                                    138.
+                                } else {
+                                    112.
+                                })
+                                .overflow_hidden()
+                                .child(txt(&*folder, size, INK, 540)),
+                        )
+                    })
+                    .child(ico(DOWN, size, INK)),
+            ),
+            v,
+            "project",
+            Menu::Project,
+        ));
+        let header =
+            pos(0., 0., w, height).bg(title_tint()).items_center().child(heading.absolute().left(left));
+        let mut end = row().gap(if wide { 10. } else { 4. }).child(settings_button(v, false));
+        if w < 1000. && self.mode == 0 {
+            return header.child(end.absolute().right(12.).child(run_button(v, "run-game")));
+        }
+        let unit = if wide {
+            102.
+        } else if snug {
+            68.
+        } else {
+            82.
+        };
+        let gap = if wide {
+            15.
+        } else if snug {
+            4.
+        } else {
+            8.
+        };
+        let extra = size * 2.;
+        let num = if self.nonbattle() { 3 } else { 4 };
+        let span = unit * num as f32 + gap * (num - 1) as f32 + extra;
+        let mut tabs = row().gap(gap).h(height);
+        for (i, symbol, name) in [
             (0, BOOK, tr("游戏设计", "Design")),
             (1, PHOTO, tr("图片", "Art")),
             (2, CUBE, "3D"),
             (3, SWORD, tr("战斗", "Battle")),
-        ] {
-            if nonbattle && i == 3 {
-                continue;
-            }
-            mode = mode.child(action(
-                row()
-                    .w(if i == 0 { 100. } else { 72. })
-                    .h(31.)
-                    .justify_center()
-                    .rounded(8.)
-                    .bg(c(if self.mode == i { PRIMARY } else { BG }))
-                    .child(ico(d, 15., INK))
-                    .child(txt(n, 13., INK, 600)),
-                v,
-                ("mode", i),
-                move |s| s.mode(i),
-            ));
+        ]
+        .into_iter()
+        .take(num)
+        {
+            let width = if i == 0 { unit + extra } else { unit };
+            let active = self.mode == i;
+            let tab = subtle(row().relative().h(height - 10.).w(width).justify_center().gap(if wide {
+                9.
+            } else {
+                6.
+            }))
+            .child(ico(symbol, size + 4., INK))
+            .child(txt(name, size, INK, if active { 640 } else { 520 }))
+            .when(active, |d| d.child(pos(10., height - 15., width - 20., 3.).rounded(2.).bg(c(LILAC))));
+            tabs = tabs.child(action(tab, v, ("mode", i), move |s| s.mode(i)));
         }
-        let header =
-            pos(0., 0., w, 60.).items_center().child(heading.absolute().left(15. + self.title_inset));
-        if w < 950. && self.mode == 0 {
-            return header.child(
-                row()
-                    .absolute()
-                    .right(18.)
-                    .gap(12.)
-                    .child(settings_button(v, false))
-                    .child(run_button(v, "run-game")),
-            );
+        let tab_x =
+            (w - span) * 0.5 + if self.title_inset > 0. { if wide { 67. } else { 27. } } else { 0. };
+        let header = header
+            .child(tabs.absolute().left(tab_x))
+            .when(wide, |d| d.child(pos(tab_x - 24., (height - 22.) * 0.5, 1., 22.).child(divider(22.))));
+        let (undo, redo) = match self.mode {
+            0 => (!self.design.undo.is_empty(), !self.design.redo.is_empty()),
+            3 => (!self.lab.undo.is_empty(), !self.lab.redo.is_empty()),
+            _ => (!self.history.is_empty(), !self.redo.is_empty()),
+        };
+        for (id, symbol, can_edit, forward) in [("undo", BACK, undo, false), ("redo", NEXT, redo, true)] {
+            let button = toolbar_icon(symbol);
+            end = end.child(if can_edit {
+                action(button, v, id, move |s| s.history(forward))
+            } else {
+                button.id(id).opacity(0.53).block_mouse()
+            });
         }
-        if self.mode == 0 && !self.design_ready {
-            return header.child(
-                row()
-                    .absolute()
-                    .right(20.)
-                    .gap(12.)
-                    .child(menu(
-                        subtle(row().h(34.).px(8.)).child(ico(GLOBE, 16., MUTED)).child(txt(
-                            tr("语言", "Language"),
-                            13.,
-                            INK,
-                            500,
-                        )),
-                        v,
-                        "language",
-                        Menu::Language,
-                    ))
-                    .child(settings_button(v, w > 1210.))
-                    .child(menu(
-                        subtle(row().h(34.).px(9.)).child(ico(CLI, 17., MUTED)).child(txt(
-                            tr("开发者工具", "Developer tools"),
-                            13.,
-                            INK,
-                            500,
-                        )),
-                        v,
-                        "developer",
-                        Menu::Developer,
-                    ))
-                    .child(action(
-                        chip(139., 35., FIELD).child(ico("M7 4l12 8-12 8z", 16., LILAC)).child(txt(
-                            tr("示例 · 星潮突围", "Star Surge demo"),
-                            13.,
-                            INK,
-                            600,
-                        )),
-                        v,
-                        "open-demo",
-                        |s| s.start_survival(false),
-                    ))
-                    .child(action(
-                        chip(136., 35., FIELD).child(txt(
-                            tr("打开现有工作台", "Open workspace"),
-                            13.,
-                            INK,
-                            550,
-                        )),
-                        v,
-                        "workspace",
-                        |s| s.mode(2),
-                    ))
-                    .child(run_button(v, "run-game")),
-            );
-        }
-        let header = header.child(mode.absolute().left(w * 0.5 - if nonbattle { 128. } else { 166. }));
-        let compact = w < 1290.;
-        let mut end = row()
-            .gap(3.)
-            .child(settings_button(v, !compact))
-            .child(action(toolbar_icon(BACK), v, "undo", |s| s.history(false)))
-            .child(action(toolbar_icon(NEXT), v, "redo", |s| s.history(true)));
         if matches!(self.mode, 1 | 2) {
             end = end.child(action(toolbar_icon(EXPORT), v, "export", Nova::export));
         }
         end = end
-            .child(div().w(1.).h(17.).mx(8.).bg(c(LINE)))
-            .child(run_button(v, "run-game"))
-            .child(div().w(3.))
+            .child(divider(size + 4.).mx(6.))
+            .child(play_control(v, "run-game", size, !snug || self.mode == 0))
             .child(menu(
-                subtle(row().h(34.).px(7.))
+                subtle(row().h(36.).px(6.))
                     .child(ico(
                         "M3 7L12 2L21 7V17L12 22L3 17ZM3 7L12 12L21 7M12 12V22M8 4L17 9",
-                        16.,
-                        0xc9c8da,
+                        size + 5.,
+                        INK,
                     ))
-                    .child(txt(tr("打包", "Build"), 13., 0xe6e4f0, 550))
-                    .child(ico(DOWN, 12., MUTED)),
+                    .child(txt(tr("打包", "Build"), size, INK, 550))
+                    .child(ico(DOWN, size, INK)),
                 v,
                 "package",
                 Menu::Package,
             ));
-        header.child(end.absolute().right(18.))
+        header.child(end.absolute().right(14.))
     }
     fn gallery(&mut self, v: &Entity<Self>, w: f32, h: f32) -> Div {
         let mut panel = glass(pos(12., 60., w, h), 0.91).child(
@@ -453,7 +445,7 @@ impl Nova {
                 .rounded(10.)
                 .overflow_hidden()
                 .border_width(if selected { 2. } else { 1. })
-                .border_color(c(if selected { 0xb696ff } else { 0x404059 }))
+                .border_color(c(if selected { LILAC } else { LINE }))
                 .p(1.)
                 .child(art);
             panel = panel.child(
@@ -501,10 +493,10 @@ impl Nova {
         let terminal = div()
             .size(34.)
             .rounded(10.)
-            .bg(c(0x3b335e))
+            .bg(c(ACTIVE))
             .items_center()
             .justify_center()
-            .child(ico(CLI, 20., 0xc2afff));
+            .child(ico(CLI, 20., LILAC));
         let developer = row().gap(10.).child(terminal).child(
             v_flex().gap(3.).child(txt(tr("开发者工具", "Developer tools"), 13., INK, 600)).child(txt(
                 "CLI   /   MCP",
@@ -513,7 +505,7 @@ impl Nova {
                 500,
             )),
         );
-        let button = chip(w - 30., 60., 0x222332)
+        let button = chip(w - 30., 60., FIELD)
             .rounded(13.)
             .px(12.)
             .justify_between()
@@ -854,29 +846,29 @@ impl Render for Nova {
             self.status.clone()
         };
         if !message.is_empty() {
+            let top = if self.panel.open {
+                h - 39.
+            } else if self.mode == 0 {
+                h - 40.
+            } else if self.mode == 3 && self.lab.authored {
+                // Keep notices clear of the skill buttons, log and energy bar.
+                if self.immersive { 139. } else { 171. }
+            } else if self.immersive {
+                h - 120.
+            } else {
+                h - 165.
+            };
             root = root.child(
-                pos(
-                    (w - center + 32.) * 0.5,
-                    h - if self.panel.open {
-                        39.
-                    } else if self.mode == 0 {
-                        55.
-                    } else if self.immersive {
-                        120.
-                    } else {
-                        165.
-                    },
-                    center - 32.,
-                    34.,
-                )
-                .bg(c(0x242339))
-                .border_1()
-                .border_color(c(LINE))
-                .rounded(9.)
-                .px(12.)
-                .items_center()
-                .justify_center()
-                .child(txt(&message, 12., if self.alert { 0xff9987 } else { LILAC }, 500)),
+                pos((w - center + 32.) * 0.5, top, center - 32., 34.)
+                    .id("studio-notice")
+                    .bg(c(PANEL))
+                    .border_1()
+                    .border_color(c(LINE))
+                    .rounded(9.)
+                    .px(12.)
+                    .items_center()
+                    .justify_center()
+                    .child(txt(&message, 12., if self.alert { 0xff9987 } else { LILAC }, 500)),
             );
         }
         if let Some(m) = self.menu {

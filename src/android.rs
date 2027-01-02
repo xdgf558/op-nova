@@ -131,7 +131,7 @@ fn compile(work: &Path) -> Result<()> {
     for dir in ["classes", "dex", "res/drawable-nodpi"] {
         fs::create_dir_all(work.join(dir))?;
     }
-    fs::write(work.join("res/drawable-nodpi/icon.png"), include_bytes!("../assets/nova.png"))?;
+    fs::write(work.join("res/drawable-nodpi/icon.png"), include_bytes!("../assets/game-default.png"))?;
     let aapt = executable(&bt, "aapt2");
     run(Command::new(&aapt).args(["compile", "--dir", "res", "-o", "res.zip"]))?;
     run(Command::new(&aapt).arg("link").arg("-I").arg(&jar).args([

@@ -37,9 +37,9 @@ impl Nova {
         ));
         let mut d = pos(x, y, w, 107.)
             .border_1()
-            .border_color(c(if self.typing { 0xb49cff } else { 0x595976 }))
-            .rounded(17.)
-            .bg(Color::rgba_u8(22, 23, 36, 0.93))
+            .border_color(c(if self.typing { LILAC } else { 0x79799b }))
+            .rounded(20.)
+            .bg(Color { a: 0.87, ..c(PANEL) })
             .block_mouse()
             .px(15.)
             .py(9.)
@@ -92,7 +92,7 @@ impl Nova {
         }
         let send = action(
             chip(117., 37., PRIMARY)
-                .child(ico(if self.busy.is_some() { ROTATE } else { SEND }, 16., INK))
+                .child(ico(if self.busy.is_some() { ROTATE } else { SEND }, 16., ON_PRIMARY))
                 .child(txt(
                     if self.busy.is_some() {
                         tr("处理中", "Working…")
@@ -104,7 +104,7 @@ impl Nova {
                         tr("生成模型", "Build model")
                     },
                     13.,
-                    INK,
+                    ON_PRIMARY,
                     650,
                 )),
             v,
