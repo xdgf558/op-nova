@@ -116,7 +116,7 @@ impl Job {
     fn run(
         &self,
         lib: &Library,
-        source: Option<&str>,
+        source: Option<&tools::Reference<'_>>,
         project: &str,
         dimension: &str,
         writer: &Mutex<()>,
@@ -148,7 +148,7 @@ impl Job {
     fn try_next(
         &self,
         lib: &Library,
-        source: Option<&str>,
+        source: Option<&tools::Reference<'_>>,
         project: &str,
         dimension: &str,
         record: &mut Record,
@@ -159,8 +159,6 @@ impl Job {
             tr("请填写任务要求", "Enter task instructions")
         );
         let old = if self.kind == 3 { Some(battle::current(lib)?) } else { None };
-        let revision =
-            source.map(|f| lib.path(f)?.metadata()?.modified().map_err(anyhow::Error::from)).transpose()?;
         let refs = if self.kind == 4 { Some(crate::references::list(lib)?) } else { None };
         let preference = design::preference(lib);
         let check = || -> Result<()> {
@@ -181,11 +179,8 @@ impl Job {
                     tr("战斗草稿已更新，已停止调度", "Stopped because the battle draft changed")
                 )
             }
-            if let Some(file) = source {
-                ensure!(
-                    Some(lib.path(file)?.metadata()?.modified()?) == revision,
-                    tr("参考素材已更新，已停止调度", "Stopped because the reference changed")
-                )
+            if let Some(asset) = source {
+                asset.verify(lib)?;
             }
             Ok(())
         };
@@ -301,13 +296,15 @@ pub fn generate(
     let preference = design::preference(lib);
     let photo = refs.as_ref().is_some_and(|items| !items.is_empty())
         || source.is_some_and(|f| !f.to_lowercase().ends_with(".op"));
-    if let Some(file) = source {
-        lib.path(file)?;
+    let source = if let Some(file) = source {
         ensure!(
             matches!(k, 1 | 2) && !crate::imported::external(file) && (k == 2 || photo),
             tr("该任务不支持此类型的参考文件", "Unsupported reference type for this task")
-        )
-    }
+        );
+        Some(tools::Reference::capture(lib, file)?)
+    } else {
+        None
+    };
     let route = routing::for_generation(s, k, photo);
     if let Some(snapshot) = refs {
         // A sign-in check can run while the user changes the reference images.
@@ -326,7 +323,7 @@ pub fn generate(
         prompt: prompt.into(),
         balance: false,
     }
-    .run(lib, source, &project, dimension, &Mutex::new(()))
+    .run(lib, source.as_ref(), &project, dimension, &Mutex::new(()))
 }
 
 pub(crate) fn balance(lib: &Library, route: Route, prompt: String) -> Result<String> {
@@ -387,8 +384,22 @@ pub fn jobs(s: &Settings, plan: &design::Plan, flat: bool, ids: &[usize]) -> Res
     assets.extend(battle);
     Ok(assets)
 }
+
+pub fn needs_codex_refresh(queue: &[Job]) -> bool {
+    queue.iter().any(|job| {
+        job.route.skipped.iter().any(|(name, reason)| {
+            matches!(name.as_str(), "Codex" | crate::blender::NAME) && reason == "未登录"
+        })
+    })
+}
+
 pub fn batch(lib: &Library, s: &Settings, plan: &design::Plan, ids: &[usize]) -> Result<Value> {
-    batch_jobs(lib, &AtomicUsize::new(s.workers), plan, jobs(s, plan, design::draft_flat(lib), ids)?)
+    let flat = design::draft_flat(lib);
+    let mut queue = jobs(s, plan, flat, ids)?;
+    if needs_codex_refresh(&queue) && crate::discovery::login("Codex") == Some(true) {
+        queue = jobs(s, plan, flat, ids)?;
+    }
+    batch_jobs(lib, &AtomicUsize::new(s.workers), plan, queue)
 }
 
 // A lowered limit drains active jobs. Increasing it releases idle lanes

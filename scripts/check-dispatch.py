@@ -179,6 +179,7 @@ def check_blender(root):
 set -eu
 if [ "$1" = login ]; then
     if [ -f "$OP_NOVA_HOME/logout" ]; then echo 'Not logged in' >&2; exit 1; fi
+    if [ -n "${SWAP_PATH:-}" ]; then cp "$SWAP_DATA" "$SWAP_PATH"; fi
     echo 'Logged in' >&2; exit 0
 fi
 test "$1" = exec
@@ -242,14 +243,29 @@ fi
     generate(True)
     assert not list(project.glob("Probe*.glb"))
     (root / "invalid").unlink()
+    native = call("create", name="Sample", parts=parts)["file"]
     real = os.getenv("STATION_CAT_TEST_BLENDER")
     if real:
         env["STATION_CAT_BLENDER"] = real
     else:
-        native = call("create", name="Sample", parts=parts)["file"]
         shutil.copyfile(call("export", file=native)["path"], root / "sample.glb")
     ref = Path(__file__).resolve().parents[1] / "assets/nova-mark-64.png"
     source = call("import", path=str(ref))["file"]
+    # A different, valid asset can replace the selected file while sign-in is being checked.
+    other = call("create", name="Second", parts=parts[:1])["file"]
+    call("schedule", op="configure", kind="image", rule=dict(auto=False, priority=[dict(provider="Codex")]))
+    (root / "args").unlink()
+    for kind, asset, replacement in (("model", native, project / other),
+                                     ("model", source, ref.with_name("nova.png")),
+                                     ("image", source, ref.with_name("nova.png"))):
+        selected = project / asset
+        before = selected.read_bytes()
+        env.update(SWAP_PATH=str(selected), SWAP_DATA=str(replacement))
+        call("generate", True, kind=kind, prompt="Keep the chosen asset", source=asset)
+        assert selected.read_bytes() == replacement.read_bytes() != before
+        assert not (root / "args").exists(), "reference changed but Codex received a request"
+        selected.write_bytes(before)
+    del env["SWAP_PATH"], env["SWAP_DATA"]
     result = generate(source=source)
     args = (root / "args").read_text().splitlines()
     assert args[args.index("--sandbox") + 1] == "read-only" and "--ignore-user-config" in args
@@ -268,6 +284,8 @@ fi
         dict(name="Probe", kind="model", brief="A probe", role="hero")])))
     call("game", op="plan")
     reply.write_text(json.dumps(dict(name="Probe", parts=parts)))
+    (root / "Codex.login").write_bytes(b"no")
+    assert not call("schedule", op="queue")["jobs"][0]["route"]["candidates"]
     row = call("schedule", op="batch")["batch"][0]
     assert row["ok"] and row["provider"] == provider and row["file"] != result["file"], row
     assert Path(row["blender"]).is_file() and row["blender"] != str(blend)
