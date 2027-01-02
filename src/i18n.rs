@@ -127,6 +127,7 @@ pub fn status(value: &str) -> &str {
     match value {
         "手动导入" => "Manual import",
         "未安装" => "Not installed",
+        "未安装 Blender" => "Blender missing",
         "未登录" => "Signed out",
         "已登录" => "Signed in",
         "已发现" => "Detected",

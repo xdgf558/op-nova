@@ -1,6 +1,6 @@
 [package]
 name = "op-nova"
-version = "0.5.3"
+version = "0.5.4"
 license = "MIT"
 description = "Station Cat, an AI-native game engine with project-defined gameplay, built with OP Studio and Jian UI"
 repository = "https://github.com/xdgf558/op-nova"

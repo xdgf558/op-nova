@@ -8,6 +8,7 @@ mod art;
 mod audio;
 mod backdrop;
 mod battle;
+mod blender;
 mod center;
 mod demo;
 mod design;

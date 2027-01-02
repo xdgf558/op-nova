@@ -93,6 +93,9 @@ fn save(lib: &Library, project: &str, old: Option<&battle::Rules>, product: Prod
         }
         Product::Text(t) => json!({"text":t}),
         Product::Model(name, m) => json!({"file":lib.add_model(&name,&m)?}),
+        Product::Blender { name, glb, blend } => {
+            json!({"file":lib.import(&glb,Some(&name))?,"blender":blend})
+        }
         Product::File(path, name) => json!({"file":lib.import(&path,name.as_deref())?}),
     })
 }
@@ -113,7 +116,7 @@ impl Job {
     fn run(
         &self,
         lib: &Library,
-        source: Option<&str>,
+        source: Option<&tools::Reference<'_>>,
         project: &str,
         dimension: &str,
         writer: &Mutex<()>,
@@ -145,7 +148,7 @@ impl Job {
     fn try_next(
         &self,
         lib: &Library,
-        source: Option<&str>,
+        source: Option<&tools::Reference<'_>>,
         project: &str,
         dimension: &str,
         record: &mut Record,
@@ -156,8 +159,6 @@ impl Job {
             tr("请填写任务要求", "Enter task instructions")
         );
         let old = if self.kind == 3 { Some(battle::current(lib)?) } else { None };
-        let revision =
-            source.map(|f| lib.path(f)?.metadata()?.modified().map_err(anyhow::Error::from)).transpose()?;
         let refs = if self.kind == 4 { Some(crate::references::list(lib)?) } else { None };
         let preference = design::preference(lib);
         let check = || -> Result<()> {
@@ -178,11 +179,8 @@ impl Job {
                     tr("战斗草稿已更新，已停止调度", "Stopped because the battle draft changed")
                 )
             }
-            if let Some(file) = source {
-                ensure!(
-                    Some(lib.path(file)?.metadata()?.modified()?) == revision,
-                    tr("参考素材已更新，已停止调度", "Stopped because the reference changed")
-                )
+            if let Some(asset) = source {
+                asset.verify(lib)?;
             }
             Ok(())
         };
@@ -201,11 +199,25 @@ impl Job {
                 record.attempts.push(Attempt { target: t.clone(), status: record.status.clone(), ms: 0 });
                 return Ok(json!({"manual":true,"provider":FLOW,"model":"","dispatch":record.id}));
             }
-            if matches!(t.provider.as_str(), "Claude Code" | "Codex")
-                && !(self.kind == 4 && t.provider == "Codex")
-                && !tools::support().join(format!("{}.login", t.provider)).exists()
-                && crate::discovery::login(&t.provider) == Some(false)
+            // A queued job can outlive the settings and login snapshot used for its preview.
+            if matches!(t.provider.as_str(), "Codex" | crate::blender::NAME)
+                && !Settings::load()?.enabled(&t.provider)
             {
+                record.attempts.push(Attempt { target: t.clone(), status: "已停用".into(), ms: 0 });
+                errors.push(tr_format!("{} · 已停用", "{} · Disabled", t.provider));
+                continue;
+            }
+            let login = match t.provider.as_str() {
+                crate::blender::NAME | "Codex" if !self.ids.is_empty() => Some("Codex"),
+                "Codex" if matches!(self.kind, 1 | 2 | 4) => None,
+                "Claude Code" | "Codex"
+                    if !tools::support().join(format!("{}.login", t.provider)).exists() =>
+                {
+                    Some(t.provider.as_str())
+                }
+                _ => None,
+            };
+            if login.is_some_and(|name| crate::discovery::login(name) == Some(false)) {
                 record.attempts.push(Attempt { target: t.clone(), status: "未登录".into(), ms: 0 });
                 errors.push(tr_format!("{} · 未登录", "{} · Signed out", t.provider));
                 continue;
@@ -284,13 +296,15 @@ pub fn generate(
     let preference = design::preference(lib);
     let photo = refs.as_ref().is_some_and(|items| !items.is_empty())
         || source.is_some_and(|f| !f.to_lowercase().ends_with(".op"));
-    if let Some(file) = source {
-        lib.path(file)?;
+    let source = if let Some(file) = source {
         ensure!(
             matches!(k, 1 | 2) && !crate::imported::external(file) && (k == 2 || photo),
             tr("该任务不支持此类型的参考文件", "Unsupported reference type for this task")
-        )
-    }
+        );
+        Some(tools::Reference::capture(lib, file)?)
+    } else {
+        None
+    };
     let route = routing::for_generation(s, k, photo);
     if let Some(snapshot) = refs {
         // A sign-in check can run while the user changes the reference images.
@@ -309,7 +323,7 @@ pub fn generate(
         prompt: prompt.into(),
         balance: false,
     }
-    .run(lib, source, &project, dimension, &Mutex::new(()))
+    .run(lib, source.as_ref(), &project, dimension, &Mutex::new(()))
 }
 
 pub(crate) fn balance(lib: &Library, route: Route, prompt: String) -> Result<String> {
@@ -370,8 +384,22 @@ pub fn jobs(s: &Settings, plan: &design::Plan, flat: bool, ids: &[usize]) -> Res
     assets.extend(battle);
     Ok(assets)
 }
+
+pub fn needs_codex_refresh(queue: &[Job]) -> bool {
+    queue.iter().any(|job| {
+        job.route.skipped.iter().any(|(name, reason)| {
+            matches!(name.as_str(), "Codex" | crate::blender::NAME) && reason == "未登录"
+        })
+    })
+}
+
 pub fn batch(lib: &Library, s: &Settings, plan: &design::Plan, ids: &[usize]) -> Result<Value> {
-    batch_jobs(lib, &AtomicUsize::new(s.workers), plan, jobs(s, plan, design::draft_flat(lib), ids)?)
+    let flat = design::draft_flat(lib);
+    let mut queue = jobs(s, plan, flat, ids)?;
+    if needs_codex_refresh(&queue) && crate::discovery::login("Codex") == Some(true) {
+        queue = jobs(s, plan, flat, ids)?;
+    }
+    batch_jobs(lib, &AtomicUsize::new(s.workers), plan, queue)
 }
 
 // A lowered limit drains active jobs. Increasing it releases idle lanes
@@ -444,7 +472,11 @@ pub fn batch_jobs(
         };
         let mut result = match execute() {
             Ok(v) => {
-                json!({"ok":v["manual"]!=true,"manual":v["manual"]==true,"provider":v["provider"],"model":v["model"],"file":v["file"],"dispatch":v["dispatch"],"proposal":v["proposal"]})
+                let mut row = json!({"ok":v["manual"]!=true,"manual":v["manual"]==true,"provider":v["provider"],"model":v["model"],"file":v["file"],"dispatch":v["dispatch"],"proposal":v["proposal"]});
+                if let Some(path) = v.get("blender") {
+                    row["blender"] = path.clone();
+                }
+                row
             }
             Err(err) => json!({"ok":false,"error":err.to_string()}),
         };

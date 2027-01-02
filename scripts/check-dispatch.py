@@ -168,9 +168,137 @@ echo '{"title":"Test","pitch":"Play","tasks":[{"name":"Sky","kind":"image","brie
     print("OK: Codex status, cache recovery, Antigravity fallback, explicit rules and image references")
 
 
+def check_blender(root):
+    """Keep Codex offline. Set STATION_CAT_TEST_BLENDER to exercise a real Blender install."""
+    provider = "Blender + Codex"
+    project = root / "project"
+    harness = root / "Harness/node/bin"
+    harness.mkdir(parents=True)
+    codex = harness / "codex"
+    codex.write_text(r'''#!/bin/sh
+set -eu
+if [ "$1" = login ]; then
+    if [ -f "$OP_NOVA_HOME/logout" ]; then echo 'Not logged in' >&2; exit 1; fi
+    if [ -n "${SWAP_PATH:-}" ]; then cp "$SWAP_DATA" "$SWAP_PATH"; fi
+    echo 'Logged in' >&2; exit 0
+fi
+test "$1" = exec
+printf '%s\n' "$@" > "$OP_NOVA_HOME/args"
+cat > "$OP_NOVA_HOME/prompt"
+cat "$OP_NOVA_HOME/reply"
+''')
+    codex.chmod(0o755)
+    stub = root / "local blender"
+    stub.write_text(r'''#!/bin/sh
+set -eu
+test "$*" = '--background --factory-startup --offline-mode --disable-autoexec --threads 2 --python-exit-code 1 --python build.py'
+test -s parts.json && test -s build.py
+echo BLENDER > model.blend
+if [ -f "$OP_NOVA_HOME/invalid" ]; then
+    echo invalid > model.glb
+else
+    cp "$OP_NOVA_HOME/sample.glb" model.glb
+fi
+''')
+    stub.chmod(0o755)
+    env = dict(os.environ, OP_NOVA_HOME=str(root), HOME=str(root), STATION_CAT_BLENDER=str(stub))
+
+    def call(command, fail=False, **args):
+        p = subprocess.run([binary, "--project", project, command, json.dumps(args)],
+                           capture_output=True, text=True, env=env, timeout=90)
+        assert (p.returncode != 0) == fail, (p.stderr, p.stdout)
+        if not fail:
+            return json.loads(p.stdout)
+
+    def generate(fail=False, **args):
+        return call("generate", fail, kind="model", prompt="Lunar probe", **args)
+
+    rules = dict(auto=False, priority=[dict(provider=provider, model="fixture-model")])
+    assert provider not in json.dumps(call("schedule")["routes"]["model"])
+    call("schedule", True, op="configure", kind="image", rule=rules)
+    call("schedule", op="configure", kind="model", rule=rules)
+    call("game", op="save", brief="private-game-description", dimension="3D")
+    for disabled in (["Codex"], [provider]):
+        call("schedule", op="configure", disabled=disabled)
+        assert not call("schedule")["routes"]["model"]["candidates"]
+        generate(True)
+    call("schedule", op="configure", disabled=[])
+    env["STATION_CAT_BLENDER"] = str(root / "missing")
+    generate(True)
+    env["STATION_CAT_BLENDER"] = str(stub)
+    (root / "logout").touch()
+    generate(True)
+    assert not (root / "args").exists()
+    (root / "logout").unlink()
+
+    reply = root / "reply"
+    parts = [dict(id=k, kind=k, color="#d4fa42", metallic=.4, roughness=.7, emission=.1,
+                  at=[i * 30, 5, -10], size=[20, 35, 25], rotate=[15, 30, 45])
+             for i, k in enumerate(("box", "sphere", "cone", "cylinder", "torus", "capsule"))]
+    reply.write_text(json.dumps(dict(name="Probe", parts=parts, file="/bad/path")))
+    generate(True)
+    assert not list((root / "Runs").glob("*/Blender"))
+    reply.write_text(json.dumps(dict(name="Probe", parts=parts)))
+    (root / "invalid").touch()
+    generate(True)
+    assert not list(project.glob("Probe*.glb"))
+    (root / "invalid").unlink()
+    native = call("create", name="Sample", parts=parts)["file"]
+    real = os.getenv("STATION_CAT_TEST_BLENDER")
+    if real:
+        env["STATION_CAT_BLENDER"] = real
+    else:
+        shutil.copyfile(call("export", file=native)["path"], root / "sample.glb")
+    ref = Path(__file__).resolve().parents[1] / "assets/nova-mark-64.png"
+    source = call("import", path=str(ref))["file"]
+    # A different, valid asset can replace the selected file while sign-in is being checked.
+    other = call("create", name="Second", parts=parts[:1])["file"]
+    call("schedule", op="configure", kind="image", rule=dict(auto=False, priority=[dict(provider="Codex")]))
+    (root / "args").unlink()
+    for kind, asset, replacement in (("model", native, project / other),
+                                     ("model", source, ref.with_name("nova.png")),
+                                     ("image", source, ref.with_name("nova.png"))):
+        selected = project / asset
+        before = selected.read_bytes()
+        env.update(SWAP_PATH=str(selected), SWAP_DATA=str(replacement))
+        call("generate", True, kind=kind, prompt="Keep the chosen asset", source=asset)
+        assert selected.read_bytes() == replacement.read_bytes() != before
+        assert not (root / "args").exists(), "reference changed but Codex received a request"
+        selected.write_bytes(before)
+    del env["SWAP_PATH"], env["SWAP_DATA"]
+    result = generate(source=source)
+    args = (root / "args").read_text().splitlines()
+    assert args[args.index("--sandbox") + 1] == "read-only" and "--ignore-user-config" in args
+    assert args[args.index("--model") + 1] == "fixture-model"
+    assert Path(args[args.index("--image") + 1]).read_bytes() == ref.read_bytes()
+    prompt = (root / "prompt").read_text()
+    assert "Lunar probe" in prompt and "private-game-description" not in prompt
+    assert result["provider"] == provider and result["file"] == "Probe.glb"
+    blend = Path(result["blender"])
+    assert blend.is_file() and blend.parent.joinpath("build.py").read_bytes() == Path(__file__).with_name("blender-model.py").read_bytes()
+    assert (project / result["file"]).read_bytes() == blend.with_suffix(".glb").read_bytes()
+    model = call("inspect", file=result["file"])
+    assert model["triangles"] and (not real or len(model["meshes"]) == len(parts)), model
+    call("schedule", op="configure", kind="plan", rule=dict(auto=False, priority=[dict(provider="Codex")]))
+    reply.write_text(json.dumps(dict(title="Test", pitch="Orbit", tasks=[
+        dict(name="Probe", kind="model", brief="A probe", role="hero")])))
+    call("game", op="plan")
+    reply.write_text(json.dumps(dict(name="Probe", parts=parts)))
+    (root / "Codex.login").write_bytes(b"no")
+    assert not call("schedule", op="queue")["jobs"][0]["route"]["candidates"]
+    row = call("schedule", op="batch")["batch"][0]
+    assert row["ok"] and row["provider"] == provider and row["file"] != result["file"], row
+    assert Path(row["blender"]).is_file() and row["blender"] != str(blend)
+    assert json.loads((project / "plan.json").read_text())["art"]["hero"] == row["file"]
+    print("OK: Blender routing, validation, reference input, GLB import and queue binding",
+          "real Blender" if real else "local fixture", model["triangles"], "triangles")
+
+
 if os.name == "posix":
     with tempfile.TemporaryDirectory() as wd:
         check_planning(Path(wd))
+    with tempfile.TemporaryDirectory() as wd:
+        check_blender(Path(wd))
 
 with tempfile.TemporaryDirectory() as wd:
     base=Path(wd)

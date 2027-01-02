@@ -138,6 +138,9 @@ impl Nova {
             self.report(result);
         }
         self.refresh_dispatch();
+        if tab == 3 && !self.batch_running && dispatch::needs_codex_refresh(&self.panel.assignments) {
+            self.discovery.start("Codex");
+        }
     }
     pub fn edit_route(&mut self, k: usize) {
         self.panel.edit = Some(k);
