@@ -366,7 +366,10 @@ echo '{}'
                 let ids: &[&str] = match step {
                     "rules" | "no-rules" => &["rules-back", "rules-prev", "rules-next", "rules-add"],
                     "edit-rule" | "blank-rule" => &["rules-back", "rules-save"],
-                    "review-rule" => &["rules-back", "rule-page-prev", "rule-page-next", "review-next"],
+                    "no-match" => &["rules-back"],
+                    "review-rule" | "model-rules" => {
+                        &["rules-back", "rule-page-prev", "rule-page-next", "review-next"]
+                    }
                     "preferences" | "prefs-tools" => &["prefs-back", "prefs-notes"],
                     "releases" => &["prefs-back"],
                     _ => &["existing-back", "existing-prev-page", "existing-next-page", "existing-next"],
@@ -465,16 +468,18 @@ echo '{}'
     click(&mut host, "rule-page-prev")?;
     click(&mut host, "rules-save")?;
     snap(&mut host, "blank-rule")?;
+    let both = || crate::guidelines::Guidance::for_task(crate::guidelines::Task::Brief, "3D 建模和界面");
+    let texts = |g: &crate::guidelines::Guidance| g.selected().map(|r| r.text.clone()).collect::<Vec<_>>();
     host.update_entity(&v, |s, cx| {
-        use crate::guidelines::{Mode, active};
+        use crate::guidelines::Mode;
         cx.notify();
         let p = s.rules_panel()?;
         assert!(p.mode == Mode::Add && p.saved && p.draft.is_empty() && p.caret == 0);
-        let prev = active()?;
-        assert_eq!(prev.0, [first]);
+        let prev = both()?;
+        assert_eq!(texts(&prev), [first]);
         s.type_str(second);
         crate::desktop::key(s, &Key::Named(NamedKey::Enter), None, ModifiersState::CONTROL)?;
-        assert_eq!(active()?.0, [first, second]);
+        assert_eq!(texts(&both()?), [first, second]);
         assert!(prev.verify().is_err());
         assert!(s.rules_panel()?.draft.is_empty());
         s.type_str("保留键盘操作，支持自定义快捷键。");
@@ -485,7 +490,7 @@ echo '{}'
         s.select_all = true;
         s.type_str("DRAFT_GUIDE");
         s.rules_save()?;
-        assert_eq!(active()?.0, [first, second]);
+        assert_eq!(texts(&both()?), [first, second]);
         s.rules_start(Mode::Delete(2))?;
         s.rules_back()?;
         s.rules_back()?;
@@ -495,23 +500,49 @@ echo '{}'
         assert!(!saved[2].enabled && saved[2].text == "DRAFT_GUIDE");
         Ok::<_, anyhow::Error>(())
     })?;
+    click(&mut host, "rules-back")?;
+    host.update_entity(&v, |s, cx| {
+        cx.notify();
+        s.preview_rules(2)?;
+        let page = s.rules_panel()?;
+        assert_eq!(page.rules.len(), 1);
+        assert_eq!(page.draft, first);
+        Ok::<_, anyhow::Error>(())
+    })?;
+    snap(&mut host, "model-rules")?;
+    click(&mut host, "rules-back")?;
+    host.update_entity(&v, |s, cx| {
+        cx.notify();
+        s.preview_rules(3)?;
+        assert!(s.rules_panel()?.rules.is_empty());
+        Ok::<_, anyhow::Error>(())
+    })?;
+    snap(&mut host, "no-match")?;
+    click(&mut host, "rules-back")?;
+    click(&mut host, "studio-rules")?;
+    indexed(&mut host, "rule-pin", 1)?;
     snap(&mut host, "rules")?;
     host.update_entity(&v, |s, cx| {
         use crate::guidelines::Mode;
+        assert!(s.rules_panel()?.rules[1].always);
         s.rules_start(Mode::Delete(2))?;
         s.rules_save()?;
+        s.rules_start(Mode::Add)?;
+        s.type_str("音效设计 · AUDIO_ONLY");
+        s.rules_save()?;
+        s.rules_back()?;
         s.rules_back()?;
         assert_eq!(s.existing_panel()?.brief, original_brief);
         cx.notify();
         Ok::<_, anyhow::Error>(())
     })?;
-    assert_eq!(crate::guidelines::active()?.0, [first, second]);
+    assert_eq!(texts(&both()?), [first, second]);
     assert!(!root.join("design-requirements.json").exists());
     assert!(!home.join("calls").exists());
     host.update_entity(&v, |s, cx| {
         cx.notify();
         s.select_all = true;
-        s.type_str("提高飞船的移动速度");
+        s.type_str("提高飞船的移动速度，调整飞船的 3D 建模");
         crate::desktop::key(s, &Key::Named(NamedKey::Enter), None, ModifiersState::CONTROL)?;
         wait(s)?;
         assert_eq!(s.existing_panel()?.step, Step::Consent);
@@ -533,6 +564,8 @@ echo '{}'
     assert!(host.read_entity(&v, |s| s.existing.as_ref().unwrap().step == Step::Consent));
     assert!(!home.join("calls").exists());
     let snapshot = host.read_entity(&v, |s| s.existing.as_ref().unwrap().request.clone().unwrap());
+    assert_eq!(snapshot.guidance.total(), 3);
+    assert_eq!(texts(&snapshot.guidance), [first, second]);
     let path = home.join("design-requirements.json");
     let saved = fs::read(&path)?;
     fs::write(&path, "[]")?;
@@ -567,7 +600,11 @@ echo '{}'
         let sent = fs::read_to_string(home.join("sent"))?;
         let sent_rules = serde_json::to_string(&[first, second])?;
         assert!(sent.find(&sent_rules).unwrap() < sent.find("提高飞船的移动速度").unwrap());
-        assert!(!sent.contains("保留键盘操作，支持自定义快捷键。") && !sent.contains("DRAFT_GUIDE"));
+        assert!(
+            !sent.contains("保留键盘操作，支持自定义快捷键。")
+                && !sent.contains("DRAFT_GUIDE")
+                && !sent.contains("AUDIO_ONLY")
+        );
         assert!(
             sent.contains("提高飞船的移动速度")
                 && sent.contains("speed = 2")

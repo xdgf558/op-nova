@@ -1,8 +1,8 @@
-# Station Cat 0.5.10
+# Station Cat 0.5.11
 
 点击右上角齿轮查看工作站版本。「更新说明」保留最近三次更新，可离线查看。
 
-打开「设置 → 常规 → 设计总要求」逐条添加，每条最多 1 万字。回车换行，点「保存并继续」或按 ⌘+Enter（Windows、Linux 用 Ctrl+Enter）保存并开始下一条。所有项目共用，所有启用的条目都会随模型任务发送，请勿填写隐私信息。
+打开「设置 → 常规 → 设计总要求」逐条添加，每条最多 1 万字。回车换行，点「保存并继续」或按 ⌘+Enter（Windows、Linux 用 Ctrl+Enter）保存并开始下一条。所有项目共用。首行可写「3D 建模要求」「界面布局」等主题，便于工作站按任务自动匹配。点「本次要求」可以预览，通用要求可从「按需」切换为「始终带上」。请勿填写隐私信息。
 
 想先玩一局，直接打开同目录的 **潮汐港试玩.html**。想看地图、任务和战斗怎么协作，打开 **四号地堡试玩.html**。两个文件均可离线使用，不需要模型账号。
 
@@ -14,15 +14,15 @@
 
 在工作台「音频」选择「Flow 配乐」或「Flow 音效」。首次在专用 Chrome 窗口登录 Google，按需选择结果并下载一份音频。工作室校验后自动导入当前项目。此功能需单独安装 Node.js 20+、Chrome 和工作室设置目录下的 `Flow/node_modules/playwright-core` 网页组件，详见源码中的 `docs/scheduling.md`。
 
-0.5.0 至 0.5.9 的工程可直接打开。新版会分别查找项目、设计实验室和偏好设置，优先使用已存在的 `Station Cat` 目录，其次查找 `OP Nova` 和 `OP Forge`。不会移动原件。若外部工具仍指向旧应用，可在「开发者工具」复制新的启动路径。
+0.5.0 至 0.5.10 的工程可直接打开。新版会分别查找项目、设计实验室和偏好设置，优先使用已存在的 `Station Cat` 目录，其次查找 `OP Nova` 和 `OP Forge`。不会移动原件。若外部工具仍指向旧应用，可在「开发者工具」复制新的启动路径。
 
 在 `BUILD.json` 查看这一份交付的版本、源码提交和包含的平台。安装前请核对 `SHA256SUMS`。在这个目录打开终端，macOS 运行 `shasum -a 256 -c SHA256SUMS`，Linux 运行 `sha256sum -c SHA256SUMS`。Windows 可用 PowerShell 的 `Get-FileHash -Algorithm SHA256 文件路径` 对照对应条目。校验文件覆盖同目录中的归档和单独文件。解压后请保留完整应用目录。
 
 | 平台 | 使用方式 |
 | --- | --- |
-| Apple 芯片，macOS 14 或更新版本 | 打开 `Station Cat.app`，也可先解压 `Station-Cat-v0.5.10-macOS-arm64.zip`。采用本地临时签名，未经 Apple 公证 |
-| Windows x64 | 解压 `Station-Cat-v0.5.10-Windows-x64.zip`，运行 `Station Cat/Station Cat.exe`。保留 Resources 目录，编辑器未签名 |
-| Linux x86-64 | 解压 `Station-Cat-v0.5.10-Linux-x64.tar.gz`，在图形桌面打开 `Station Cat` 文件夹并运行同名程序。需可用的图形驱动、ALSA、中文字体和桌面工具 |
+| Apple 芯片，macOS 14 或更新版本 | 打开 `Station Cat.app`，也可先解压 `Station-Cat-v0.5.11-macOS-arm64.zip`。采用本地临时签名，未经 Apple 公证 |
+| Windows x64 | 解压 `Station-Cat-v0.5.11-Windows-x64.zip`，运行 `Station Cat/Station Cat.exe`。保留 Resources 目录，编辑器未签名 |
+| Linux x86-64 | 解压 `Station-Cat-v0.5.11-Linux-x64.tar.gz`，在图形桌面打开 `Station Cat` 文件夹并运行同名程序。需可用的图形驱动、ALSA、中文字体和桌面工具 |
 
 各版本分别放在独立目录，更新时手动安装。0.4 工程先保留原件，在项目中心选择「升级副本」。备份只包含引擎识别的工程文件。单独保管自定义目录、工程外的存档及密钥。只打开可信工程。
 

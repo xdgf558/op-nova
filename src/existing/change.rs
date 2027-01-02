@@ -171,11 +171,11 @@ impl Request {
         }
         Ok(Self {
             base: base.clone(),
+            guidance: crate::guidelines::Guidance::for_task(crate::guidelines::Task::Brief, &brief)?,
             brief,
             files,
             scope: scope.clone(),
             model: model()?,
-            guidance: crate::guidelines::active()?,
         })
     }
     fn verify(&self) -> Result<()> {
@@ -233,6 +233,7 @@ impl Request {
         ensure!(model()? == self.model, "Codex setting changed");
         self.verify()?;
         stage.check()?;
+        self.guidance.verify()?;
         let reply = codex::diagnose("Codex", &task, tools::invoke(cmd, &task, prompt, None, None, true))?;
         self.review(stage, &reply)
     }

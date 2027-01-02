@@ -15,7 +15,7 @@ impl Nova {
             tr("描述你想创建的 3D 模型…", "Describe the 3D model you want to create…")
         };
         let raw = format!("{}{}{}", self.prompt, self.composing, if self.typing { "│" } else { "" });
-        let limit = ((w - 86.) / 14.) as usize;
+        let limit = ((w - 174.) / 14.) as usize;
         let value = if self.prompt.is_empty() && !self.typing {
             hint.to_owned()
         } else if raw.chars().count() > limit {
@@ -23,7 +23,7 @@ impl Nova {
         } else {
             raw
         };
-        let input = row().w(w - 36.).h(38.).rounded(8.).child(ico(SPARK, 20., LILAC)).child(txt(
+        let input = row().w(w - 124.).h(38.).rounded(8.).child(ico(SPARK, 20., LILAC)).child(txt(
             value,
             14.,
             if self.prompt.is_empty() {
@@ -52,10 +52,16 @@ impl Nova {
                 spread_radius: 0.,
                 color: Color::rgba_u8(3, 2, 15, 0.42),
             })
-            .child(action(input, v, "prompt", |s| {
-                s.typing = true;
-                Ok(())
-            }));
+            .child(
+                row()
+                    .w(w - 32.)
+                    .justify_between()
+                    .child(action(input, v, "prompt", |s| {
+                        s.typing = true;
+                        Ok(())
+                    }))
+                    .child(guidelines_ui::preview_button(v, k)),
+            );
         let mut buttons = row().gap(9.);
         if matches!(k, 1 | 2)
             && !self.current.is_empty()

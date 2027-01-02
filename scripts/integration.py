@@ -12,7 +12,7 @@ if len(sys.argv)>1 and sys.argv[1]=="--provider":
             assert event['params']['name']=='render'
             for field in ('brief', 'prompt'):
                 assert arg[field].index("STUDIO_RULE") < arg[field].index("SECOND_RULE") < arg[field].index("calibration")
-                assert "OFF_RULE" not in arg[field]
+                assert "OFF_RULE" not in arg[field] and "UI_ONLY" not in arg[field]
             result={'structuredContent':{'name':'测试球','parts':[{'id':'target','kind':'sphere'}]}}
         print(json.dumps({'jsonrpc':'2.0','id':event['id'],'result':result}),flush=True)
     sys.exit(0)
@@ -29,17 +29,19 @@ with tempfile.TemporaryDirectory() as wd:
     call('select',kind='text',provider='CLI Test')
     assert call('generate',kind='text',prompt='probe')['text']=='PROBE'
     rules = Path(wd, "design-requirements.json")
-    rules.write_text(json.dumps([dict(text="STUDIO_RULE\n设计要求",enabled=True),
-                                 dict(text="OFF_RULE",enabled=False),dict(text="SECOND_RULE",enabled=True)]))
+    rules.write_text(json.dumps([dict(text="STUDIO_RULE\n设计要求",enabled=True,always=True),
+                                 dict(text="UI_ONLY 界面",enabled=True),
+                                 dict(text="OFF_RULE",enabled=False,always=True),dict(text="SECOND_RULE 建模",enabled=True)]))
     answer = call('generate',kind='text',prompt='probe')['text']
-    assert answer.index("STUDIO_RULE") < answer.index("SECOND_RULE") < answer.index("PROBE") and "OFF_RULE" not in answer
+    assert answer.index("STUDIO_RULE") < answer.index("PROBE") and "OFF_RULE" not in answer
+    assert "SECOND_RULE" not in answer and "UI_ONLY" not in answer
     call('select',kind='model',provider='MCP Test')
     sample=call('generate',kind='model',prompt='calibration')['file']
     assert call('inspect',file=sample)['parts'][0]['kind']=='sphere'
     second = [str(binary),"--project",os.path.join(wd,'other-project')]
-    result = subprocess.check_output([*second,'generate',json.dumps(dict(kind='text',prompt='example'))],env=env,timeout=10)
+    result = subprocess.check_output([*second,'generate',json.dumps(dict(kind='text',prompt='example 建模'))],env=env,timeout=10)
     answer = json.loads(result)['text']
-    assert answer.index("STUDIO_RULE") < answer.index("SECOND_RULE") < answer.index("EXAMPLE") and "OFF_RULE" not in answer
+    assert answer.index("STUDIO_RULE") < answer.index("SECOND_RULE") < answer.index("EXAMPLE") and "OFF_RULE" not in answer and "UI_ONLY" not in answer
     rules.write_text('[]')
     assert call('generate',kind='text',prompt='probe')['text']=='PROBE'
     print("external CLI and MCP adapters, studio rules across projects OK")
