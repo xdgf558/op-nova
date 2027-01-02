@@ -128,7 +128,7 @@ pub(crate) fn key(s: &mut Nova, key: &Key, text: Option<&str>, mods: ModifiersSt
         return s.center_key(key, text, mods);
     }
     if s.existing.is_some() {
-        return s.existing_key(key);
+        return s.existing_key(key, text, mods);
     }
     if *key == Key::Named(NamedKey::Escape) && (s.session.is_some() || s.return_mode.is_some()) {
         return s.stop_game();

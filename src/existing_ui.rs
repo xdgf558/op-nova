@@ -1,12 +1,11 @@
-//! The overview, disclosure and review share one fixed panel. Only file
-//! selection uses rows as controls. All other pages display inert text.
+//! The brief is kept in memory. Local recommendations and manual adjustments
+//! share the same consent screen and fixed, paginated layout.
 use super::center_ui::button;
 use super::*;
 use crate::existing::{Panel, Step};
 
 const GOOD: u32 = 0x99e9bd;
 const BAD: u32 = 0xffa59f;
-const TICK: &str = "M4 12l5 5L20 6";
 const LEFT: &str = "M15 5l-7 7 7 7";
 const RIGHT: &str = "M9 5l7 7-7 7";
 
@@ -17,13 +16,22 @@ fn caption(p: &Panel) -> (&'static str, &'static str, &'static str) {
             tr("仅在本机查看文件信息，未运行游戏", "Local scan only. Game not run."),
             tr("继续开发", "Continue"),
         ),
+        Step::Brief => (
+            tr("开发需求", "Change request"),
+            tr("在本机匹配源码，确认前不发送", "Local search. Nothing sent yet."),
+            if p.local_only() {
+                tr("本机检查", "Inspect locally")
+            } else {
+                tr("自动推荐文件", "Suggest files")
+            },
+        ),
         Step::Files => (
-            tr("选择相关文件", "Select files"),
-            tr("仅选所需文件，请排除密钥与隐私数据", "Exclude secrets and personal data."),
-            tr("填写需求", "Describe change"),
+            tr("调整文件范围", "Adjust access"),
+            tr("再次点击已选权限即可移除文件", "Click an active role to remove it."),
+            tr("核对发送内容", "Review request"),
         ),
         Step::Consent => (
-            tr("核对发送内容", "Review request"),
+            tr("核对文件范围", "Review file access"),
             tr("发送给 Codex 会消耗账号额度", "Sending to Codex may use credits."),
             tr("确认发送", "Send to Codex"),
         ),
@@ -74,19 +82,32 @@ fn review_lines(value: &str, width: f32) -> Vec<std::ops::Range<usize>> {
     let mut lines = vec![];
     let mut start = 0;
     let mut used = 0.;
+    let mut word_start = None;
     for (i, ch) in value.char_indices() {
         let size = match ch {
             'a'..='z' if !matches!(ch, 'w' | 'm') => 10.,
             '0'..='9' | '/' | '.' | ' ' | '-' => 10.,
             _ => 16.,
         };
-        if ch == '\n' || (used + size > width && i > start) {
+        if ch == '\n' {
             lines.push(start..i);
-            start = if ch == '\n' { i + 1 } else { i };
+            start = i + 1;
+            word_start = None;
             used = 0.;
+            continue;
         }
-        if ch != '\n' {
-            used += size
+        if used + size > width && i > start {
+            let (end, taken) = word_start
+                .take()
+                .filter(|(at, _)| *at > start && ch.is_ascii_alphanumeric())
+                .unwrap_or((i, used));
+            lines.push(start..end);
+            start = end;
+            used -= taken;
+        }
+        used += size;
+        if ch.is_whitespace() || !ch.is_ascii() {
+            word_start = Some((i + ch.len_utf8(), used));
         }
     }
     lines.push(start..value.len());
@@ -101,10 +122,12 @@ fn details(p: &Panel, width: f32) -> Vec<(String, u32)> {
     };
     if p.busy() {
         add(
-            if p.step == Step::Overview {
-                tr("正在本机检查项目…", "Inspecting project locally…")
-            } else {
-                tr("Codex 正在准备修改…", "Waiting for Codex…")
+            match p.step {
+                Step::Overview => tr("正在本机检查项目…", "Inspecting project locally…"),
+                Step::Brief => {
+                    tr("正在本机查找相关文件，尚未发送…", "Matching files locally. Nothing sent yet…")
+                }
+                _ => tr("Codex 正在准备修改…", "Waiting for Codex…"),
             },
             LILAC,
         );
@@ -122,16 +145,46 @@ fn details(p: &Panel, width: f32) -> Vec<(String, u32)> {
             add(&format!("Codex   ·   {model}"), LILAC);
             add(
                 tr(
-                    "发送需求、文件全文和相对路径。",
-                    "Sends the full contents and relative paths of these files and the request.",
+                    "将发送需求和下列文件的路径、全文，请先排除隐私信息。",
+                    "Shares your request, paths and full file contents. Exclude secrets.",
                 ),
                 INK,
             );
-            for name in req.files.keys() {
-                add(name, LILAC)
+            add(&req.brief, MUTED);
+            let scope = &req.scope;
+            if scope.skipped > 0 {
+                add(
+                    &tr_format!(
+                        "已跳过 {} 个不可读或疑似敏感文件",
+                        "Skipped {} unreadable or sensitive files",
+                        scope.skipped
+                    ),
+                    MUTED,
+                );
             }
-            add(tr("开发需求", "Change request"), MUTED);
-            add(&req.brief, INK);
+            if scope.partial {
+                add(tr("仅匹配了部分文件，请核对范围", "Partial search. Check the scope."), BAD)
+            }
+            for edit in [true, false] {
+                let names = scope.paths(edit);
+                if names.is_empty() {
+                    continue;
+                }
+                let title =
+                    if edit { tr("允许修改", "Editable") } else { tr("只读参考", "Read only") };
+                let color = if edit { LILAC } else { GOOD };
+                add(&format!("{title}   ·   {}", names.len()), color);
+                for name in names {
+                    let reason = scope.choices[name].reason();
+                    let label = format!("{name}   ·   {reason}");
+                    if review_lines(&label, width).len() == 1 {
+                        add(&label, INK)
+                    } else {
+                        add(name, INK);
+                        add(&reason, MUTED)
+                    }
+                }
+            }
         }
         Step::Review => {
             for s in &p.proposal.as_ref().unwrap().diff {
@@ -162,7 +215,7 @@ fn details(p: &Panel, width: f32) -> Vec<(String, u32)> {
             );
             add(&copy.folder().to_string_lossy(), MUTED);
         }
-        Step::Files => (),
+        Step::Brief | Step::Files => (),
     }
     lines
 }
@@ -220,6 +273,8 @@ impl Nova {
             )));
         let busy = p.busy();
         let selecting = p.step == Step::Files;
+        let drafting = p.step == Step::Brief && !busy;
+        self.typing = drafting;
         let mut tools = row().h(36.);
         if !busy {
             match p.step {
@@ -239,6 +294,27 @@ impl Nova {
                         ));
                     }
                 }
+                Step::Brief | Step::Consent => {
+                    if drafting {
+                        tools = tools.child(txt(
+                            format!("{} / 1500", p.brief.chars().count()),
+                            12.,
+                            MUTED,
+                            520,
+                        ));
+                    }
+                    let label = if drafting {
+                        tr("手动选文件", "Pick manually")
+                    } else {
+                        tr("调整范围", "Adjust access")
+                    };
+                    tools = tools.child(action(
+                        button(label, 140., FIELD, SLIDERS),
+                        v,
+                        "existing-adjust",
+                        Nova::adjust_scope,
+                    ));
+                }
                 Step::Files => {
                     let label = if p.filter.is_empty() {
                         tr("筛选", "Filter")
@@ -247,7 +323,7 @@ impl Nova {
                     };
                     tools = tools
                         .child(txt(
-                            tr_format!("已选 {} / 8", "Selected {} / 8", p.selected.len()),
+                            tr_format!("已选 {} / 8", "Selected {} / 8", p.scope.choices.len()),
                             13.,
                             LILAC,
                             580,
@@ -273,10 +349,9 @@ impl Nova {
                         },
                     ));
                 }
-                _ => (),
             }
         }
-        let stacked_tools = compact_mode && !busy && p.step != Step::Consent;
+        let stacked_tools = compact_mode && !busy;
         let start = top + if stacked_tools { 46. } else { 0. };
         card = card.child(if stacked_tools {
             pos(pad, top, inner, 36.).child(tools)
@@ -286,19 +361,48 @@ impl Nova {
         let error = if self.status.is_empty() { 0. } else { if narrow { 25. } else { 50. } };
         let row_height = if selecting {
             if narrow { 34. } else { 42. }
-        } else if narrow || p.step == Step::Review {
+        } else if narrow || matches!(p.step, Step::Review | Step::Brief) {
             24.
         } else {
             32.
         };
         let available = pager - start - error - 10.;
         let count = ((available / row_height).floor() as usize).max(1);
-        let list = details(p, inner - 30.);
+        let mut list = details(p, inner - 30.);
+        if drafting {
+            let mut content = p.brief.clone();
+            content.insert_str(p.caret, &format!("{}│", self.composing));
+            let ranges = review_lines(&content, inner - 32.);
+            if p.follow_caret {
+                p.page = ranges.partition_point(|r| r.end <= p.caret + self.composing.len()) / count;
+                p.follow_caret = false;
+            }
+            let color = if self.select_all { LILAC } else { INK };
+            list.extend(ranges.into_iter().map(|r| (content[r].to_owned(), color)));
+            if p.brief.is_empty() && self.composing.is_empty() {
+                list.clear();
+                for hint in [
+                    tr("│  输入或粘贴开发需求…", "│  Describe a change or paste a request…"),
+                    "",
+                    tr(
+                        "例如，给背包加一个按品质排序的按钮。",
+                        "Try adding a button to sort inventory by rarity.",
+                    ),
+                    tr(
+                        "工作室会推荐修改目标和只读参考文件。",
+                        "Review suggested edits and reference files before sharing.",
+                    ),
+                ] {
+                    for r in review_lines(hint, inner - 32.) {
+                        list.push((hint[r].to_owned(), if list.is_empty() { LILAC } else { MUTED }))
+                    }
+                }
+            }
+        }
         let files = if selecting {
-            p.report
-                .sources
+            p.file_order
                 .iter()
-                .enumerate()
+                .map(|&i| (i, &p.report.sources[i]))
                 .filter(|(_, file)| p.matches(&file.path))
                 .collect::<Vec<_>>()
         } else {
@@ -330,30 +434,41 @@ impl Nova {
                 row().absolute().left(2.).top(top).w(inner - 4.).h(row_height).px(10.).overflow_hidden();
             let item = if selecting {
                 let (index, file) = files[i];
-                let selected = p.selected.contains(&file.path);
-                let mut check = chip(19., 19., if selected { PRIMARY } else { FIELD }).rounded(6.);
-                if selected {
-                    check = check.child(ico(TICK, 14., ON_PRIMARY))
+                let choice = p.scope.choices.get(&file.path);
+                let mut controls = row().gap(5.);
+                for edit in [false, true] {
+                    let on = choice.is_some_and(|c| c.edit == edit);
+                    let label = if edit { tr("可改", "Edit") } else { tr("只读", "Read") };
+                    let color = if on { if edit { PRIMARY } else { GOOD } } else { FIELD };
+                    controls = controls.child(action(
+                        chip(if compact_mode { 48. } else { 68. }, 27., color).child(txt(
+                            label,
+                            12.,
+                            if on { ON_PRIMARY } else { MUTED },
+                            590,
+                        )),
+                        v,
+                        (if edit { "existing-edit" } else { "existing-read" }, index),
+                        move |s| {
+                            s.status.clear();
+                            s.existing_panel()?.select(index, edit)
+                        },
+                    ));
                 }
-                action(
-                    item.rounded(8.)
-                        .bg(c(if selected { ACTIVE } else { BG }))
-                        .hover(|s| s.bg(c(FIELD)))
-                        .justify_between()
-                        .child(row().child(check).child(txt(
-                            compact(&file.path, inner - 126.),
-                            13.,
-                            if selected { LILAC } else { INK },
-                            530,
-                        )))
-                        .child(txt(format!("{} KiB", file.bytes.div_ceil(1024)), 12., MUTED, 460)),
-                    v,
-                    ("existing-file", index),
-                    move |s| {
-                        s.status.clear();
-                        s.existing_panel()?.select(index)
-                    },
-                )
+                let mut left = row().child(txt(
+                    compact(&file.path, inner - if compact_mode { 148. } else { 284. }),
+                    13.,
+                    if choice.is_some() { LILAC } else { INK },
+                    530,
+                ));
+                if !compact_mode {
+                    left = left.child(txt(format!("{} KiB", file.bytes.div_ceil(1024)), 12., MUTED, 460))
+                }
+                item.rounded(8.)
+                    .bg(c(if choice.is_some() { ACTIVE } else { BG }))
+                    .justify_between()
+                    .child(left)
+                    .child(controls)
             } else {
                 let (ref value, color) = list[i];
                 item.child(txt(
@@ -378,6 +493,7 @@ impl Nova {
         if !busy {
             let back = match p.step {
                 Step::Overview if p.external => tr("项目中心", "Projects"),
+                Step::Consent | Step::Files => tr("改需求", "Edit brief"),
                 Step::Review => tr("放弃修改", "Discard"),
                 Step::Applied => tr("完成", "Done"),
                 _ => tr("返回", "Back"),
@@ -406,7 +522,11 @@ impl Nova {
                 PRIMARY,
                 "",
             );
-            let primary = if next_page || total == 0 || (selecting && p.selected.is_empty()) {
+            let primary = if next_page
+                || (total == 0 && !selecting)
+                || (selecting && !p.scope.can_edit())
+                || (drafting && (p.brief.trim().is_empty() || !self.composing.is_empty()))
+            {
                 primary.opacity(0.45).id("existing-next")
             } else {
                 action(primary, v, "existing-next", move |s| {
@@ -423,7 +543,11 @@ impl Nova {
                 Nova::existing_back,
             );
             // Put final confirmation away from the previous click location.
-            let (a, b) = if stage == Step::Confirm { (primary, back) } else { (back, primary) };
+            let (a, b) = if matches!(stage, Step::Confirm | Step::Consent) {
+                (primary, back)
+            } else {
+                (back, primary)
+            };
             card = card.child(pos(pad, foot, inner, 36.).justify_between().child(a).child(b));
         }
         studio_sky::studio(w, h).child(header).child(card)

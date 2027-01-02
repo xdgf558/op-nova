@@ -1,5 +1,13 @@
 use super::change::Copies;
 use super::*;
+use std::collections::BTreeSet;
+fn prepare_all(base: &Base, selected: &BTreeSet<String>, brief: String) -> Result<Request> {
+    let mut scope = scope::Scope::default();
+    for key in selected {
+        scope.toggle(key, true)?;
+    }
+    Request::prepare(base, &scope, brief)
+}
 
 #[test]
 fn requests_to_inspect_stay_local() {
@@ -9,6 +17,14 @@ fn requests_to_inspect_stay_local() {
         "只检查游戏",
         "Check project progress",
         "Review project status (read only)",
+        "Fix movement, read-only for now",
+        "Fix play/game.js, read-only play/physics.js",
+        "修改移动，暂时只读",
+        "Fix movement, don't edit.",
+        "Fix movement, don't edit for now",
+        "Fix play/game.js, do not edit play/physics.js, do not edit any files",
+        "先别改代码",
+        "修改移动，先不要改。",
     ] {
         assert!(inspection(s));
     }
@@ -42,8 +58,8 @@ fn wait(s: &mut Nova) -> Result<()> {
 }
 
 const MAIN: &str = "play/game.js";
-const SOURCE: &str = "const speed = 2;\nconst lives = 2;\n";
-const NEW: &str = "const speed = 3;\nconst lives = 2;\n";
+const SOURCE: &str = "import { rules } from './physics.js';\nconst speed = 2;\nconst lives = 2;\n";
+const NEW: &str = "import { rules } from './physics.js';\nconst speed = 3;\nconst lives = 2;\n";
 const EDIT: &str = r#"{"edits":[{"file":"play/game.js","before":"speed = 2","after":"speed = 3"}]}"#;
 
 #[test]
@@ -74,6 +90,10 @@ fn continue_existing_game() -> Result<()> {
     fs::write(root.join("play/index.html"), "start")?;
     fs::write(root.join(MAIN), SOURCE)?;
     fs::write(root.join("play/other.js"), "UNSELECTED")?;
+    fs::write(root.join("play/physics.js"), "export const rules = { gravity: 3 };")?;
+    fs::write(root.join("play/inventory.js"), "import './items.js';\nexport const slots = [];")?;
+    fs::write(root.join("play/items.js"), "export const items=[];")?;
+    fs::write(root.join("play/inventory.config.js"), "const api_key='FAKE_SECRET';")?;
     fs::write(root.join("credentials.json"), "private")?;
     fs::write(root.join(".env"), "private")?;
     fs::write(root.join("game.md"), "old draft")?;
@@ -143,14 +163,108 @@ echo '{}'
         || v.path == ".env"));
     assert!(!p.report.sources.iter().any(|v| v.path.starts_with("nova/")));
     let base = p.base.clone();
+    let mut candidates = p.report.sources.clone();
+    let check = |brief: &str| scope::recommend(&base, &p.report.sources, brief, false);
+    let explicit = check("修改 play/game.js，参考 play/physics.js，不要发送 play/other.js")?;
+    assert_eq!(explicit.paths(true), [MAIN]);
+    assert_eq!(explicit.paths(false), ["play/physics.js"]);
+    let limited = check("Fix movement in play/game.js, do not change play/physics.js")?;
+    assert_eq!(limited.paths(true), [MAIN]);
+    assert_eq!(limited.paths(false), ["play/physics.js"]);
+    for brief in [
+        "Fix play/game.js, read-only play/physics.js",
+        "Fix play/game.js, play/physics.js (read only).",
+        "修改 play/game.js，play/physics.js 只读参考。",
+        "调整 play/game.js；只读参考：play/physics.js！",
+        "Fix play/game.js, do not edit play/physics.js",
+        "Fix play/game.js, don't edit play/physics.js",
+        "Fix play/game.js, don't modify play/physics.js",
+        "Fix play/game.js, play/physics.js (don’t change).",
+        "修改 play/game.js，play/physics.js 不要改",
+        "不要修改 play/physics.js，修改 play/game.js",
+        "调整 play/game.js，play/physics.js（不允许修改）",
+        "修改 play/game.js，play/physics.js 仅供参考。",
+    ] {
+        let scope = check(brief)?;
+        assert_eq!(scope.paths(true), [MAIN], "{brief}");
+        assert_eq!(scope.paths(false), ["play/physics.js"], "{brief}");
+        let mut changed = scope.clone();
+        assert!(Request::prepare(&base, &scope, brief.to_string()).is_ok());
+        changed.toggle("play/physics.js", true)?;
+        assert!(Request::prepare(&base, &changed, brief.to_string()).is_err());
+    }
+    for brief in [
+        "Fix movement, read-only for now",
+        "Fix play/game.js, read-only missing.js",
+        "只读参考 play/physics.js",
+        "改动的事以后再说，先只读检查",
+    ] {
+        assert!(check(brief).is_err(), "{brief}");
+    }
+    let exclude = check("调整 play/game.js，不要读取 play/physics.js")?;
+    assert!(!exclude.choices.contains_key("play/physics.js"));
+    let mut override_exclusion = exclude;
+    override_exclusion.toggle("play/physics.js", false)?;
+    assert!(
+        Request::prepare(&base, &override_exclusion, "调整 play/game.js，不要读取 play/physics.js".into())
+            .is_err()
+    );
+    assert!(check("只检查开发进度").is_err());
+    candidates.reverse();
+    let same = scope::recommend(&base, &candidates, "提高飞船的移动速度", false)?;
+    assert_eq!(same.paths(true), [MAIN]);
+    assert_eq!(same.paths(false), ["play/physics.js"]);
     let index = p.report.sources.iter().position(|f| f.path == MAIN).unwrap();
     s.existing_next()?;
-    s.existing_panel()?.select(index)?;
-    s.existing_panel()?.prepare("只检查".into())?;
+    s.type_str("只检查");
+    s.existing_next()?;
     assert_eq!(s.existing_panel()?.step, Step::Overview);
     assert!(!home.join("calls").exists());
+    s.existing_next()?;
+    s.select_all = true;
+    s.type_str("新增背包排序按钮");
+    s.existing_next()?;
+    wait(&mut s)?;
+    let p = s.existing_panel()?;
+    assert_eq!(p.step, Step::Consent);
+    assert_eq!(p.scope.paths(true), ["play/inventory.js"]);
+    assert_eq!(p.scope.paths(false), ["play/items.js"]);
+    let snapshot = p.request.as_ref().unwrap().clone();
+    let invalid = r#"{"edits":[{"file":"play/inventory.js","before":"slots","after":"allSlots"},{"file":"play/items.js","before":"items","after":"loot"}]}"#;
+    let staged = Copies::create(&home.join("readonly"), &snapshot)?;
+    assert!(snapshot.review(staged, invalid).is_err());
+    assert!(!home.join("readonly/after/play/inventory.js").exists());
+    fs::write(root.join("play/items.js"), "new reference")?;
+    assert!(snapshot.propose().is_err());
+    fs::write(root.join("play/items.js"), "export const items=[];")?;
+    s.adjust_scope()?;
+    let p = s.existing_panel()?;
+    assert!(p.request.is_none());
+    p.select(index, true)?;
+    assert!(p.scope.editable(MAIN));
+    p.select(index, false)?;
+    assert!(!p.scope.editable(MAIN));
+    p.select(index, false)?;
+    assert!(!p.scope.choices.contains_key(MAIN));
+    s.existing_back()?;
+    s.select_all = true;
+    s.type_str("xyzzy frobnicate");
+    s.existing_next()?;
+    assert!(wait(&mut s).is_err());
+    let p = s.existing_panel()?;
+    assert!(p.scope.choices.is_empty() && p.step == Step::Files);
+    assert!(p.prepare().is_err());
+    s.existing_back()?;
+    s.select_all = true;
+    s.type_str("Increase speed");
+    s.adjust_scope()?;
+    s.existing_panel()?.select(index, true)?;
+    s.existing_panel()?.prepare()?;
+    s.existing_back()?;
+    s.existing_back()?;
+    assert!(!home.join("calls").exists());
     let selection = BTreeSet::from([MAIN.to_string()]);
-    let request = || Request::prepare(&base, &selection, "Increase speed".into());
+    let request = || prepare_all(&base, &selection, "Increase speed".into());
     for name in [
         "../other.js",
         "nova/scripts/main.js",
@@ -164,7 +278,7 @@ echo '{}'
         "node_modules/ignore.js",
     ] {
         assert!(
-            Request::prepare(&base, &BTreeSet::from([name.to_string()]), "Change speed".into()).is_err(),
+            prepare_all(&base, &BTreeSet::from([name.to_string()]), "Change speed".into()).is_err(),
             "{name}"
         );
     }
@@ -183,7 +297,7 @@ echo '{}'
 
     let other = "play/other.js";
     let sel = BTreeSet::from([MAIN.to_string(), other.to_string()]);
-    let pair = Request::prepare(&base, &sel, "Change two files".into())?;
+    let pair = prepare_all(&base, &sel, "Change two files".into())?;
     let reply =
         EDIT.replace("}]", r#"},{"file":"play/other.js","before":"UNSELECTED","after":"changed"}]"#);
     let edits = pair.review(Copies::create(&both, &pair)?, &reply)?;
@@ -284,18 +398,32 @@ echo '{}'
         Ok(())
     };
     click(&mut host, "existing-next")?;
+    snap(&mut host, "brief")?;
+    host.update_entity(&v, |s, cx| {
+        cx.notify();
+        s.select_all = true;
+        s.type_str("提高飞船的移动速度");
+        crate::desktop::key(s, &Key::Named(NamedKey::Enter), None, ModifiersState::CONTROL)?;
+        wait(s)?;
+        assert_eq!(s.existing_panel()?.step, Step::Consent);
+        assert!(s.existing_next().is_err());
+        Ok::<_, anyhow::Error>(())
+    })?;
+    snap(&mut host, "consent")?;
+    click(&mut host, "existing-adjust")?;
     snap(&mut host, "files")?;
     click(&mut host, "existing-next-page")?;
     host.update_entity(&v, |s, cx| {
         cx.notify();
         let p = s.existing_panel()?;
         assert_eq!(p.page, 1);
+        assert_eq!(p.scope.paths(true), [MAIN]);
+        assert_eq!(p.scope.paths(false), ["play/physics.js"]);
         p.page = 0;
-        p.prepare("Increase speed".into())?;
-        assert!(s.existing_next().is_err());
         Ok::<_, anyhow::Error>(())
     })?;
-    snap(&mut host, "consent")?;
+    click(&mut host, "existing-next")?;
+    host.resize(1100, 704, 1.)?;
     assert!(!home.join("calls").exists());
     #[cfg(unix)]
     {
@@ -309,18 +437,24 @@ echo '{}'
         assert!(calls.contains("--sandbox read-only") && calls.contains("--disable shell_tool"));
         let sent = fs::read_to_string(home.join("sent"))?;
         assert!(
-            sent.contains("Increase speed")
+            sent.contains("提高飞船的移动速度")
                 && sent.contains("speed = 2")
                 && !sent.contains("UNSELECTED")
                 && !sent.contains("old draft")
         );
+        let input: serde_json::Value = serde_json::from_str(sent.lines().last().unwrap())?;
+        assert_eq!(input["editable"], serde_json::json!([MAIN]));
+        assert_eq!(input["readOnly"], serde_json::json!(["play/physics.js"]));
+        assert_eq!(input["files"].as_object().unwrap().len(), 2);
+        assert!(sent.contains("gravity") && !sent.contains("FAKE_SECRET"));
         snap(&mut host, "diff")?;
         click(&mut host, "existing-back")?;
         assert_eq!(fs::read_to_string(root.join(MAIN))?, SOURCE);
         host.update_entity(&v, |s, cx| {
             cx.notify();
-            s.existing_panel()?.prepare("Increase speed".into())
+            s.existing_panel()?.prepare()
         })?;
+        host.resize(1100, 704, 1.)?;
         click(&mut host, "existing-next")?;
         host.update_entity(&v, |s, cx| {
             cx.notify();
@@ -355,13 +489,13 @@ echo '{}'
         let native = Base::new(&s.lib, &s.opened_directory);
         for name in ["game.json", "web.json", "nova.json", "survival.json"] {
             assert!(
-                Request::prepare(&native, &BTreeSet::from([name.to_owned()]), "Change file".into())
+                prepare_all(&native, &BTreeSet::from([name.to_owned()]), "Change file".into())
                     .is_err()
             );
         }
         let script = "scripts/main.js";
         let key = BTreeSet::from([script.to_owned()]);
-        let native_req = Request::prepare(&native, &key, "Change speed".into())?;
+        let native_req = prepare_all(&native, &key, "Change speed".into())?;
         let original = &native_req.files[script];
         let invalid =
             serde_json::json!({"edits":[{"file":script,"before":original,"after":"const = ;"}]});
@@ -373,7 +507,7 @@ echo '{}'
         let _lock = s.lib.lock()?;
         assert!(suggestion.apply().is_err());
         let child=BTreeSet::from([format!("nova/{script}")]);
-        assert!(Request::prepare(&base,&child,"Change speed".into()).is_err());
+        assert!(prepare_all(&base,&child,"Change speed".into()).is_err());
         drop(_lock);
         let entry=s.lib.0.join("game.json");
         let saved=fs::read(&entry)?;

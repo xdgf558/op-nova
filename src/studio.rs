@@ -577,7 +577,8 @@ impl Nova {
             return self.center_type(input);
         }
         if self.existing.is_some() {
-            return;
+            let result = self.existing_input(input, false);
+            return self.report(result);
         }
         if self.in_workspace() {
             return self.workspace_type(input);
