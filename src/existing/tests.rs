@@ -17,6 +17,9 @@ fn requests_to_inspect_stay_local() {
         "只检查游戏",
         "Check project progress",
         "Review project status (read only)",
+        "Fix movement, read-only for now",
+        "Fix play/game.js, read-only play/physics.js",
+        "修改移动，暂时只读",
     ] {
         assert!(inspection(s));
     }
@@ -163,6 +166,28 @@ echo '{}'
     let limited = check("Fix movement in play/game.js, do not change play/physics.js")?;
     assert_eq!(limited.paths(true), [MAIN]);
     assert_eq!(limited.paths(false), ["play/physics.js"]);
+    for brief in [
+        "Fix play/game.js, read-only play/physics.js",
+        "Fix play/game.js, play/physics.js (read only).",
+        "修改 play/game.js，play/physics.js 只读参考。",
+        "调整 play/game.js；只读参考：play/physics.js！",
+    ] {
+        let scope = check(brief)?;
+        assert_eq!(scope.paths(true), [MAIN], "{brief}");
+        assert_eq!(scope.paths(false), ["play/physics.js"], "{brief}");
+        let mut changed = scope.clone();
+        assert!(Request::prepare(&base, &scope, brief.to_string()).is_ok());
+        changed.toggle("play/physics.js", true)?;
+        assert!(Request::prepare(&base, &changed, brief.to_string()).is_err());
+    }
+    for brief in [
+        "Fix movement, read-only for now",
+        "Fix play/game.js, read-only missing.js",
+        "只读参考 play/physics.js",
+        "改动的事以后再说，先只读检查",
+    ] {
+        assert!(check(brief).is_err(), "{brief}");
+    }
     let exclude = check("调整 play/game.js，不要读取 play/physics.js")?;
     assert!(!exclude.choices.contains_key("play/physics.js"));
     assert!(check("只检查开发进度").is_err());

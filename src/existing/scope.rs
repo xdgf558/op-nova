@@ -64,6 +64,96 @@ impl Scope {
     }
 }
 
+// Only this flow accepts file-specific "read only" modifiers. The home
+// screen must never infer consent from an imperative followed by a restriction.
+fn reference_clause(clause: &str) -> Option<&str> {
+    let clean = |c: char| {
+        c.is_whitespace()
+            || matches!(
+                c,
+                ':' | '：' | '"' | '\u{60}' | '\'' | '“' | '”' | '(' | ')' | '（' | '）' | '!' | '！'
+            )
+    };
+    let clause = clause.trim_end_matches([' ', '.', '!', '！']).trim_matches(clean);
+    for role in [
+        "只读参考",
+        "仅作只读参考",
+        "只读",
+        "read-only reference",
+        "read only reference",
+        "read-only",
+        "read only",
+    ] {
+        if let Some(name) = clause.strip_prefix(role).or_else(|| clause.strip_suffix(role)) {
+            let name = name.trim_matches(clean);
+            if super::scan::allowed(name) {
+                return Some(name);
+            }
+        }
+    }
+    None
+}
+fn declaration_matches(name: &str, path: &str) -> bool {
+    path == name || path.rsplit('/').next() == Some(name)
+}
+fn clauses(brief: &str) -> impl Iterator<Item = &str> {
+    brief.split(['，', '。', ',', ';', '；', '\n'])
+}
+fn general_request(brief: &str, is_reference: impl Fn(&str) -> bool) -> bool {
+    if !super::inspection(brief) {
+        return false;
+    }
+    let lower = brief.to_lowercase();
+    let mut rest = vec![];
+    let mut scoped = false;
+    for part in clauses(&lower) {
+        if reference_clause(part).is_some_and(&is_reference) { scoped = true } else { rest.push(part) }
+    }
+    let rest = rest.join(" ");
+    !scoped
+        || super::inspection(&rest)
+        || ![
+            "修复",
+            "修改",
+            "增加",
+            "调整",
+            "新增",
+            "添加",
+            "完善",
+            "优化",
+            "fix ",
+            "change ",
+            "add ",
+            "update ",
+            "implement ",
+            "modify ",
+            "edit ",
+        ]
+        .iter()
+        .any(|v| rest.contains(v))
+}
+pub fn local_only(brief: &str, items: &[Item]) -> bool {
+    general_request(brief, |name| {
+        items.iter().any(|item| declaration_matches(name, &item.path.to_lowercase()))
+    })
+}
+impl Scope {
+    pub(super) fn local_only(&self, brief: &str) -> bool {
+        general_request(brief, |name| {
+            let mut matched = false;
+            for (path, choice) in &self.choices {
+                if declaration_matches(name, &path.to_lowercase()) {
+                    if choice.edit {
+                        return false;
+                    }
+                    matched = true;
+                }
+            }
+            matched
+        })
+    }
+}
+
 // Each group can contribute only once. A repeated word in a large file
 // should not outrank a component with a directly matching name.
 const TERMS: &[&[&str]] = &[
@@ -173,7 +263,12 @@ impl<'a> Query<'a> {
         let mut elsewhere = false;
         // A path specified with its folder must not grant access to every
         // other directory containing the same basename.
-        for clause in self.brief.split(['，', '。', ',', ';', '；', '\n']) {
+        for clause in clauses(self.brief) {
+            if reference_clause(clause).is_some_and(|name| declaration_matches(name, path)) {
+                read = true;
+                exact = true;
+                continue;
+            }
             let local = mentions(clause, path) || mentions(clause, leaf);
             if !local && clause.contains(leaf) {
                 elsewhere = true
@@ -190,6 +285,7 @@ impl<'a> Query<'a> {
                 "don't change",
                 "reference",
                 "read only",
+                "read-only",
             ]
             .iter()
             .filter_map(|key| clause.split_once(key))
@@ -216,7 +312,7 @@ impl<'a> Query<'a> {
             if local
                 && ["只读", "仅供参考", "不允许修改", "read-only", "read only"]
                     .iter()
-                    .any(|v| clause.ends_with(v))
+                    .any(|v| clause.trim_end_matches([' ', '.', '!', '！']).ends_with(v))
             {
                 read = true;
             }
@@ -308,7 +404,7 @@ fn imports(file: &Candidate) -> BTreeSet<String> {
 
 pub fn recommend(base: &Base, items: &[Item], brief: &str, partial: bool) -> Result<Scope> {
     base.check()?;
-    ensure!(!brief.trim().is_empty() && !super::inspection(brief), "Expected a development request");
+    ensure!(!brief.trim().is_empty() && !local_only(brief, items), "Expected a development request");
     let lower = brief.to_lowercase();
     let query = Query::new(&lower);
     let mut order = items

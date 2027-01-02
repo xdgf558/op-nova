@@ -19,7 +19,7 @@ fn caption(p: &Panel) -> (&'static str, &'static str, &'static str) {
         Step::Brief => (
             tr("开发需求", "Change request"),
             tr("在本机匹配源码，确认前不发送", "Local search. Nothing sent yet."),
-            if crate::existing::inspection(&p.brief) {
+            if p.local_only() {
                 tr("本机检查", "Inspect locally")
             } else {
                 tr("自动推荐文件", "Suggest files")
@@ -82,19 +82,32 @@ fn review_lines(value: &str, width: f32) -> Vec<std::ops::Range<usize>> {
     let mut lines = vec![];
     let mut start = 0;
     let mut used = 0.;
+    let mut word_start = None;
     for (i, ch) in value.char_indices() {
         let size = match ch {
             'a'..='z' if !matches!(ch, 'w' | 'm') => 10.,
             '0'..='9' | '/' | '.' | ' ' | '-' => 10.,
             _ => 16.,
         };
-        if ch == '\n' || (used + size > width && i > start) {
+        if ch == '\n' {
             lines.push(start..i);
-            start = if ch == '\n' { i + 1 } else { i };
+            start = i + 1;
+            word_start = None;
             used = 0.;
+            continue;
         }
-        if ch != '\n' {
-            used += size
+        if used + size > width && i > start {
+            let (end, taken) = word_start
+                .take()
+                .filter(|(at, _)| *at > start && ch.is_ascii_alphanumeric())
+                .unwrap_or((i, used));
+            lines.push(start..end);
+            start = end;
+            used -= taken;
+        }
+        used += size;
+        if ch.is_whitespace() || !ch.is_ascii() {
+            word_start = Some((i + ch.len_utf8(), used));
         }
     }
     lines.push(start..value.len());

@@ -145,7 +145,7 @@ fn model() -> Result<String> {
 impl Request {
     pub fn prepare(base: &Base, scope: &super::scope::Scope, brief: String) -> Result<Self> {
         ensure!(
-            !brief.trim().is_empty() && brief.chars().count() <= 1500 && !super::inspection(&brief),
+            !brief.trim().is_empty() && brief.chars().count() <= 1500 && !scope.local_only(&brief),
             tr(
                 "请填写具体的开发需求，检查进度请选择本机概览",
                 "Enter a change request. Use Overview for local inspection."

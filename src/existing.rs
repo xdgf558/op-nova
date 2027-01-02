@@ -41,15 +41,10 @@ pub fn inspection(text: &str) -> bool {
                 .iter()
                 .any(|all| scope.starts_with(all))
     });
-    let scoped_read = s
-        .split([',', '，', ';', '；', '\n'])
-        .skip(1)
-        .any(|part| part.contains("read-only") || part.contains("read only"))
-        && ["fix ", "change ", "update ", "implement ", "modify ", "edit "]
-            .iter()
-            .any(|intent| s.trim_start().starts_with(intent));
     limited
-        || (!scoped_read && (s.contains("read only") || s.contains("read-only")))
+        || s.contains("read only")
+        || s.contains("read-only")
+        || s.contains("只读")
         || [
             "先不要开工",
             "先别开工",
@@ -195,10 +190,13 @@ impl Panel {
         self.scope = Scope::default();
         Ok(())
     }
+    pub fn local_only(&self) -> bool {
+        scope::local_only(&self.brief, &self.report.sources)
+    }
     fn start(&mut self, automatic: bool) -> Result<()> {
         ensure!(self.step == Step::Brief && !self.busy(), "No active request");
         ensure!(!self.brief.trim().is_empty(), tr("请先填写需求", "Describe the change first"));
-        if inspection(&self.brief) {
+        if self.local_only() {
             self.scope = Scope::default();
             self.go(Step::Overview);
             return Ok(());
