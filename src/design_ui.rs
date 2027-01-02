@@ -520,6 +520,8 @@ impl Nova {
         };
         let label = if self.busy.is_some() {
             tr("正在生成…", "Generating…")
+        } else if crate::existing::inspection(&self.design.text) {
+            tr("本机检查", "Inspect locally")
         } else {
             tr("AI 生成游戏", "Generate game")
         };

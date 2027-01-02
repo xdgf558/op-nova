@@ -292,6 +292,9 @@ pub fn generate(
     prompt: &str,
     source: Option<&str>,
 ) -> Result<Value> {
+    if k == 4 && crate::existing::inspection(prompt) {
+        return Ok(json!({"local":true,"progress":crate::existing::scan::Report::inspect(&lib.0)?}));
+    }
     let project = design::brief(lib)?;
     let dimension = design::draft_dimension(lib);
     let refs = if k == 4 { Some(crate::references::list(lib)?) } else { None };

@@ -122,6 +122,7 @@ impl Nova {
                         tr("软件更新…", "Software update…")
                     },
                     tr("打开示例 · 四号地堡", "Open Bunker Four"),
+                    tr("检查与继续开发…", "Inspect and continue…"),
                     tr("开发者工具", "Developer tools"),
                 ]),
                 None,
@@ -359,7 +360,8 @@ impl Nova {
                 2 => self.start_survival(false)?,
                 3 => self.open_demo()?,
                 7 => self.open_station_demo()?,
-                8 => self.open_menu(Menu::Developer),
+                8 => self.inspect_game()?,
+                9 => self.open_menu(Menu::Developer),
                 5 => self.open_menu(Menu::Language),
                 6 => {
                     self.open_menu(Menu::Updates);
@@ -435,9 +437,10 @@ impl Nova {
             Menu::Add | Menu::Settings | Menu::Developer => 246.,
             _ => anchor.size.x.max(235.),
         };
-        let pages = options.len().div_ceil(9);
-        let start = self.offset.min(pages.saturating_sub(1) * 9);
-        let count = (options.len() - start).min(9);
+        let size = (((h - 70.) / 36.).floor() as usize).clamp(1, 10);
+        let pages = options.len().div_ceil(size);
+        let start = (self.offset / size).min(pages.saturating_sub(1)) * size;
+        let count = (options.len() - start).min(size);
         let height = 16. + count as f32 * 36. + if pages > 1 { 38. } else { 0. };
         let left = if anchor.origin.x > w * 0.66 {
             anchor.origin.x + anchor.size.x - width
@@ -472,6 +475,7 @@ impl Nova {
                         ROTATE
                     },
                     PLAY,
+                    FOLDER,
                     CLI,
                 ][i];
                 label = label.child(ico(glyph, 16., LILAC));
@@ -496,7 +500,8 @@ impl Nova {
             let mut buttons = row().h(38.).w_full().justify_between();
             for (index, glyph) in ["M14 6l-6 6 6 6", "M10 6l6 6-6 6"].iter().enumerate() {
                 if index == 1 {
-                    buttons = buttons.child(txt(format!("{} / {pages}", start / 9 + 1), 12., MUTED, 500));
+                    buttons =
+                        buttons.child(txt(format!("{} / {pages}", start / size + 1), 12., MUTED, 500));
                 }
                 buttons = buttons.child(action(
                     subtle(row().size(30.).justify_center()).child(ico(glyph, 15., INK)),
@@ -505,9 +510,9 @@ impl Nova {
                     move |s| {
                         s.menu = Some(m);
                         s.offset = if index == 0 {
-                            start.saturating_sub(9)
+                            start.saturating_sub(size)
                         } else {
-                            (start + 9).min((pages - 1) * 9)
+                            (start + size).min((pages - 1) * size)
                         };
                         Ok(())
                     },
@@ -531,8 +536,8 @@ impl Nova {
         if let Some(anchor) = self.menu_anchor {
             return self.dropdown(v, m, Rect::xywh(0., 0., w, h), anchor, options, current);
         }
-        let page = 9;
-        let start = self.offset.min(n.saturating_sub(1) / page * page);
+        let page = (((h - 155.) / 45.).floor() as usize).clamp(1, 10);
+        let start = (self.offset / page).min(n.saturating_sub(1) / page) * page;
         let pages = n.div_ceil(page);
         let count = (n - start).min(page);
         let height = 88.

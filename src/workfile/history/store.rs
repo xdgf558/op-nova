@@ -12,7 +12,7 @@ pub(super) fn directory(path: &Path, create: bool) -> Result<()> {
     ensure!(path.symlink_metadata()?.is_dir(), "Invalid local directory {}", path.display());
     Ok(())
 }
-pub(super) fn plain(path: &Path) -> Result<fs::File> {
+pub(crate) fn plain(path: &Path) -> Result<fs::File> {
     ensure!(path.symlink_metadata()?.is_file(), "Invalid source {}", path.display());
     let mut open = fs::OpenOptions::new();
     open.read(true);

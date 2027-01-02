@@ -18,6 +18,8 @@ mod composer;
 mod design_ui;
 #[path = "dispatch_ui.rs"]
 mod dispatch_ui;
+#[path = "existing_ui.rs"]
+mod existing_ui;
 #[path = "menus.rs"]
 mod menus;
 #[path = "play_ui.rs"]
@@ -777,6 +779,9 @@ impl Render for Nova {
         let (w, h) = win.viewport_size();
         if self.center.is_some() {
             return self.center_screen(&v, w, h);
+        }
+        if self.existing.is_some() {
+            return self.existing_screen(&v, w, h);
         }
         if let Some(session) = &self.session {
             return self.play_screen(&v, w, h, session);

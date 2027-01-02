@@ -8,6 +8,7 @@ pub use restore::Recovery;
 #[cfg(test)]
 pub(crate) use restore::interrupt_restore;
 mod store;
+pub(crate) use store::plain;
 #[cfg(test)]
 mod tests;
 
