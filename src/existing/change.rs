@@ -158,7 +158,8 @@ impl Request {
         );
         let mut files = Files::new();
         let mut total = 0;
-        for key in scope.choices.keys() {
+        for (key, choice) in &scope.choices {
+            super::scope::check_access(&brief, key, choice.edit)?;
             let data = base.source(key)?;
             total += data.len();
             ensure!(

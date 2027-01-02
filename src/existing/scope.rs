@@ -64,28 +64,59 @@ impl Scope {
     }
 }
 
-// Only this flow accepts file-specific "read only" modifiers. The home
-// screen must never infer consent from an imperative followed by a restriction.
-fn reference_clause(clause: &str) -> Option<&str> {
-    let clean = |c: char| {
+// Keep the same no-edit vocabulary for inspection, both sides of a
+// filename, recommendations and the last permission check before consent.
+pub(super) const NO_EDIT: &[&str] = &[
+    "不要修改",
+    "不要改",
+    "不要动",
+    "别改",
+    "别动",
+    "不改",
+    "禁止修改",
+    "不允许修改",
+    "do not modify",
+    "do not edit",
+    "do not change",
+    "don't change",
+    "don't edit",
+    "don't modify",
+    "don’t change",
+    "don’t edit",
+    "don’t modify",
+];
+fn reference_terms() -> impl Iterator<Item = &'static str> {
+    NO_EDIT.iter().copied().chain([
+        "仅作只读参考",
+        "只读参考",
+        "只读",
+        "仅供参考",
+        "参考",
+        "read-only reference",
+        "read only reference",
+        "read-only",
+        "read only",
+        "reference",
+    ])
+}
+
+fn trim_clause(clause: &str) -> &str {
+    clause.trim_end_matches([' ', '.', '!', '！']).trim_matches(|c: char| {
         c.is_whitespace()
             || matches!(
                 c,
                 ':' | '：' | '"' | '\u{60}' | '\'' | '“' | '”' | '(' | ')' | '（' | '）' | '!' | '！'
             )
-    };
-    let clause = clause.trim_end_matches([' ', '.', '!', '！']).trim_matches(clean);
-    for role in [
-        "只读参考",
-        "仅作只读参考",
-        "只读",
-        "read-only reference",
-        "read only reference",
-        "read-only",
-        "read only",
-    ] {
+    })
+}
+
+// Only continued development can distinguish an explicit reference to an
+// indexed file from a request to inspect the whole project locally.
+fn reference_clause(clause: &str) -> Option<&str> {
+    let clause = trim_clause(clause);
+    for role in reference_terms() {
         if let Some(name) = clause.strip_prefix(role).or_else(|| clause.strip_suffix(role)) {
-            let name = name.trim_matches(clean);
+            let name = trim_clause(name);
             if super::scan::allowed(name) {
                 return Some(name);
             }
@@ -258,71 +289,7 @@ impl<'a> Query<'a> {
         let leaf = path.rsplit('/').next().unwrap();
         let (folder, _) = path.rsplit_once('/').unwrap_or(("", ""));
         let name = leaf.rsplit_once('.').map_or(leaf, |(stem, _)| stem);
-        let mut exact = false;
-        let mut read = false;
-        let mut elsewhere = false;
-        // A path specified with its folder must not grant access to every
-        // other directory containing the same basename.
-        for clause in clauses(self.brief) {
-            if reference_clause(clause).is_some_and(|name| declaration_matches(name, path)) {
-                read = true;
-                exact = true;
-                continue;
-            }
-            let local = mentions(clause, path) || mentions(clause, leaf);
-            if !local && clause.contains(leaf) {
-                elsewhere = true
-            }
-            let (before, after) = [
-                "不要修改",
-                "不要改",
-                "别改",
-                "不改",
-                "只读",
-                "参考",
-                "do not change",
-                "do not modify",
-                "don't change",
-                "reference",
-                "read only",
-                "read-only",
-            ]
-            .iter()
-            .filter_map(|key| clause.split_once(key))
-            .min_by_key(|(b, _)| b.len())
-            .unwrap_or((clause, ""));
-            if local {
-                if [
-                    "不要上传",
-                    "不要发送",
-                    "排除",
-                    "不要读取",
-                    "exclude",
-                    "don't send",
-                    "do not send",
-                    "do not read",
-                ]
-                .iter()
-                .any(|k| clause.contains(k))
-                {
-                    return None;
-                }
-                exact = true;
-            }
-            if local
-                && ["只读", "仅供参考", "不允许修改", "read-only", "read only"]
-                    .iter()
-                    .any(|v| clause.trim_end_matches([' ', '.', '!', '！']).ends_with(v))
-            {
-                read = true;
-            }
-            if !after.is_empty() {
-                let direct = mentions(before, path) || mentions(before, leaf);
-                let topic =
-                    TERMS.iter().any(|g| g.iter().any(|w| hit(after, w)) && g.iter().any(|w| hit(name, w)));
-                read |= !direct && (local || topic);
-            }
-        }
+        let Intent { exact, read, elsewhere } = intent(self.brief, path)?;
         if elsewhere && !exact {
             return None;
         }
@@ -334,6 +301,85 @@ impl<'a> Query<'a> {
         Some((score, read, exact))
     }
 }
+#[derive(Default)]
+struct Intent {
+    exact: bool,
+    read: bool,
+    elsewhere: bool,
+}
+
+// None means the user explicitly excluded this file. A name mentioned in
+// another folder suppresses automatic matches, without blocking manual ones.
+fn intent(brief: &str, path: &str) -> Option<Intent> {
+    let leaf = path.rsplit('/').next().unwrap();
+    let name = leaf.rsplit_once('.').map_or(leaf, |(stem, _)| stem);
+    let mut rule = Intent::default();
+    for clause in clauses(brief) {
+        let local = mentions(clause, path) || mentions(clause, leaf);
+        if local
+            && [
+                "不要上传",
+                "不要发送",
+                "排除",
+                "不要读取",
+                "不要读",
+                "别发",
+                "exclude",
+                "don't send",
+                "do not send",
+                "do not read",
+                "don't read",
+                "do not upload",
+                "don't upload",
+                "don’t read",
+                "don’t send",
+                "don’t upload",
+            ]
+            .iter()
+            .any(|k| clause.contains(k))
+        {
+            return None;
+        }
+        if reference_clause(clause).is_some_and(|name| declaration_matches(name, path)) {
+            rule.exact = true;
+            rule.read = true;
+            continue;
+        }
+        rule.exact |= local;
+        rule.elsewhere |= !local && clause.contains(leaf);
+        if local && reference_terms().any(|v| trim_clause(clause).ends_with(v)) {
+            rule.read = true;
+        }
+        if let Some((before, after)) = reference_terms()
+            .filter_map(|key| clause.split_once(key))
+            .min_by_key(|(b, _)| b.len())
+            .filter(|(_, after)| !after.is_empty())
+        {
+            let direct = mentions(before, path) || mentions(before, leaf);
+            let topic =
+                TERMS.iter().any(|g| g.iter().any(|w| hit(after, w)) && g.iter().any(|w| hit(name, w)));
+            rule.read |= !direct && (local || topic);
+        }
+    }
+    Some(rule)
+}
+
+pub(super) fn check_access(brief: &str, path: &str, edit: bool) -> Result<()> {
+    let rule = intent(&brief.to_lowercase(), &path.to_lowercase());
+    ensure!(
+        rule.is_some(),
+        tr_format!("需求已排除 {path}，请先调整需求", "Request excludes {path}. Edit the request first.")
+    );
+    ensure!(
+        !edit || !rule.is_some_and(|r| r.read),
+        tr_format!(
+            "需求指定 {path} 只读，请先调整需求",
+            "Request marks {path} read-only. Edit the request first."
+        )
+    );
+    Ok(())
+}
+
 fn mentions(clause: &str, path: &str) -> bool {
     let boundary = |c: char| !c.is_ascii_alphanumeric() && !matches!(c, '_' | '-' | '.' | '/' | '\\');
     clause.match_indices(path).any(|(i, _)| {
@@ -523,6 +569,20 @@ pub fn recommend(base: &Base, items: &[Item], brief: &str, partial: bool) -> Res
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn restrictions_apply_on_either_side_of_a_path() {
+        for term in reference_terms() {
+            for clause in [format!("{term} play/physics.js"), format!("play/physics.js ({term}).")] {
+                let brief = format!("fix play/game.js, {clause}");
+                let q = Query::new(&brief);
+                assert!(q.rank("play/physics.js").is_some_and(|(_, read, named)| read && named), "{brief}");
+                assert!(check_access(&brief, "play/physics.js", true).is_err(), "{brief}");
+                assert!(check_access(&brief, "play/physics.js", false).is_ok(), "{brief}");
+                assert!(check_access(&brief, "play/game.js", true).is_ok(), "{brief}");
+            }
+        }
+    }
 
     #[test]
     fn explicit_folder_disambiguates_same_filename() {

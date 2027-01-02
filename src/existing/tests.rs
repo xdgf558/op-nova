@@ -20,6 +20,11 @@ fn requests_to_inspect_stay_local() {
         "Fix movement, read-only for now",
         "Fix play/game.js, read-only play/physics.js",
         "修改移动，暂时只读",
+        "Fix movement, don't edit.",
+        "Fix movement, don't edit for now",
+        "Fix play/game.js, do not edit play/physics.js, do not edit any files",
+        "先别改代码",
+        "修改移动，先不要改。",
     ] {
         assert!(inspection(s));
     }
@@ -171,6 +176,14 @@ echo '{}'
         "Fix play/game.js, play/physics.js (read only).",
         "修改 play/game.js，play/physics.js 只读参考。",
         "调整 play/game.js；只读参考：play/physics.js！",
+        "Fix play/game.js, do not edit play/physics.js",
+        "Fix play/game.js, don't edit play/physics.js",
+        "Fix play/game.js, don't modify play/physics.js",
+        "Fix play/game.js, play/physics.js (don’t change).",
+        "修改 play/game.js，play/physics.js 不要改",
+        "不要修改 play/physics.js，修改 play/game.js",
+        "调整 play/game.js，play/physics.js（不允许修改）",
+        "修改 play/game.js，play/physics.js 仅供参考。",
     ] {
         let scope = check(brief)?;
         assert_eq!(scope.paths(true), [MAIN], "{brief}");
@@ -190,6 +203,12 @@ echo '{}'
     }
     let exclude = check("调整 play/game.js，不要读取 play/physics.js")?;
     assert!(!exclude.choices.contains_key("play/physics.js"));
+    let mut override_exclusion = exclude;
+    override_exclusion.toggle("play/physics.js", false)?;
+    assert!(
+        Request::prepare(&base, &override_exclusion, "调整 play/game.js，不要读取 play/physics.js".into())
+            .is_err()
+    );
     assert!(check("只检查开发进度").is_err());
     candidates.reverse();
     let same = scope::recommend(&base, &candidates, "提高飞船的移动速度", false)?;

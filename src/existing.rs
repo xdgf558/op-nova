@@ -15,31 +15,41 @@ use winit::keyboard::{Key, NamedKey};
 
 pub fn inspection(text: &str) -> bool {
     let s = text.to_lowercase();
-    let limited = [
-        "不要修改",
-        "不要动代码",
-        "不要改代码",
-        "别改代码",
-        "do not modify",
-        "do not edit",
-        "don't change",
-        "don't edit",
-        "do not change",
-        "don't modify",
-    ]
-    .iter()
-    .any(|v| {
-        let Some((before, after)) = s.split_once(v) else { return false };
-        let scope = after.trim();
-        let change =
-            ["修复", "修改", "增加", "调整", "新增", "添加", "完善", "fix ", "change ", "add ", "update "]
-                .iter()
-                .any(|intent| before.contains(intent));
-        !change
-            || scope.is_empty()
-            || ["任何", "代码", "项目", "原件", "anything", "the project", "any files", "the code"]
+    let limited = scope::NO_EDIT.iter().any(|v| {
+        s.match_indices(v).any(|(at, _)| {
+            let before = &s[..at];
+            let after = &s[at + v.len()..];
+            let scope = after
+                .split(['，', ',', '。', '!', '！', ';', '；', '\n'])
+                .next()
+                .unwrap_or_default()
+                .trim_matches(|c: char| c.is_whitespace() || c == '.');
+            let change = [
+                "修复", "修改", "增加", "调整", "新增", "添加", "完善", "fix ", "change ", "add ",
+                "update ",
+            ]
+            .iter()
+            .any(|intent| before.contains(intent));
+            !change
+                || scope.is_empty()
+                || [
+                    "任何",
+                    "代码",
+                    "项目",
+                    "原件",
+                    "anything",
+                    "the project",
+                    "any files",
+                    "the code",
+                    "for now",
+                    "yet",
+                    "any code",
+                    "the files",
+                    "right now",
+                ]
                 .iter()
                 .any(|all| scope.starts_with(all))
+        })
     });
     limited
         || s.contains("read only")
@@ -160,6 +170,9 @@ impl Panel {
     pub fn select(&mut self, index: usize, edit: bool) -> Result<()> {
         ensure!(self.step == Step::Files && !self.busy(), "Not selecting files");
         let path = &self.report.sources.get(index).context("Source list changed")?.path;
+        if self.scope.choices.get(path).is_none_or(|c| c.edit != edit) {
+            scope::check_access(&self.brief, path, edit)?;
+        }
         self.scope.toggle(path, edit)
     }
     fn show_files(&mut self) {
