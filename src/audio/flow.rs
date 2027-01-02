@@ -201,6 +201,7 @@ pub fn generate(lib: &Library, kind: Kind, prompt: &str) -> Result<Value> {
     let mut cmd = Command::new(node);
     cmd.args(["-e", include_str!("../../scripts/flow-audio.cjs"), "--", "station-cat-flow"])
         .arg(flow)
+        .arg(std::process::id().to_string())
         .env_remove("NODE_OPTIONS")
         .env_remove("NODE_PATH");
     let input = json!({"effect":kind==Kind::Effect,"brief":prompt.trim(),"english":crate::i18n::english()});

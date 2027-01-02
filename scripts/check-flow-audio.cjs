@@ -18,12 +18,15 @@ async function routes(context, mode) {
     if (url === music && mode === 'login') {
       return route.fulfill({contentType:'text/html',body:'<script>location.replace("https://accounts.example.test/")</script>'})
     }
+    if (url === effects && ['other-tool','approve'].includes(mode)) {
+      return route.fulfill({contentType:'text/html',body:'<script>location.replace("/shared/tool/other")</script>'})
+    }
     const menu = mode === 'menu'
     const control = menu
       ? '<button onclick="document.querySelector(\'[role=menu]\').hidden=false">More</button>'
       : '<a href="#" download="audio.m4a">Download</a>'
     const body = `<!doctype html><meta charset="utf-8">
-      <form><textarea autofocus placeholder="Describe your sound"></textarea>
+      <form><textarea autofocus placeholder="${mode === 'help' ? 'Message' : url.startsWith('https://flow.google.com/') ? 'Describe your sound effect' : 'Describe your music'}"></textarea>
       <button type="button" id="send" disabled>Send</button></form>
       <div role="menu" hidden><a role="menuitem" href="#" download="out.m4a">Download</a></div>
       <script>
@@ -32,16 +35,36 @@ async function routes(context, mode) {
         let sends = 0
         const box = document.querySelector('textarea')
         box.oninput = () => send.disabled = !box.value
+        const mode = ${JSON.stringify(mode)}
+        if (mode === 'other-tool') {
+          document.querySelector('[role=menuitem]').click()
+        }
+        if (mode === 'history') {
+          const old = document.createElement('article')
+          old.dataset.prompt = ${JSON.stringify(brief)}
+          document.body.append(old)
+        }
+        if (mode === 'early') box.hidden = true
         send.onclick = () => {
           sends++
-          for (let i=0; i<${mode === 'choose' ? 2 : 1}; i++) {
+          send.form.dataset.requestId = 'current'
+          function result(done) {
             const card = document.createElement('article')
             card.dataset.prompt = box.value
+            card.dataset.requestId = 'current'
+            if (done) {
+              card.dataset.resultCount = '1'
+              card.dataset.status = 'complete'
+            }
             card.innerHTML = ${JSON.stringify('<audio controls></audio>' + control)}
             card.querySelector('audio').src = media
             if (card.querySelector('a')) card.querySelector('a').href = media
             document.body.append(card)
           }
+          if (mode === 'history') document.querySelector('article').remove()
+          result(mode !== 'delayed' && mode !== 'unknown')
+          if (mode === 'choose') result(true)
+          if (mode === 'delayed') setTimeout(() => result(true),1900)
         }
       </script>`
     return route.fulfill({contentType:'text/html',body})
@@ -51,27 +74,45 @@ async function routes(context, mode) {
 async function browserCheck(root) {
   const browser = await chromium.launch({channel:'chrome',chromiumSandbox:true,args:offline})
   try {
-    for (const mode of ['menu','choose','login','edit','effect']) {
+    for (const mode of ['menu','choose','delayed','unknown','history','login','edit','early','help','other-tool','approve','owner','effect']) {
       const dir = path.join(root,mode)
       fs.mkdirSync(dir)
       const context = await browser.newContext({acceptDownloads:true,serviceWorkers:'block'})
       await routes(context,mode)
       const page = await context.newPage()
-      const effect = mode === 'effect'
-      const pending = drive(page,{effect,brief},dir,9000)
-      if (mode === 'login' || mode === 'edit') {
+      const effect = ['effect','other-tool','approve'].includes(mode)
+      let alive = true
+      const pending = drive(page,{effect,brief},dir,9000,() => alive)
+      if (['login','edit','early','help','other-tool','owner'].includes(mode)) {
         if (mode === 'login') await page.waitForURL('https://accounts.example.test/',{timeout:5000})
-        await page.locator('textarea').waitFor({timeout:5000})
+        if (mode === 'other-tool') await page.waitForURL('**/shared/tool/other',{timeout:5000})
+        await page.locator('textarea').waitFor({state:'attached',timeout:5000})
+        if (mode === 'owner') alive = false
+        if (mode === 'early') {
+          await page.evaluate(() => { document.querySelector('textarea').hidden = false })
+          await page.locator('textarea').fill('user typed first')
+          await page.locator('textarea').fill('')
+        }
         if (mode === 'edit') await page.locator('textarea').fill('manual')
         await delay(1450)
-        assert.equal(await page.locator('textarea').inputValue(),mode === 'login' ? '' : 'manual')
+        if (mode !== 'owner') assert.equal(await page.locator('textarea').inputValue(),mode === 'edit' ? 'manual' : '')
         assert.equal(await page.evaluate(() => sends),0)
+        if (mode === 'owner') assert.equal(await pending,'closed')
         await page.close()
         assert.equal(await pending,'closed')
         assert.deepEqual(fs.readdirSync(dir),[])
+      } else if (mode === 'approve') {
+        await page.locator('#station-cat-flow-redirect').click({timeout:4000})
+        await page.locator('#station-cat-flow-note').waitFor({timeout:4000})
+        assert.equal(await page.locator('textarea').inputValue(),'')
+        assert.equal(await page.evaluate(() => sends),0)
+        await page.evaluate(() => {document.querySelector('[role=menu]').hidden = false})
+        await page.locator('[role=menuitem]').click()
+        assert.equal(await pending,'m4a')
+        assert.ok(fs.readFileSync(path.join(dir,'result.m4a')).equals(pulse))
       } else {
-        if (mode === 'choose') {
-          await page.locator('article').nth(1).waitFor({timeout:5000})
+        if (['choose','delayed','unknown','history'].includes(mode)) {
+          await page.locator('article a').nth(['choose','delayed'].includes(mode) ? 1 : 0).waitFor({timeout:5000})
           await delay(1450)
           assert.deepEqual(fs.readdirSync(dir),[])
           await page.locator('article a').last().click()
