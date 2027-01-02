@@ -184,6 +184,7 @@ impl Nova {
         self.select_all = false;
         self.typing = self.guidelines.as_ref().is_some_and(Editor::typing)
             || (self.guidelines.is_none()
+                && self.preferences.is_none()
                 && self
                     .existing
                     .as_ref()

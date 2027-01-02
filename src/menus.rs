@@ -117,7 +117,7 @@ impl Nova {
                     tr("回到设计实验室", "Return to Design Lab"),
                     "Language / 语言",
                     if crate::update::manual_only() {
-                        tr("关于 Station Cat…", "About Station Cat…")
+                        tr("版本与更新说明…", "Version & release notes…")
                     } else {
                         tr("软件更新…", "Software update…")
                     },
@@ -221,7 +221,7 @@ impl Nova {
             ),
         }
     }
-    fn choose_option(&mut self, m: Menu, i: usize) -> Result<()> {
+    pub(super) fn choose_option(&mut self, m: Menu, i: usize) -> Result<()> {
         let exe = std::env::current_exe()?;
         let show = |p: &std::path::Path| crate::platform::open(p);
         let cmd = crate::platform::command(&exe, &self.lib.0);
@@ -366,6 +366,10 @@ impl Nova {
                 9 => self.open_menu(Menu::Developer),
                 10 => self.open_rules()?,
                 5 => self.open_menu(Menu::Language),
+                6 if crate::update::manual_only() => {
+                    self.show_preferences()?;
+                    self.preferences = Some(crate::studio::Preferences::Releases);
+                }
                 6 => {
                     self.open_menu(Menu::Updates);
                     self.updater.check();

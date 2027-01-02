@@ -26,6 +26,8 @@ mod guidelines_ui;
 mod menus;
 #[path = "play_ui.rs"]
 mod play_ui;
+#[path = "settings_ui.rs"]
+mod settings_ui;
 use dispatch_ui::{ROUTE, settings_button};
 #[path = "preview.rs"]
 mod preview;
@@ -317,7 +319,10 @@ impl Nova {
         ));
         let header =
             pos(0., 0., w, height).bg(title_tint()).items_center().child(heading.absolute().left(left));
-        let mut end = row().gap(if wide { 10. } else { 4. }).child(settings_button(v, false));
+        let mut end = row()
+            .gap(if wide { 10. } else { 4. })
+            .child(settings_button(v, false))
+            .child(settings_ui::gear(v));
         if w < 1000. && self.mode == 0 {
             return header.child(end.absolute().right(12.).child(run_button(v, "run-game")));
         }
@@ -530,7 +535,7 @@ impl Nova {
                     .items_center()
                     .justify_between()
                     .child(title(tr("素材属性", "Inspector")))
-                    .child(menu(ico_btn(SLIDERS), v, "settings", Menu::Settings)),
+                    .child(action(ico_btn(SLIDERS), v, "settings", Nova::show_preferences)),
             )
             .child(
                 pos(18., 60., width, 69.)
@@ -781,6 +786,9 @@ impl Render for Nova {
         let (w, h) = win.viewport_size();
         if self.guidelines.is_some() {
             return self.rules_screen(&v, w, h);
+        }
+        if self.preferences.is_some() {
+            return self.preferences_screen(&v, w, h);
         }
         if self.center.is_some() {
             return self.center_screen(&v, w, h);

@@ -251,12 +251,17 @@ impl Nova {
             .justify_between()
             .child(studio_brand(!compact_mode))
             .when(!p.busy() && matches!(p.step, Step::Overview | Step::Brief), |d| {
-                d.child(guidelines_ui::button_rules(v, compact_mode))
+                d.child(
+                    row()
+                        .gap(3.)
+                        .child(guidelines_ui::button_rules(v, compact_mode))
+                        .child(settings_ui::gear(v)),
+                )
             })
             .child(row().child(ico(FOLDER, 16., LILAC)).child(txt(
                 compact(
                     &project,
-                    (w - self.title_inset - if compact_mode { 205. } else { 415. }).min(550.),
+                    (w - self.title_inset - if compact_mode { 236. } else { 450. }).min(550.),
                 ),
                 14.,
                 INK,

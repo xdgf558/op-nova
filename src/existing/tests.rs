@@ -366,6 +366,8 @@ echo '{}'
                 let ids: &[&str] = match step {
                     "rules" | "no-rules" => &["rules-back", "rules-prev", "rules-next", "rules-add"],
                     "edit-rule" => &["rules-back", "rules-save"],
+                    "preferences" | "prefs-tools" => &["prefs-back", "prefs-notes"],
+                    "releases" => &["prefs-back"],
                     _ => &["existing-back", "existing-prev-page", "existing-next-page", "existing-next"],
                 };
                 for &id in ids {
@@ -405,6 +407,33 @@ echo '{}'
     click(&mut host, "existing-next")?;
     snap(&mut host, "brief")?;
     let original_brief = host.read_entity(&v, |s| s.existing.as_ref().unwrap().brief.clone());
+    let indexed = |host: &mut WgpuWindowHost, tag: &'static str, i: usize| -> Result<()> {
+        let _ = host.render_offscreen_rgba8()?;
+        let r = host.window().element_bounds(&(tag, i).into()).unwrap();
+        assert!(host.click(r.origin + r.size * 0.5));
+        Ok(())
+    };
+    click(&mut host, "studio-settings")?;
+    snap(&mut host, "preferences")?;
+    indexed(&mut host, "prefs-language", 1)?;
+    assert_eq!(i18n::current(), Language::Chinese);
+    indexed(&mut host, "prefs-language", 2)?;
+    assert_eq!(i18n::current(), Language::English);
+    indexed(&mut host, "prefs-tab", 1)?;
+    snap(&mut host, "prefs-tools")?;
+    indexed(&mut host, "prefs-local", 1)?;
+    assert!(host.read_entity(&v, |s| !s.alert && !s.status.is_empty()));
+    assert!(!root.join("tools.json").exists());
+    click(&mut host, "prefs-notes")?;
+    snap(&mut host, "releases")?;
+    host.update_entity(&v, |s, cx| {
+        s.type_str("never type behind settings");
+        crate::desktop::key(s, &Key::Named(NamedKey::Escape), None, ModifiersState::empty())?;
+        assert!(s.preferences.is_none() && s.typing);
+        assert_eq!(s.existing_panel()?.brief, original_brief);
+        cx.notify();
+        Ok::<_, anyhow::Error>(())
+    })?;
     click(&mut host, "studio-rules")?;
     snap(&mut host, "no-rules")?;
     click(&mut host, "rules-add")?;

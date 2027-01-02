@@ -35,7 +35,15 @@ pub enum Menu {
     Developer,
     Package,
 }
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Preferences {
+    General,
+    Tools,
+    Releases,
+}
+
 pub struct Nova {
+    pub preferences: Option<Preferences>,
     pub guidelines: Option<crate::guidelines::Editor>,
     pub existing: Option<crate::existing::Panel>,
     pub external_game: bool,
@@ -120,6 +128,7 @@ impl Nova {
     }
     fn shell(lib: Library, player_only: bool) -> Result<Self> {
         Ok(Self {
+            preferences: None,
             guidelines: None,
             existing: None,
             external_game: false,
@@ -578,6 +587,9 @@ impl Nova {
         if self.guidelines.is_some() {
             let result = self.rules_input(input, false);
             return self.report(result);
+        }
+        if self.preferences.is_some() {
+            return;
         }
         if self.center.is_some() {
             return self.center_type(input);

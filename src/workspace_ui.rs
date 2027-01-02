@@ -212,7 +212,7 @@ impl Nova {
         let inset = self.title_inset;
         let meta = self.design.active.as_ref().map(|a| &a.meta);
         let name = meta.map_or(crate::STUDIO_NAME, |m| m.name.as_str());
-        let width = if tiny { (w - inset - 191.).clamp(95., 190.) } else { (w * 0.25).min(285.) };
+        let width = if tiny { (w - inset - 228.).clamp(78., 190.) } else { (w * 0.25).min(285.) };
         let mut left = row().gap(10.);
         if w >= 640. {
             left = left
@@ -255,6 +255,7 @@ impl Nova {
             ));
         }
         right = right
+            .child(settings_ui::gear(v))
             .child(action(ico_btn(ROTATE), v, "ws-refresh", Nova::show_workspace))
             .child(run_button(v, "run-game"))
             .child(action(

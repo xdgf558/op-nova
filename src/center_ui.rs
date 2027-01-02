@@ -188,14 +188,12 @@ impl Nova {
             .child(studio_brand(w > 540.))
             .child(
                 row()
-                    .gap(12.)
+                    .gap(if w < 539. { 4. } else { 12. })
+                    .child(settings_ui::gear(v))
                     .child(action(
-                        subtle(row().h(34.).px(8.)).child(ico(GLOBE, 16., MUTED)).child(txt(
-                            tr("English", "中文"),
-                            13.,
-                            INK,
-                            530,
-                        )),
+                        subtle(row().h(34.).px(8.))
+                            .child(ico(GLOBE, 16., MUTED))
+                            .when(w >= 470., |d| d.child(txt(tr("English", "中文"), 13., INK, 530))),
                         v,
                         "center-language",
                         |s| {

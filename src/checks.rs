@@ -65,6 +65,25 @@ fn interactive_workspace() -> Result<()> {
         Ok(())
     };
     snap(&mut host, "home")?;
+    click(&mut host, "studio-settings".into())?;
+    snap(&mut host, "studio-general")?;
+    click(&mut host, ("prefs-action", 0).into())?;
+    assert!(host.read_entity(&view, |s| s.guidelines.is_some()));
+    click(&mut host, "rules-back".into())?;
+    click(&mut host, ("prefs-tab", 1).into())?;
+    snap(&mut host, "studio-tools")?;
+    click(&mut host, ("prefs-tool", 0).into())?;
+    assert!(host.read_entity(&view, |s| s.preferences.is_none() && s.panel.open && s.panel.tab == 0));
+    click(&mut host, "routing-close".into())?;
+    click(&mut host, "settings".into())?;
+    click(&mut host, "prefs-notes".into())?;
+    snap(&mut host, "studio-notes")?;
+    assert!(host.read_entity(&view, |s| s.preferences == Some(crate::studio::Preferences::Releases)));
+    click(&mut host, "prefs-back".into())?;
+    click(&mut host, "project".into())?;
+    click(&mut host, ("option", 6).into())?;
+    assert!(host.read_entity(&view, |s| s.preferences == Some(crate::studio::Preferences::Releases)));
+    click(&mut host, "prefs-back".into())?;
     click(&mut host, "project".into())?;
     click(&mut host, ("page", 1).into())?;
     snap(&mut host, "project-more")?;
