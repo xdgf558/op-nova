@@ -95,7 +95,7 @@ def check_planning(root):
     project = root / "project"
     log = root / "calls"
     cache = root / "Codex.login"
-    env = dict(os.environ, OP_NOVA_HOME=str(root), HOME=str(root))
+    env = dict(os.environ, OP_NOVA_HOME=str(root), HOME=str(root), CODEX_HOME=str(root/"cli"))
     # Shadow every built-in, including fallback tools installed on the host.
     for name in ("codex", "agy", "claude", "opencode", "grok", "dsh"):
         exe = home / name
@@ -117,9 +117,11 @@ case "$tool $1" in
     echo 'Logged in' >&2; exit 0 ;;
   'codex exec')
     cat >/dev/null
+    if [ "$CASE" = rejected ]; then echo 'ERROR: {"code":"model_not_found","message":"private prompt"}' >&2; exit 1; fi
     if [ "$CASE" = fail ]; then exit 1; fi
     printf '%s\n' "$@" > "$OP_NOVA_HOME/exec-args" ;;
-  'agy --mode') test "$2" = plan ;;
+  'agy --mode') test "$2" = plan
+    if [ "$CASE" = rejected ]; then echo 'command permission was auto-denied' >&2; exit 0; fi ;;
   *) exit 2 ;;
 esac
 echo '{"title":"Test","pitch":"Play","tasks":[{"name":"Sky","kind":"image","brief":"Sunset"}]}'
@@ -165,6 +167,27 @@ echo '{"title":"Test","pitch":"Play","tasks":[{"name":"Sky","kind":"image","brie
     shutil.copyfile(Path(__file__).resolve().parents[1]/"assets/nova-mark-64.png", refs/"1/0.jpg")
     assert call("game", op="plan")["provider"] == "Codex"
     assert "--image" in (root / "exec-args").read_text().splitlines()
+    config = root / "cli"
+    config.mkdir()
+    settings = 'model = "current-model"\nmodel_reasoning_effort = "max"\n[profiles.test]\nmodel = "different"\n'
+    (config/"config.toml").write_text(settings)
+    (config/"models_cache.json").write_text(json.dumps(dict(models=[dict(slug="current-model",visibility="list")])))
+    assert call("game", op="plan")["model"] == "current-model"
+    args = (root/"exec-args").read_text().splitlines()
+    assert args[args.index("--model")+1] == "current-model" and "--ignore-user-config" in args
+    assert "max" not in args and (config/"config.toml").read_text() == settings
+    (config/"models_cache.json").write_text('{"models":[]}')
+    assert call("game",op="plan")["model"] == ""
+    assert "--model" not in (root/"exec-args").read_text().splitlines()
+    shutil.rmtree(refs)
+    call("schedule",op="configure",retry=True,kind="plan",
+         rule=dict(auto=False,priority=[dict(provider="Codex",model="user-choice"),dict(provider="Antigravity")]))
+    assert call("game",op="plan")["model"] == "user-choice"
+    result = subprocess.run([binary,"--project",project,"game",'{"op":"plan"}'],
+                            env=dict(env,CASE="rejected"),text=True,capture_output=True,timeout=15)
+    assert result.returncode and "private prompt" not in result.stderr
+    assert "不支持此模型" in result.stderr or "Model unavailable" in result.stderr, result.stderr
+    assert "命令权限" in result.stderr or "command permission" in result.stderr, result.stderr
     print("OK: Codex status, cache recovery, Antigravity fallback, explicit rules and image references")
 
 

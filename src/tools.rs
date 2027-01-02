@@ -81,7 +81,7 @@ pub fn models(name: &str, k: usize) -> Vec<String> {
     let mut names = vec![String::new()];
     match name {
         "Codex" | crate::blender::NAME => {
-            if let Ok(raw) = fs::read(home().join(".codex/models_cache.json"))
+            if let Ok(raw) = fs::read(crate::codex::config_dir().join("models_cache.json"))
                 && let Ok(v) = serde_json::from_slice::<Value>(&raw)
                 && let Some(items) = v["models"].as_array()
             {
@@ -162,8 +162,25 @@ pub fn find_bin(name: &str) -> PathBuf {
             continue;
         }
         if dir.join(name).is_file() {
+            #[cfg(target_os = "macos")]
+            if name == "codex"
+                && dir == home().join(".local/bin")
+                && dir
+                    .join(name)
+                    .canonicalize()
+                    .is_ok_and(|p| p.starts_with(home().join(".codex/packages/standalone")))
+                && let Some(cli) = crate::codex::desktop_cli()
+            {
+                return cli;
+            }
             return dir.join(name);
         }
+    }
+    #[cfg(target_os = "macos")]
+    if name == "codex"
+        && let Some(cli) = crate::codex::desktop_cli()
+    {
+        return cli;
     }
     PathBuf::from(name)
 }
@@ -454,20 +471,7 @@ pub fn execute(
     let mut mcp = None;
     let cmd = match provider.as_str() {
         "Codex" | crate::blender::NAME => {
-            let mut c = Command::new(find_bin("codex"));
-            c.args([
-                "exec",
-                "--ignore-user-config",
-                "--skip-git-repo-check",
-                "--ephemeral",
-                "--color",
-                "never",
-                "--sandbox",
-                if k == 1 { "workspace-write" } else { "read-only" },
-            ]);
-            if !model.is_empty() {
-                c.args(["--model", model]);
-            }
+            let mut c = crate::codex::command(model, k == 1);
             if let Some(p) = &reference {
                 c.arg("--image").arg(p);
             }
@@ -495,6 +499,9 @@ pub fn execute(
                 tr("此通道只接受文字或 OP 部件", "This tool accepts only text or OP parts")
             );
             let mut c = Command::new(find_bin("agy"));
+            if planning {
+                brief.insert_str(0, "Reply directly using only the provided game brief. No tools, commands, file access or external research. ");
+            }
             c.args(["--mode", "plan", "--sandbox", "--print-timeout", "285s"]);
             if !model.is_empty() {
                 c.args(["--model", model]);
@@ -570,7 +577,8 @@ pub fn execute(
             .context(tr("ACP 尚未启用", "ACP is disabled"))?;
         crate::acp::call(&spec, model, &brief, false)?
     } else {
-        invoke(cmd, &folder, stdin, mcp, None, k == 1 || planning)?
+        let result = invoke(cmd, &folder, stdin, mcp, None, k == 1 || planning);
+        crate::codex::diagnose(provider, &folder, result)?
     };
     if provider == "OpenCode" {
         let mut parts = String::new();

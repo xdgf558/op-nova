@@ -22,6 +22,7 @@ winit = "0.30"
 taffy = "0.5"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }
+toml_edit = { version = "0.25", default-features = false, features = ["parse"] }
 anyhow = "1"
 rquickjs = "0.15.0"
 rodio = { version = "=0.21.1", default-features = false, features = ["playback", "wav", "mp3", "vorbis", "mp4"] }

@@ -10,6 +10,7 @@ mod backdrop;
 mod battle;
 mod blender;
 mod center;
+mod codex;
 mod demo;
 mod design;
 mod desktop;
