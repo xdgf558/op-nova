@@ -1,5 +1,7 @@
 //! Attach to an existing game without adopting, executing or rewriting it.
 mod change;
+pub mod scope;
+use scope::Scope;
 pub mod scan;
 #[cfg(test)]
 mod tests;
@@ -7,7 +9,8 @@ use crate::{i18n::tr, library::Library, platform, studio::Nova, workfile};
 use anyhow::{Context, Result, ensure};
 use change::{Base, Proposal, Request};
 use scan::Report;
-use std::{collections::BTreeSet, path::Path, sync::mpsc};
+use std::{path::Path, sync::mpsc};
+use winit::keyboard::ModifiersState;
 use winit::keyboard::{Key, NamedKey};
 
 pub fn inspection(text: &str) -> bool {
@@ -38,7 +41,15 @@ pub fn inspection(text: &str) -> bool {
                 .iter()
                 .any(|all| scope.starts_with(all))
     });
+    let scoped_read = s
+        .split([',', '，', ';', '；', '\n'])
+        .skip(1)
+        .any(|part| part.contains("read-only") || part.contains("read only"))
+        && ["fix ", "change ", "update ", "implement ", "modify ", "edit "]
+            .iter()
+            .any(|intent| s.trim_start().starts_with(intent));
     limited
+        || (!scoped_read && (s.contains("read only") || s.contains("read-only")))
         || [
             "先不要开工",
             "先别开工",
@@ -51,8 +62,6 @@ pub fn inspection(text: &str) -> bool {
             "只分析",
             "只评估",
             "不做修改",
-            "read only",
-            "read-only",
             "no changes",
         ]
         .iter()
@@ -101,6 +110,7 @@ pub fn editor(path: &Path, seed: bool) -> Result<Library> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Step {
     Overview,
+    Brief,
     Files,
     Consent,
     Review,
@@ -109,6 +119,7 @@ pub enum Step {
 }
 enum Completion {
     Scan(Report),
+    Suggested(Scope),
     Review(Proposal),
 }
 pub struct Panel {
@@ -118,7 +129,11 @@ pub struct Panel {
     pub page: usize,
     pub pages: usize,
     pub filter: String,
-    pub selected: BTreeSet<String>,
+    pub scope: Scope,
+    pub brief: String,
+    pub caret: usize,
+    pub follow_caret: bool,
+    pub file_order: Vec<usize>,
     pub request: Option<Request>,
     pub proposal: Option<Proposal>,
     pending: Option<mpsc::Receiver<Result<Completion>>>,
@@ -147,21 +162,61 @@ impl Panel {
     pub fn matches(&self, path: &str) -> bool {
         self.filter.is_empty() || path.to_lowercase().contains(&self.filter)
     }
-    pub fn select(&mut self, index: usize) -> Result<()> {
-        ensure!(self.step == Step::Files, "Not selecting files");
+    pub fn select(&mut self, index: usize, edit: bool) -> Result<()> {
+        ensure!(self.step == Step::Files && !self.busy(), "Not selecting files");
         let path = &self.report.sources.get(index).context("Source list changed")?.path;
-        if !self.selected.remove(path) {
-            ensure!(self.selected.len() < 8, tr("每次最多选择 8 份文件", "Select up to 8 files"));
-            self.selected.insert(path.clone());
+        self.scope.toggle(path, edit)
+    }
+    fn show_files(&mut self) {
+        self.request = None;
+        self.filter.clear();
+        self.file_order = (0..self.report.sources.len()).collect();
+        self.file_order.sort_by_key(|i| !self.scope.choices.contains_key(&self.report.sources[*i].path));
+        self.go(Step::Files)
+    }
+    fn set_brief(&mut self, value: &str, all: bool, backspace: bool) -> Result<()> {
+        ensure!(self.step == Step::Brief && !self.busy(), "Not editing the request");
+        let mut text = if all { String::new() } else { self.brief.clone() };
+        let mut at = if all { 0 } else { self.caret };
+        if backspace && at > 0 {
+            at = text[..at].char_indices().next_back().unwrap().0;
+            text.remove(at);
         }
+        let value = value.replace("\r\n", "\n").replace('\r', "\n").replace('\t', " ");
+        ensure!(!value.chars().any(|c| c != '\n' && c.is_control()), "Invalid text");
+        text.insert_str(at, &value);
+        ensure!(
+            text.chars().count() <= 1500,
+            tr("需求最多 1500 字", "Limit the request to 1,500 characters")
+        );
+        self.caret = at + value.len();
+        self.follow_caret = true;
+        self.brief = text;
+        self.scope = Scope::default();
         Ok(())
     }
-    pub fn prepare(&mut self, brief: String) -> Result<()> {
-        if inspection(&brief) {
+    fn start(&mut self, automatic: bool) -> Result<()> {
+        ensure!(self.step == Step::Brief && !self.busy(), "No active request");
+        ensure!(!self.brief.trim().is_empty(), tr("请先填写需求", "Describe the change first"));
+        if inspection(&self.brief) {
+            self.scope = Scope::default();
             self.go(Step::Overview);
             return Ok(());
         }
-        self.request = Some(Request::prepare(&self.base, &self.selected, brief)?);
+        if !automatic {
+            self.show_files();
+            return Ok(());
+        }
+        let base = self.base.clone();
+        let items = self.report.sources.clone();
+        let partial = self.report.partial;
+        let brief = self.brief.clone();
+        self.worker(move || scope::recommend(&base, &items, &brief, partial).map(Completion::Suggested));
+        Ok(())
+    }
+    fn prepare(&mut self) -> Result<()> {
+        ensure!(self.step == Step::Files && !self.busy(), "No active file selection");
+        self.request = Some(Request::prepare(&self.base, &self.scope, self.brief.clone())?);
         self.go(Step::Consent);
         Ok(())
     }
@@ -177,6 +232,19 @@ impl Panel {
             Completion::Scan(report) => {
                 self.summary = report.summary();
                 self.report = report;
+            }
+            Completion::Suggested(scope) => {
+                self.base.check()?;
+                self.scope = scope;
+                self.show_files();
+                ensure!(
+                    self.scope.can_edit(),
+                    tr(
+                        "未找到明确目标，请修改需求或手动选择文件",
+                        "No clear match. Edit the request or choose files."
+                    )
+                );
+                self.prepare()?;
             }
             Completion::Review(proposal) => {
                 self.base.check()?;
@@ -199,7 +267,11 @@ impl Nova {
             page: 0,
             pages: 1,
             filter: String::new(),
-            selected: BTreeSet::new(),
+            scope: Scope::default(),
+            brief: String::new(),
+            caret: 0,
+            follow_caret: true,
+            file_order: vec![],
             request: None,
             proposal: None,
             pending: None,
@@ -234,15 +306,15 @@ impl Nova {
         match p.step {
             Step::Overview if p.external => return self.show_center(true),
             Step::Overview => self.existing = None,
-            Step::Files => p.go(Step::Overview),
-            Step::Consent => {
+            Step::Brief => p.go(Step::Overview),
+            Step::Files | Step::Consent => {
                 p.request = None;
-                p.go(Step::Files)
+                p.go(Step::Brief);
+                p.follow_caret = true;
             }
             Step::Review => {
-                p.request = None;
                 p.proposal = None;
-                p.go(Step::Files)
+                p.show_files()
             }
             Step::Confirm => p.go(Step::Review),
             Step::Applied => self.inspect_game()?,
@@ -262,6 +334,16 @@ impl Nova {
         let lib = Library::existing(&path, &id, Some(&meta.project_id))?;
         self.switch_project(lib)
     }
+    pub fn adjust_scope(&mut self) -> Result<()> {
+        self.status.clear();
+        let p = self.existing_panel()?;
+        match p.step {
+            Step::Brief => p.start(false)?,
+            Step::Consent => p.show_files(),
+            _ => (),
+        }
+        Ok(())
+    }
     pub fn existing_filter(&mut self) -> Result<()> {
         let p = self.existing_panel()?;
         if !p.filter.is_empty() {
@@ -279,16 +361,9 @@ impl Nova {
         let p = self.existing_panel()?;
         p.base.check()?;
         match p.step {
-            Step::Overview => p.go(Step::Files),
-            Step::Files => {
-                ensure!(!p.selected.is_empty(), tr("先选择要修改的文件", "Choose files to edit"));
-                if let Some(brief) = platform::ask(tr(
-                    "填写开发需求，下一步核对文件后再发送",
-                    "Describe a change. Review the files before sending.",
-                ))? {
-                    p.prepare(brief)?;
-                }
-            }
+            Step::Overview => p.go(Step::Brief),
+            Step::Brief => p.start(true)?,
+            Step::Files => p.prepare()?,
             Step::Consent => {
                 ensure!(p.page + 1 == p.pages, tr("请先核对剩余内容", "Review the remaining pages first"));
                 let req = p.request.as_ref().context("Missing request")?.clone();
@@ -316,9 +391,65 @@ impl Nova {
         }
         Ok(())
     }
-    pub fn existing_key(&mut self, key: &Key) -> Result<()> {
+    pub fn existing_input(&mut self, value: &str, backspace: bool) -> Result<()> {
+        let all = self.select_all;
+        let p = self.existing_panel()?;
+        if p.step == Step::Brief {
+            p.set_brief(value, all, backspace)?;
+            self.status.clear();
+            self.select_all = false;
+        }
+        Ok(())
+    }
+    pub fn existing_key(&mut self, key: &Key, text: Option<&str>, mods: ModifiersState) -> Result<()> {
+        if self.existing.as_ref().is_none_or(|p| p.busy()) {
+            return Ok(());
+        }
+        if !self.composing.is_empty() {
+            return Ok(());
+        }
+        if *key == Key::Named(NamedKey::Escape) {
+            self.select_all = false;
+            return self.existing_back();
+        }
+        let shortcut = mods.super_key() || mods.control_key();
+        if self.existing_panel()?.step == Step::Brief {
+            match key {
+                Key::Named(NamedKey::Enter) if shortcut => self.existing_next()?,
+                Key::Named(NamedKey::Enter) => self.existing_input("\n", false)?,
+                Key::Named(NamedKey::Backspace) => self.existing_input("", true)?,
+                Key::Named(NamedKey::ArrowLeft | NamedKey::ArrowRight | NamedKey::Home | NamedKey::End) => {
+                    let p = self.existing_panel()?;
+                    p.caret = match key {
+                        Key::Named(NamedKey::ArrowLeft) => {
+                            p.brief[..p.caret].char_indices().next_back().map_or(0, |v| v.0)
+                        }
+                        Key::Named(NamedKey::ArrowRight) => {
+                            p.caret + p.brief[p.caret..].chars().next().map_or(0, char::len_utf8)
+                        }
+                        Key::Named(NamedKey::Home) => 0,
+                        _ => p.brief.len(),
+                    };
+                    p.follow_caret = true;
+                    self.select_all = false;
+                }
+                Key::Named(NamedKey::PageUp) => self.existing_panel()?.next_page(-1),
+                Key::Named(NamedKey::PageDown) => self.existing_panel()?.next_page(1),
+                Key::Character(k) if shortcut && k.eq_ignore_ascii_case("a") => self.select_all = true,
+                Key::Character(k) if shortcut && k.eq_ignore_ascii_case("c") => {
+                    crate::tools::copy(&self.existing_panel()?.brief)?
+                }
+                Key::Character(k) if shortcut && k.eq_ignore_ascii_case("v") => {
+                    self.existing_input(&platform::paste()?, false)?
+                }
+                _ if !shortcut && text.is_some_and(|s| !s.is_empty()) => {
+                    self.existing_input(text.unwrap(), false)?
+                }
+                _ => (),
+            }
+            return Ok(());
+        }
         match key {
-            Key::Named(NamedKey::Escape) => self.existing_back()?,
             Key::Named(NamedKey::ArrowLeft | NamedKey::PageUp) => self.existing_panel()?.next_page(-1),
             Key::Named(NamedKey::ArrowRight | NamedKey::PageDown) => self.existing_panel()?.next_page(1),
             _ => (),
