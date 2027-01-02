@@ -24,6 +24,20 @@ pub(super) fn button_rules(v: &Entity<Nova>, compact: bool) -> Div {
     )
 }
 
+pub(super) fn preview_button(v: &Entity<Nova>, kind: usize) -> Div {
+    action(
+        subtle(row().w(80.).h(30.).gap(4.).justify_center()).child(ico(BOOK, 15., LILAC)).child(txt(
+            tr("本次要求", "Rules"),
+            12.,
+            LILAC,
+            580,
+        )),
+        v,
+        "preview-rules",
+        move |s| s.preview_rules(kind),
+    )
+}
+
 pub(super) struct Frame {
     pub root: Div,
     pub card: Div,
@@ -147,34 +161,42 @@ impl Nova {
             Mode::Add => format!("{}  ·  {:02}", tr("新增要求", "New rule"), p.rules.len() + 1),
             Mode::Edit(i) => format!("{}  ·  {:02}", tr("编辑要求", "Edit rule"), i + 1),
             Mode::Delete(i) => format!("{}  ·  {:02}", tr("删除要求？", "Delete rule?"), i + 1),
+            Mode::Review(_) if p.rules.is_empty() => tr("本次要求", "Task rules").to_owned(),
             Mode::Review(i) => {
-                format!("{}  ·  {} / {}", tr("核对总要求", "Review rules"), i + 1, p.rules.len())
+                format!("{}  ·  {} / {}", tr("本次要求", "Task rules"), i + 1, p.rules.len())
             }
         };
+        let summary;
         let sub = if delete {
             tr("所有项目都会移除这条要求", "Removes this rule for all projects.")
         } else if review {
-            tr("以下为将发送给 Codex 的原文，仅供核对。", "Exact text for Codex. Read only.")
+            let (total, chars) = p.review_counts;
+            let count = p.rules.len();
+            summary = tr_format!(
+                "本次选中 {count} / {total} 条已启用要求，共 {chars} 字",
+                "Selected {count} of {total} enabled rules · {chars} chars"
+            );
+            &summary
         } else if p.saved {
-            tr("上一条已保存并启用，可继续填写或返回列表。", "Saved and enabled. Add another or go back.")
-        } else if p.mode == Mode::Add {
+            tr("上一条已保存，将按任务自动匹配。", "Saved. The rule will match tasks automatically.")
+        } else if list {
             if w < 650. {
                 tr(
-                    "所有项目共用，保存后启用并随任务发给模型。",
-                    "Saved rules go to models for all projects.",
+                    "点「按需」可切换为始终带上。停用后不发送。",
+                    "Switch Auto to Always. Disabled rules stay local.",
                 )
             } else {
                 tr(
-                    "每次保存为一条独立要求，自动启用并对所有项目生效。请勿填写敏感信息。",
-                    "Each save enables a separate rule for model tasks across all projects. Keep private information out.",
+                    "按需匹配当前任务。点击「按需」可改为始终带上，停用的要求不会发送。",
+                    "Auto matches each task. Click Auto to include a rule every time. Disabled rules stay local.",
                 )
             }
         } else if w < 650. {
-            tr("所有项目共用，启用后会随任务发给模型", "All projects share enabled rules with models.")
+            tr("首行写主题，方便匹配。请勿填写敏感信息。", "Start with a topic. Keep private details out.")
         } else {
             tr(
-                "所有项目共用。已启用的要求会先于任务发给模型，请勿填写敏感信息。",
-                "Enabled rules go to the model before each task in all projects. Keep private information out.",
+                "所有项目共用。首行可写主题，如「3D 建模要求」。选中的要求会发给模型，请勿填写敏感信息。",
+                "Start with a topic like “3D modeling”. Matching rules go to the model across projects. Keep secrets out.",
             )
         };
         let mut f = Frame::new((w, h), self.title_inset, &title, sub, &badge, &self.status);
@@ -192,8 +214,33 @@ impl Nova {
             "rules-back",
             Nova::rules_back,
         ));
+        if review && p.rules.is_empty() {
+            let empty = v_flex()
+                .gap(9.)
+                .items_center()
+                .child(ico(BOOK, 24., LILAC))
+                .child(txt(tr("本次不会附加设计要求", "No design rules for this task"), 15., INK, 600))
+                .child(txt(
+                    tr(
+                        "可在设计总要求中将通用项设为始终带上",
+                        "Mark shared rules as Always in Design rules.",
+                    ),
+                    12.,
+                    MUTED,
+                    450,
+                ));
+            f.card = f.card.child(
+                pos(f.pad, f.start, width, f.height)
+                    .bg(c(BG))
+                    .rounded(14.)
+                    .items_center()
+                    .justify_center()
+                    .child(empty),
+            );
+            return f.finish(footer);
+        }
         if list {
-            let summary_width = width - if f.small { 26. } else { 286. };
+            let summary_width = width - if f.small { 26. } else { 360. };
             let previews: Vec<_> = p.rules.iter().map(|r| preview(&r.text, summary_width)).collect();
             let heights: Vec<_> = previews
                 .iter()
@@ -213,12 +260,7 @@ impl Nova {
                 let mut empty = v_flex().gap(9.).items_center();
                 empty = empty
                     .child(ico(BOOK, 24., LILAC))
-                    .child(txt(
-                        tr("为所有游戏保存通用的设计要求", "Set rules for all your games"),
-                        15.,
-                        INK,
-                        600,
-                    ))
+                    .child(txt(tr("为所有游戏保存设计要求", "Set rules for all your games"), 15., INK, 600))
                     .child(txt(
                         tr("例如，长列表分页，操作按钮始终可见", "For example, keep controls visible."),
                         12.,
@@ -239,7 +281,7 @@ impl Nova {
                 let color = if rule.enabled { MINT } else { MUTED };
                 let num = txt(format!("{:02}", i + 1), 13., LILAC, 640);
                 let toggle = action(
-                    chip(84., 30., if rule.enabled { 0x1b3a39 } else { FIELD }).child(txt(
+                    chip(71., 30., if rule.enabled { 0x1b3a39 } else { FIELD }).child(txt(
                         if rule.enabled { tr("已启用", "Enabled") } else { tr("已停用", "Disabled") },
                         12.,
                         color,
@@ -249,11 +291,23 @@ impl Nova {
                     ("rule-toggle", i),
                     move |s| s.rules_toggle(i),
                 );
+                let policy = action(
+                    chip(78., 30., if rule.always { ACTIVE } else { FIELD }).child(txt(
+                        if rule.always { tr("始终带上", "Always") } else { tr("按需", "Auto") },
+                        12.,
+                        if rule.enabled { LILAC } else { MUTED },
+                        560,
+                    )),
+                    v,
+                    ("rule-pin", i),
+                    move |s| s.rules_pin(i),
+                );
                 let tools = row()
-                    .gap(8.)
+                    .gap(6.)
+                    .child(policy)
                     .child(toggle)
                     .child(action(
-                        button(tr("编辑", "Edit"), 74., FIELD, EDIT),
+                        button(tr("编辑", "Edit"), 62., FIELD, EDIT),
                         v,
                         ("rule-edit", i),
                         move |s| s.rules_start(Mode::Edit(i)),
@@ -278,7 +332,7 @@ impl Nova {
                 } else {
                     item = item
                         .child(pos(15., 0., 32., height).items_center().child(num))
-                        .child(pos(width - 222., 0., 212., height).child(tools));
+                        .child(pos(width - 282., 0., 272., height).child(tools));
                 }
                 let x = if f.small { 13. } else { 47. };
                 let (text, more) = &previews[i];

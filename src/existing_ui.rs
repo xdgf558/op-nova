@@ -150,17 +150,19 @@ fn details(p: &Panel, width: f32) -> Vec<(String, u32)> {
                 ),
                 INK,
             );
-            if !req.guidance.0.is_empty() {
-                let count = req.guidance.0.len();
+            if req.guidance.total() > 0 {
+                let count = req.guidance.selected().len();
+                let total = req.guidance.total();
+                let chars = req.guidance.chars();
                 add(
                     &tr_format!(
-                        "同时发送 {count} 条设计总要求的全文",
-                        "Also sends {count} design rules in full"
+                        "本次附加 {count} / {total} 条设计要求，共 {chars} 字",
+                        "Sending {count} of {total} design rules · {chars} chars"
                     ),
                     LILAC,
                 );
-                for (i, line) in req.guidance.0.iter().enumerate() {
-                    let (sample, _) = guidelines_ui::preview(line, width - 60.);
+                for (i, rule) in req.guidance.selected().enumerate() {
+                    let (sample, _) = guidelines_ui::preview(&rule.text, width - 60.);
                     add(&format!("{}. {sample}", i + 1), INK);
                 }
                 add(tr("本次需求", "Current request"), LILAC);
@@ -326,7 +328,7 @@ impl Nova {
                             520,
                         ));
                     }
-                    if !drafting && p.request.as_ref().is_some_and(|r| !r.guidance.0.is_empty()) {
+                    if !drafting && p.request.as_ref().is_some_and(|r| r.guidance.selected().len() > 0) {
                         tools = tools.child(action(
                             button(tr("核对总要求", "Review rules"), 130., FIELD, BOOK),
                             v,

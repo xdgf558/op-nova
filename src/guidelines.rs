@@ -5,6 +5,9 @@ use serde::{Deserialize, Serialize};
 use std::{fs, io::Read, path::Path};
 use winit::keyboard::{Key, ModifiersState, NamedKey};
 
+mod selection;
+pub use selection::Task;
+
 pub const MAX_RULES: usize = 32;
 pub const MAX_CHARS: usize = 10_000;
 // All 32 entries at four UTF-8 bytes per character, plus JSON formatting.
@@ -15,6 +18,9 @@ const FILE: &str = "design-requirements.json";
 pub struct Rule {
     pub text: String,
     pub enabled: bool,
+    /// Earlier installations wrote only text and enabled. Default to matching the task.
+    #[serde(default)]
+    pub always: bool,
 }
 
 fn forbidden(c: char) -> bool {
@@ -66,25 +72,45 @@ fn save(dir: &Path, before: &[Rule], next: &[Rule]) -> Result<()> {
     library::atomic(&dir.join(FILE), &serde_json::to_vec_pretty(next)?)
 }
 
-/// Capture only enabled rules. The same snapshot is shown and sent.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Guidance(pub Vec<String>);
-pub fn active() -> Result<Guidance> {
-    Ok(Guidance(read(&tools::support())?.into_iter().filter(|r| r.enabled).map(|r| r.text).collect()))
+fn enabled() -> Result<Vec<Rule>> {
+    Ok(read(&tools::support())?.into_iter().filter(|r| r.enabled).collect())
 }
+
+/// Keep a local snapshot for change detection. Only selected text leaves the studio.
+#[derive(Clone)]
+pub struct Guidance {
+    enabled: Vec<Rule>,
+    chosen: Vec<usize>,
+}
+
 impl Guidance {
+    pub fn for_task(task: Task<'_>, prompt: &str) -> Result<Self> {
+        let enabled = enabled()?;
+        let chosen = selection::select(&enabled, task, prompt);
+        Ok(Self { enabled, chosen })
+    }
+    pub fn selected(&self) -> impl ExactSizeIterator<Item = &Rule> {
+        self.chosen.iter().map(|&i| &self.enabled[i])
+    }
+    pub fn total(&self) -> usize {
+        self.enabled.len()
+    }
+    pub fn chars(&self) -> usize {
+        self.selected().map(|r| r.text.chars().count()).sum()
+    }
     pub fn verify(&self) -> Result<()> {
         ensure!(
-            *self == active()?,
+            self.enabled == enabled()?,
             tr("设计总要求已变化，请重新核对", "Design rules changed. Review again.")
         );
         Ok(())
     }
     pub fn apply(&self, task: &str) -> String {
-        if self.0.is_empty() {
+        if self.chosen.is_empty() {
             return task.to_owned();
         }
-        let data = serde_json::to_string(&self.0).expect("strings are serializable");
+        let texts: Vec<_> = self.selected().map(|r| &r.text).collect();
+        let data = serde_json::to_string(&texts).expect("strings are serializable");
         format!(
             "{}\n{data}\n\n{}\n{task}",
             tr(
@@ -114,6 +140,7 @@ pub struct Editor {
     pub pages: usize,
     pub focus: Option<usize>,
     pub saved: bool,
+    pub review_counts: (usize, usize),
     // UTF-8 byte ranges from the last layout, excluding hard line breaks.
     pub lines: Vec<std::ops::Range<usize>>,
     pub rows: usize,
@@ -129,6 +156,7 @@ impl Editor {
             pages: 1,
             focus: None,
             saved: false,
+            review_counts: (0, 0),
             lines: vec![],
             rows: 1,
         }
@@ -139,6 +167,16 @@ impl Editor {
     pub fn turn(&mut self, delta: isize) {
         self.page = self.page.saturating_add_signed(delta).min(self.pages.saturating_sub(1));
         self.focus = None;
+    }
+    fn review(snapshot: &Guidance) -> Result<Self> {
+        let mut editor = Self::new(snapshot.selected().cloned().collect());
+        editor.review_counts = (snapshot.total(), snapshot.chars());
+        if editor.rules.is_empty() {
+            editor.mode = Mode::Review(0);
+        } else {
+            editor.show(Mode::Review(0))?;
+        }
+        Ok(editor)
     }
     fn show(&mut self, mode: Mode) -> Result<()> {
         self.draft = match mode {
@@ -245,17 +283,19 @@ impl Editor {
 #[test]
 fn rules_are_validated_and_saves_require_a_current_copy() -> Result<()> {
     let dir = std::env::temp_dir().join(format!("studio-rules-{}", library::stamp()));
-    assert_eq!(Guidance(vec![]).apply("idea"), "idea");
+    assert_eq!(Guidance { enabled: vec![], chosen: vec![] }.apply("idea"), "idea");
+    let legacy: Rule = serde_json::from_str(r#"{"text":"原有要求","enabled":true}"#)?;
+    assert!(legacy.enabled && !legacy.always);
     assert!(read(&dir)?.is_empty() && !dir.exists());
-    let rules = [Rule { text: "保留进度".to_owned(), enabled: true }];
+    let rules = [Rule { text: "保留进度".to_owned(), enabled: true, always: false }];
     save(&dir, &[], &rules)?;
     assert!(save(&dir, &[], &[]).is_err());
     assert!(save(&dir, &rules, &vec![rules[0].clone(); MAX_RULES + 1]).is_err());
     for text in [" ".to_string(), "ab\0cd".to_string(), "字".repeat(MAX_CHARS + 1)] {
-        assert!(save(&dir, &rules, &[Rule { text, enabled: false }]).is_err());
+        assert!(save(&dir, &rules, &[Rule { text, enabled: false, always: false }]).is_err());
     }
     assert_eq!(read(&dir)?, rules);
-    let full = vec![Rule { text: "🪐".repeat(MAX_CHARS), enabled: true }; MAX_RULES];
+    let full = vec![Rule { text: "🪐".repeat(MAX_CHARS), enabled: true, always: false }; MAX_RULES];
     save(&dir, &rules, &full)?;
     assert_eq!(read(&dir)?, full);
     fs::write(dir.join(FILE), "bad data")?;
@@ -275,10 +315,15 @@ impl Nova {
         let panel = self.existing_panel()?;
         ensure!(panel.step == crate::existing::Step::Consent, "Not reviewing a request");
         let snapshot = &panel.request.as_ref().context("Missing request")?.guidance;
-        let mut editor =
-            Editor::new(snapshot.0.iter().map(|text| Rule { text: text.clone(), enabled: true }).collect());
-        editor.show(Mode::Review(0))?;
-        self.guidelines = Some(editor);
+        self.guidelines = Some(Editor::review(snapshot)?);
+        self.reset_rules_input();
+        Ok(())
+    }
+    pub fn preview_rules(&mut self, kind: usize) -> Result<()> {
+        let text = self.generation_prompt(kind);
+        let preference = crate::design::preference(&self.lib);
+        let snapshot = Guidance::for_task(Task::generation(kind, preference), &text)?;
+        self.guidelines = Some(Editor::review(&snapshot)?);
         self.reset_rules_input();
         Ok(())
     }
@@ -325,11 +370,16 @@ impl Nova {
         Ok(())
     }
     pub fn rules_toggle(&mut self, i: usize) -> Result<()> {
+        self.change_rule(i, |r| r.enabled = !r.enabled)
+    }
+    pub fn rules_pin(&mut self, i: usize) -> Result<()> {
+        self.change_rule(i, |r| r.always = !r.always)
+    }
+    fn change_rule(&mut self, i: usize, change: impl FnOnce(&mut Rule)) -> Result<()> {
         let p = self.rules_panel()?;
         ensure!(p.mode == Mode::List, "Already editing");
         let mut next = p.rules.clone();
-        let r = next.get_mut(i).context("Rule changed")?;
-        r.enabled = !r.enabled;
+        change(next.get_mut(i).context("Rule changed")?);
         p.commit(next, i)?;
         self.reset_rules_input();
         Ok(())
@@ -342,7 +392,7 @@ impl Nova {
         let focus = match p.mode {
             Mode::List | Mode::Review(_) => return Ok(()),
             Mode::Add => {
-                next.push(Rule { text, enabled: true });
+                next.push(Rule { text, enabled: true, always: false });
                 next.len() - 1
             }
             Mode::Edit(i) => {

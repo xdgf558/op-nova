@@ -16,6 +16,14 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
 fn releases() -> [(&'static str, &'static str, &'static str); 3] {
     [
         (
+            "0.5.11",
+            tr("按需读取设计要求", "Task-specific design rules"),
+            tr(
+                "按任务匹配要求，发送前可预览。通用要求可设为始终带上。",
+                "Preview matching rules before sending. Choose Always for shared rules.",
+            ),
+        ),
+        (
             "0.5.10",
             tr("长篇设计要求", "Long design rules"),
             tr(
@@ -29,14 +37,6 @@ fn releases() -> [(&'static str, &'static str, &'static str); 3] {
             tr(
                 "在设置里切换语言、管理模型并查看最近三次更新。",
                 "Choose a language, manage models and see the last three releases.",
-            ),
-        ),
-        (
-            "0.5.8",
-            tr("设计总要求", "Shared design rules"),
-            tr(
-                "所有项目共用一份清单。启用的要求会排在模型任务之前。",
-                "Enabled rules appear before model tasks across all your projects.",
             ),
         ),
     ]

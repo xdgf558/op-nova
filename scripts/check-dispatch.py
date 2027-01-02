@@ -24,6 +24,12 @@ if len(sys.argv)>1 and sys.argv[1]=="worker":
     # In the first batch Pencil can start long after Art, following two
     # failed providers. Neither worker may finish until both have entered.
     pair = folder / "parallel-check"
+    if pair.is_dir():
+        for kind in ("model", "image", "battle"):
+            marker = "RULE_" + kind.upper()
+            for field in ("prompt", "brief"):
+                assert (marker in data[field]) == (data["kind"] == kind)
+                assert "RULE_ALWAYS" in data[field] and "RULE_AUDIO" not in data[field]
     if who in ("Pencil", "Art") and pair.is_dir():
         peer = "Art" if who == "Pencil" else "Pencil"
         (pair / who).touch(exist_ok=False)
@@ -138,18 +144,19 @@ echo '{"title":"Test","pitch":"Play","tasks":[{"name":"Sky","kind":"image","brie
         return json.loads(result.stdout)
 
     rules = root / "design-requirements.json"
-    texts = ["建模\n" + "甲" * 9996 + "一", "界面\n" + "乙" * 9996 + "二"]
+    texts = ["建模\n" + "甲" * 9996 + "一", "界面\n" + "乙" * 9996 + "二", "战斗数值与伤害"]
     entries = [dict(text=text, enabled=True) for text in texts]
-    entries.insert(1, dict(text="OFF_RULE", enabled=False))
+    entries.insert(1, dict(text="OFF_RULE", enabled=False, always=True))
+    entries.append(dict(text="音效设计 AUDIO_ONLY", enabled=True))
     rules.write_text(json.dumps(entries, ensure_ascii=False), encoding="utf-8")
 
     def verify_rules():
         sent = (root / "plan-input").read_text(encoding="utf-8")
         expected = json.dumps(texts, ensure_ascii=False, separators=(",", ":"))
         assert sent.count(expected) == 1 and sent.index(expected) < sent.index("Test brief")
-        assert "OFF_RULE" not in sent
+        assert "OFF_RULE" not in sent and "AUDIO_ONLY" not in sent
 
-    call("game", op="save", brief="Test brief")
+    call("game", op="save", brief="Test brief · 做一款 3D 战斗游戏，支持 UI 界面")
     cache.write_text("no")
     assert call("game", "max", op="plan")["provider"] == "Codex"
     verify_rules()
@@ -314,13 +321,25 @@ fi
         assert not (root / "args").exists(), "reference changed but Codex received a request"
         selected.write_bytes(before)
     del env["SWAP_PATH"], env["SWAP_DATA"]
+    # A generic asset prompt is enough. Route by the model task, not project boilerplate.
+    design_rules = root / "design-requirements.json"
+    mesh = "3D 建模要求\n".ljust(9998, "甲") + "尾标"
+    design_rules.write_text(json.dumps([
+        dict(text=mesh, enabled=True),
+        dict(text="UI 界面\n".ljust(10000, "乙"), enabled=True),
+        dict(text="战斗数值 BATTLE_ONLY", enabled=True),
+        dict(text="材质要求 OFF_RULE", enabled=False, always=True)
+    ], ensure_ascii=False), encoding="utf-8")
     result = generate(source=source)
+    design_rules.unlink()
     args = (root / "args").read_text().splitlines()
     assert args[args.index("--sandbox") + 1] == "read-only" and "--ignore-user-config" in args
     assert args[args.index("--model") + 1] == "fixture-model"
     assert Path(args[args.index("--image") + 1]).read_bytes() == ref.read_bytes()
     prompt = (root / "prompt").read_text()
     assert "Lunar probe" in prompt and "private-game-description" not in prompt
+    assert prompt.count(json.dumps([mesh], ensure_ascii=False)) == 1
+    assert all(tag not in prompt for tag in ("乙", "BATTLE_ONLY", "OFF_RULE"))
     assert result["provider"] == provider and result["file"] == "Probe.glb"
     blend = Path(result["blender"])
     assert blend.is_file() and blend.parent.joinpath("build.py").read_bytes() == Path(__file__).with_name("blender-model.py").read_bytes()
@@ -396,7 +415,16 @@ with tempfile.TemporaryDirectory() as wd:
     assert events()==before and not (base/"project/battle.draft.json").exists()
     pair = base / "parallel-check"
     pair.mkdir()
+    rules_file = base / "design-requirements.json"
+    rules_file.write_text(json.dumps([
+        dict(text="3D 建模 RULE_MODEL",enabled=True),
+        dict(text="原画 RULE_IMAGE",enabled=True),
+        dict(text="战斗 RULE_BATTLE",enabled=True),
+        dict(text="音效 RULE_AUDIO",enabled=True),
+        dict(text="RULE_ALWAYS",enabled=True,always=True)
+    ]))
     result=call("schedule",op="batch")
+    rules_file.unlink()
     pair.rename(base / "parallel-done")
     log=events()
     assert result["completed"]==3,(result,log)
@@ -407,7 +435,7 @@ with tempfile.TemporaryDirectory() as wd:
     assert stamps["Rules","start"]>max(stamps["Pencil","end"],stamps["Art","end"])
     assert call("battle")["script"]["model"]=="小飞船.op" and not call("battle")["applied"]
     records=call("schedule",op="history")["history"]
-    assert not "test-project-brief" in json.dumps(records)
+    assert "test-project-brief" not in json.dumps(records) and "RULE_" not in json.dumps(records)
     assert [t["target"]["provider"] for t in next(r for r in records if r["kind"]==2)["attempts"]]==["Malformed","Busy","Pencil"]
     print("OK: ordered failover, distinct models, batch selection, parallel workers, shared draft, privacy")
     assert len(call("schedule",op="queue",indices=[1])["jobs"])==1

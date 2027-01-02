@@ -158,10 +158,17 @@ impl Job {
             !self.prompt.trim().is_empty() && self.prompt.len() <= 24000,
             tr("请填写任务要求", "Enter task instructions")
         );
-        let guidance = crate::guidelines::active()?;
+
         let old = if self.kind == 3 { Some(battle::current(lib)?) } else { None };
         let refs = if self.kind == 4 { Some(crate::references::list(lib)?) } else { None };
         let preference = design::preference(lib);
+        let task = if self.balance {
+            crate::guidelines::Task::Battle
+        } else {
+            crate::guidelines::Task::generation(self.kind, preference)
+        };
+        let guidance =
+            crate::guidelines::Guidance::for_task(task, if self.balance { "" } else { &self.prompt })?;
         let check = || -> Result<()> {
             guidance.verify()?;
             lib.verify_opened()?;
@@ -223,6 +230,10 @@ impl Job {
                 record.attempts.push(Attempt { target: t.clone(), status: "未登录".into(), ms: 0 });
                 errors.push(tr_format!("{} · 未登录", "{} · Signed out", t.provider));
                 continue;
+            }
+            // The user may have disabled a rule during a slow login check.
+            if login.is_some() {
+                guidance.verify()?;
             }
             record.status = "运行中".into();
             record.attempts.push(Attempt { target: t.clone(), status: "运行中".into(), ms: 0 });

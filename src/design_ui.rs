@@ -473,7 +473,7 @@ impl Nova {
         let action_h = (55. * scale).max(41.);
         let y = h - action_h - if stacked { 15. } else { 25. * scale };
         let row_y = if stacked { y - 50. } else { y };
-        let counter = if stacked { 74. } else { (98. * scale).max(82.) };
+        let counter = (98. * scale).max(86.);
         let input_w = w - pad * 2. - counter;
         let mut dock = glass(pos(area.origin.x, area.origin.y, w, h), 0.61)
             .rounded(24.)
@@ -490,6 +490,10 @@ impl Nova {
                 0xe3e3f7,
                 450,
             )));
+        if !crate::existing::inspection(&self.design.text) {
+            dock = dock
+                .child(pos(w - pad - 76., top + 27., 80., 30.).child(guidelines_ui::preview_button(v, 4)));
+        }
         if refs > 0. {
             dock = dock.child(
                 pos(pad, row_y - refs, w - pad * 2., 52.).child(self.reference_strip(v, w - pad * 2.)),

@@ -722,12 +722,8 @@ impl Nova {
         }));
         Ok(())
     }
-    pub fn run(&mut self, k: usize) -> Result<()> {
-        ensure!(self.busy.is_none(), tr("已有任务运行中", "A task is already running"));
-        if k == 4 && crate::existing::inspection(&self.design.text) {
-            return self.inspect_game();
-        }
-        let text = if k == 4 && self.design.text.trim().is_empty() && !self.design.refs.is_empty() {
+    pub fn generation_prompt(&self, k: usize) -> String {
+        if k == 4 && self.design.text.trim().is_empty() && !self.design.refs.is_empty() {
             tr(
                 "请根据参考画面分析并制作可操作的游戏。",
                 "Infer the gameplay from the visual references and build an interactive game.",
@@ -737,7 +733,14 @@ impl Nova {
             self.design.text.clone()
         } else {
             self.prompt.clone()
-        };
+        }
+    }
+    pub fn run(&mut self, k: usize) -> Result<()> {
+        ensure!(self.busy.is_none(), tr("已有任务运行中", "A task is already running"));
+        if k == 4 && crate::existing::inspection(&self.design.text) {
+            return self.inspect_game();
+        }
+        let text = self.generation_prompt(k);
         ensure!(!text.trim().is_empty(), tr("请先填写创作描述", "Enter a prompt first"));
         let settings = self.settings.clone();
 

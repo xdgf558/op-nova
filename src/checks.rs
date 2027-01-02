@@ -93,6 +93,10 @@ fn interactive_workspace() -> Result<()> {
         cx.notify();
     });
     snap(&mut host, "home")?;
+    click(&mut host, "preview-rules".into())?;
+    assert!(host.read_entity(&view, |s| s.guidelines.is_some()));
+    click(&mut host, "rules-back".into())?;
+    assert!(host.read_entity(&view, |s| s.guidelines.is_none() && s.mode == 2));
     click(&mut host, "studio-settings".into())?;
     snap(&mut host, "studio-general")?;
     click(&mut host, ("prefs-action", 0).into())?;
@@ -799,6 +803,7 @@ fn check_draft_layout(host: &mut WgpuWindowHost, language: &str) -> Result<()> {
             "example",
             "brief",
             "paste-visual",
+            "preview-rules",
             "auto",
             "2D",
             "3D",
