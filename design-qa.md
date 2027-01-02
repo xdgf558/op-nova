@@ -16,6 +16,7 @@
 | P2 英文窄窗 | 1100 × 704 时，英文操作名和快捷键同时省略 | 为英文按钮分配更多宽度。[英文复测](docs/screenshots/start-en.png)完整显示 Generate game 和快捷键。[390 × 844](docs/screenshots/studio/draft-en-390.jpg)分两行布局，保留完整操作名。 |
 | P2 空项目中心 | 首次启动时，示例和外层各显示一座清晰的灯塔 | 外层改用同一场景的柔化背景。[复测](docs/screenshots/studio/empty-zh-1100.jpg)只在示例区显示清晰灯塔。 |
 | P2 战斗反馈 | 1100 × 704 窗口的通知遮住技能消耗 | 将通知移到生命条下方。[复测](docs/screenshots/battle-en.png)三个技能均显示完整，回归测试检查提示与技能区的边界。 |
+| P2 竖屏地图属性 | 独立审计发现切到属性页时，导入失败、跨包引用及导出提示会随画布隐藏 | 保留同一个状态区。[WebKit 复测](docs/screenshots/studio/map-inspector.jpg)确认导出结果可见，自动测试还检查了错误文件、缺失的跨包引用和切回地图后的提示。 |
 
 ## 交互验收
 

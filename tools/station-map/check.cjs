@@ -44,8 +44,24 @@ async function check(engine,mobile) {
       await p.touchscreen.tap(...at(420,220));
       await click("#info-view");
       assert.equal(await p.inputValue("#objects"),"points/0");
+      await p.setInputFiles("#upload",{name:"bad.json",mimeType:"application/json",buffer:Buffer.from("{")});
+      await p.waitForSelector("#notice.error",{state:"visible"});
+      assert.ok(await p.isVisible("#inspector"));
+      const download = p.waitForEvent("download");
+      await click("#save");
+      assert.equal((await download).suggestedFilename(),"camp.json");
+      assert.ok(await p.isVisible("#notice"));
+      assert.match(await p.textContent("#notice"),/已生成 camp\.json/);
+      if(process.env.SHOTS)await p.screenshot({path:process.env.SHOTS+"-inspector.png"});
+      const unresolved=await dump();
+      unresolved.maps[0].points.find(o=>o.kind==="loot").ref="external";
+      await p.setInputFiles("#upload",{name:"camp.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(unresolved))});
+      await p.waitForSelector("#notice.warn",{state:"visible"});
+      assert.match(await p.textContent("#notice"),/external/);
+      assert.ok(await p.isVisible("#inspector"));
       await click("#map-view");
       assert.ok(await p.isVisible("#field"));
+      assert.ok(await p.isVisible("#notice.warn"));
     } else {
       const drag=async(a,b,c,d)=>{
         await p.mouse.move(...at(a,b));await p.mouse.down();

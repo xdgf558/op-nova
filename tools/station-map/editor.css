@@ -70,7 +70,11 @@ textarea{width:100%;height:55dvh;font:14px/1.5 monospace;resize:vertical}
   .panes{display:flex;padding:0 10px;background:#0d0f21d6}
   .panes button{flex:1;border:none;border-radius:0;background:none;color:var(--dim)}
   .panes button[aria-pressed=true]{box-shadow:inset 0 -3px var(--lilac);color:white}
-  body:not(.inspecting) .info,.inspecting .chart,.inspecting .tools{display:none}
+  body:not(.inspecting) .info,.inspecting .tools,.inspecting .chart>:not(#notice){display:none}
+  /* Import and export are shared by both panes. Keep their live status visible. */
+  .inspecting .chart{display:contents}
+  .inspecting .info label{margin:5px 0}
+  .inspecting form .bar{margin-top:8px}
   main{display:flex;flex-direction:column;gap:8px;padding:8px}
   header{padding:10px}
   .logo{font-size:11px}

@@ -127,7 +127,7 @@ fn draft_reference_controls() -> Result<()> {
     let mut host = WgpuWindowHost::new_offscreen(1100, 704, 1.)?;
     let v = host.new_entity(|_| app);
     host.mount_root_view(&v);
-    for (w, h) in [(1100, 704), (390, 844)] {
+    for (w, h, selected) in [(1100, 704, 2), (390, 844, 1)] {
         host.resize(w, h, 1.)?;
         let (_, pixels) = host.render_offscreen_rgba8()?;
         if let Ok(dir) = std::env::var("OP_NOVA_QA") {
@@ -148,9 +148,10 @@ fn draft_reference_controls() -> Result<()> {
             );
             prev = r.origin.x + r.size.x;
         }
-        let first = bounds(("preview-ref", 0).into());
-        assert!(host.click(first.origin + first.size * 0.5));
-        assert_eq!(host.read_entity(&v, |s| s.design.preview_ref), 0);
+        let tab = bounds(("preview-ref", selected).into());
+        assert_ne!(host.read_entity(&v, |s| s.design.preview_ref), selected);
+        assert!(host.click(tab.origin + tab.size * 0.5));
+        assert_eq!(host.read_entity(&v, |s| s.design.preview_ref), selected);
     }
     let id = references::list(&lib)?[0].id.clone();
     let _ = host.render_offscreen_rgba8()?;
