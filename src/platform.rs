@@ -124,13 +124,15 @@ pub fn paste() -> Result<String> {
         ensure!(out.status.success(), tr("无法粘贴剪贴板文本", "Cannot paste clipboard text"));
         Ok(String::from_utf8(out.stdout)?)
     }
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     {
-        Ok(arboard::Clipboard::new()?.get_text()?)
-    }
-    #[cfg(target_os = "macos")]
-    {
-        Ok(String::from_utf8(Command::new("pbpaste").output()?.stdout)?)
+        // Use native text (including when Finder launches us without a UTF-8 locale).
+        arboard::Clipboard::new().and_then(|mut board| board.get_text()).map_err(|_| {
+            anyhow::anyhow!(tr(
+                "剪贴板没有可粘贴的文本，请复制纯文本",
+                "Copy plain text to the clipboard first."
+            ))
+        })
     }
 }
 pub fn command(exe: &Path, project: &Path) -> String {

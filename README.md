@@ -1,5 +1,5 @@
 <p align="center"><img src="assets/nova.png" alt="Station Cat" width="104"></p>
-<h1 align="center">Station Cat 0.5.9</h1>
+<h1 align="center">Station Cat 0.5.10</h1>
 <p align="center">面向 2D 和 3D 游戏的 AI 原生游戏引擎。和 AI 在同一个项目里设计玩法、制作素材、试玩和打包。</p>
 
 <p align="center">
@@ -15,7 +15,7 @@
   <a href="LICENSE"><img alt="MIT" src="https://img.shields.io/badge/license-MIT-29aa92"></a>
 </p>
 
-**Station Cat 0.5.9** · [新建和备份项目、按 F5 试玩、在构建中心打包并校验](docs/station-05.md) · [经营小游戏《潮汐港》](examples/harbor-shift) · [内容包、地图工坊与存档迁移](docs/station-04.md) · [Web 渲染与 Toy 适配](docs/station-web.md)。下方下载链接指向上游发行版。
+**Station Cat 0.5.10** · [新建和备份项目、按 F5 试玩、在构建中心打包并校验](docs/station-05.md) · [经营小游戏《潮汐港》](examples/harbor-shift) · [内容包、地图工坊与存档迁移](docs/station-04.md) · [Web 渲染与 Toy 适配](docs/station-web.md)。下方下载链接指向上游发行版。
 
 ![《潮汐港》试玩中的码头仓库和两页委托](docs/screenshots/harbor-zh.png)
 
@@ -27,7 +27,7 @@
 
 引擎用 Rust 编写。[Jian UI](https://github.com/ZSeven-W/jian) 提供编辑器界面和 3D 视口，[OP Studio](https://github.com/ZSeven-W/op-studio) 提供模型编辑与导出能力。
 
-**设计总要求**　在「设置 → 常规 → 设计总要求」添加各个项目共用的规则。工作站会把所有已启用的条目放在模型任务之前，包含备用模型和自定义适配器。请勿填写敏感内容。纯本机检查和独立的 Flow 音频网页流程不附带这些条目。
+**设计总要求**　在「设置 → 常规 → 设计总要求」添加各个项目共用的规则。每条最多 1 万字，支持多段。点「保存并继续」后自动启用并打开下一条空白页。工作站会把所有已启用的条目放在模型任务之前，包含备用模型和自定义适配器。请勿填写敏感内容。纯本机检查和独立的 Flow 音频网页流程不附带这些条目。
 
 **切换语言**　在项目中心点击右上角「English / 中文」，或在项目菜单选择「Language / 语言」，即可切换并保存到本机。默认跟随系统，中文系统显示简体中文，其他系统显示英文。新建示例和内置 AI 提示会跟随所选语言，已有项目内容和文件名保持原样。
 
@@ -83,7 +83,7 @@ Mac 版采用临时签名，未经 Apple 公证。Windows 版未签名。Linux �
 想录一段演示视频，可以直接录制 F8 回放，也可以用 [录制脚本](scripts/record-demo.py) 从引擎导出 1080p、30 fps 的 MP4。默认录制《星潮突围》。指定 `--demo orbital` 则展示制作清单、可编辑的 3D 飞行器、2D 与 3D 战场和完整通关过程。脚本需要 Python 3 和 FFmpeg。
 
 ```sh
-python3 scripts/record-demo.py --binary "out/stationcat-0.5.9/Station Cat.app/Contents/MacOS/Station Cat" --output star.mp4
+python3 scripts/record-demo.py --binary "out/stationcat-0.5.10/Station Cat.app/Contents/MacOS/Station Cat" --output star.mp4
 ```
 
 [游戏设定](examples/orbital-defense/game.md) · [战斗脚本](examples/orbital-defense/battle.json) · [通关记录](examples/orbital-defense/solution.json)。测试和验收流程参考了 [Ember Forge](https://github.com/Kayshen-X/ember-forge-codex)。
@@ -173,7 +173,7 @@ Mac 应用内保留 `op-nova` 和 `op-forge` 命令别名。外部 MCP 客户端
 git clone --branch dev/stationcat-0.5 https://github.com/xdgf558/op-nova.git
 cd op-nova
 scripts/bundle.sh
-open "out/stationcat-0.5.9/Station Cat.app"
+open "out/stationcat-0.5.10/Station Cat.app"
 ```
 
 在 Ubuntu 上从源码构建 0.5 编辑器还需安装 pkg-config 和 libasound2-dev。Windows 和 Linux 的源码构建步骤见[导出指南](docs/exports.md)。只编译或测试 Rust 代码时，先执行 `scripts/prepare.sh`。已有上游仓库时可设置 `OP_REPO` 和 `JIAN_REPO` 指向本地 Git 仓库。外部精修可通过 `OP_STUDIO_BIN` 指定 OP Studio 可执行文件。
@@ -200,7 +200,7 @@ bash scripts/check-station.sh --unit
 首次安装后，新项目默认放在 `~/Documents/Station Cat/Projects`，设计实验室使用 `~/Documents/Station Cat/设计实验室`。已使用旧版本时会优先复用现有目录。下列命令在示例的副本上运行，不需要模型账号。
 
 ```sh
-nova="$PWD/out/stationcat-0.5.9/Station Cat.app/Contents/MacOS/Station Cat"
+nova="$PWD/out/stationcat-0.5.10/Station Cat.app/Contents/MacOS/Station Cat"
 projects="$(mktemp -d)"
 "$nova" --project "$projects" demo 3D
 project="$projects/轨道防线"
