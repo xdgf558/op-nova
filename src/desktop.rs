@@ -127,6 +127,9 @@ pub(crate) fn key(s: &mut Nova, key: &Key, text: Option<&str>, mods: ModifiersSt
     if s.center.is_some() {
         return s.center_key(key, text, mods);
     }
+    if s.existing.is_some() {
+        return s.existing_key(key);
+    }
     if *key == Key::Named(NamedKey::Escape) && (s.session.is_some() || s.return_mode.is_some()) {
         return s.stop_game();
     }
@@ -636,7 +639,11 @@ impl ApplicationHandler for Desktop {
                 host.scroll_wheel(self.cursor, 0., -y, mods);
             }
             WindowEvent::DroppedFile(path) => host.update_entity(view, |s, cx| {
-                if s.center.is_some() || s.session.is_some() || s.return_mode.is_some() {
+                if s.center.is_some()
+                    || s.existing.is_some()
+                    || s.session.is_some()
+                    || s.return_mode.is_some()
+                {
                     return;
                 }
                 let r = if s.in_workspace() {

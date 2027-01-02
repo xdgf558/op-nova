@@ -17,6 +17,7 @@ mod desktop;
 mod discovery;
 mod dispatch;
 mod dispatch_panel;
+mod existing;
 mod imported;
 mod library;
 mod motion;
@@ -107,7 +108,11 @@ fn main() -> Result<()> {
     if command == "gui" && !explicit {
         return desktop::landing(args.iter().any(|a| a == "--smoke-test"));
     }
-    let lib = Library::open(&root, root == default_dir() || command == "init")?;
+    let lib = if command == "gui" {
+        existing::editor(&root, root == default_dir())?
+    } else {
+        Library::open(&root, root == default_dir() || command == "init")?
+    };
     match command {
         "acp-enable" | "acp-disable" => {
             println!(

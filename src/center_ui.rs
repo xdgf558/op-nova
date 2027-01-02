@@ -448,10 +448,18 @@ impl Nova {
             let col = if item.favorite { 0xffcc77 } else { MUTED };
             let detail = if item.missing {
                 tr("路径失效", "Missing").into()
+            } else if item.kind == "existing" {
+                tr("本机检查与继续开发", "Inspect and continue").into()
             } else {
                 format!("{}  ·  {}", item.dimension, kind(&item.kind))
             };
-            let version = if item.id.is_some() { "0.5" } else { tr("旧版", "Legacy") };
+            let version = if item.kind == "existing" {
+                tr("已有游戏", "Existing")
+            } else if item.id.is_some() {
+                "0.5"
+            } else {
+                tr("旧版", "Legacy")
+            };
             let available = (w - if compact { 118. } else { 304. }).max(96.);
             let label = if item.missing { tr("路径失效", "Missing") } else { version };
             let d = row()
@@ -505,7 +513,7 @@ impl Nova {
             "center-pin",
             |s| s.center.as_mut().unwrap().edit_recent(true),
         ));
-        if !item.missing {
+        if !item.missing && item.kind != "existing" {
             if item.id.is_some() {
                 actions.push(action(button(Op::Rename.label(), 85., FIELD, ""), v, "center-rename", |s| {
                     s.center_form(Op::Rename)
@@ -527,6 +535,8 @@ impl Nova {
             actions.push(action(button(Op::Backup.label(), 86., FIELD, ""), v, "center-backup", |s| {
                 s.center_form(Op::Backup)
             }));
+        }
+        if !item.missing {
             actions.push(action(
                 button(tr("检查", "Check"), 75., FIELD, ""),
                 v,

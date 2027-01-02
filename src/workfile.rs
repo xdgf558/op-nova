@@ -345,6 +345,7 @@ pub fn command(path: &Path, args: &Value) -> Result<Value> {
     let lib = Library::at(canonical(path)?);
     ensure!(lib.0.is_dir(), "Expected a project folder");
     match args["op"].as_str().unwrap_or("inspect") {
+        "progress" => Ok(serde_json::to_value(crate::existing::scan::Report::inspect(&lib.0)?)?),
         "inspect" => inspect(&lib),
         "index" => Ok(serde_json::to_value(catalog::scan(&lib)?)?),
         "preflight" | "builds" | "verifyBuild" => build_center::command(&lib, args),

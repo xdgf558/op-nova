@@ -36,6 +36,8 @@ pub enum Menu {
     Package,
 }
 pub struct Nova {
+    pub existing: Option<crate::existing::Panel>,
+    pub external_game: bool,
     pub center: Option<crate::center::Center>,
     pub workspace: Option<crate::workspace::Workspace>,
     pub track_recent: bool,
@@ -97,6 +99,11 @@ impl Nova {
         let mut s = Self::shell(lib, player_only)?;
         if !player_only {
             s.opened_directory = crate::workfile::directory_id(&s.lib.0)?;
+            if crate::existing::scan::external(&s.lib.0) {
+                s.external_game = true;
+                s.inspect_game()?;
+                return Ok(s);
+            }
         }
         s.design = crate::design::Design::load(&s.lib)?;
         if !player_only && let Some(a) = &s.design.active {
@@ -112,6 +119,8 @@ impl Nova {
     }
     fn shell(lib: Library, player_only: bool) -> Result<Self> {
         Ok(Self {
+            existing: None,
+            external_game: false,
             center: None,
             workspace: None,
             track_recent: false,
@@ -523,7 +532,7 @@ impl Nova {
             {
                 return self.offer_recovery(ticket);
             }
-            self.switch_project(Library::open(&path, false)?)?;
+            self.switch_project(crate::existing::editor(&path, false)?)?;
             Ok(())
         } else {
             self.import(&path)
@@ -566,6 +575,9 @@ impl Nova {
     pub fn type_str(&mut self, input: &str) {
         if self.center.is_some() {
             return self.center_type(input);
+        }
+        if self.existing.is_some() {
+            return;
         }
         if self.in_workspace() {
             return self.workspace_type(input);
@@ -693,6 +705,9 @@ impl Nova {
     }
     pub fn run(&mut self, k: usize) -> Result<()> {
         ensure!(self.busy.is_none(), tr("已有任务运行中", "A task is already running"));
+        if k == 4 && crate::existing::inspection(&self.design.text) {
+            return self.inspect_game();
+        }
         let text = if k == 4 && self.design.text.trim().is_empty() && !self.design.refs.is_empty() {
             tr(
                 "请根据参考画面分析并制作可操作的游戏。",
@@ -736,6 +751,9 @@ impl Nova {
     pub fn tick(&mut self) -> Result<bool> {
         if self.center.is_some() {
             return self.poll_center();
+        }
+        if self.existing.is_some() {
+            return self.poll_existing();
         }
         if let Some(session) = &mut self.session {
             return Ok(session.machine.as_mut().is_some_and(|m| m.tick()));

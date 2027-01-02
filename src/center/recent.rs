@@ -32,6 +32,18 @@ impl Recent {
     }
     fn capture(lib: &Library) -> Result<Self> {
         let directory = workfile::directory_id(&lib.0)?;
+        if crate::existing::scan::external(&lib.0) {
+            return Ok(Self {
+                path: workfile::canonical(&lib.0)?,
+                directory,
+                id: None,
+                name: lib.0.file_name().unwrap_or_default().to_string_lossy().into_owned(),
+                dimension: String::new(),
+                kind: "existing".into(),
+                favorite: false,
+                missing: false,
+            });
+        }
         let info = workfile::inspect(lib)?;
         ensure!(info["format"] != "unknown", "Not a recognized Station Cat project");
         let meta = &info["manifest"];
@@ -64,6 +76,10 @@ fn read(root: &Path) -> Result<Vec<Recent>> {
     ensure!(rows.len() <= 256 && rows.iter().all(|r| r.path.is_absolute()), "Invalid {FILE}");
     for r in &mut rows {
         r.missing = !r.path.is_dir();
+        if !r.missing && r.id.is_none() && r.kind == "empty" && crate::existing::scan::external(&r.path) {
+            r.kind = "existing".into();
+            r.name = r.path.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        }
     }
     Ok(rows)
 }

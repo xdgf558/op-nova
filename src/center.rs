@@ -193,6 +193,15 @@ impl Nova {
     }
     pub fn center_open(&mut self) -> Result<()> {
         let row = self.center.as_ref().and_then(|c| c.current()).context("Select a project")?;
+        if row.id.is_none() && (row.kind == "existing" || crate::existing::scan::external(&row.path)) {
+            ensure!(
+                workfile::canonical(&row.path)? == row.path
+                    && workfile::directory_id(&row.path)? == row.directory
+                    && crate::existing::scan::external(&row.path),
+                tr("目录已改变，请重新打开文件夹", "Project changed. Choose the folder again.")
+            );
+            return self.switch_project(Library::at(row.path.clone()));
+        }
         if let Some(recovery) = Recovery::load(&Library::at(row.path.clone()))? {
             ensure!(
                 row.directory == recovery.directory() && row.id.as_deref() == Some(recovery.id()),
@@ -226,6 +235,9 @@ impl Nova {
         Ok(())
     }
     pub fn center_check(&mut self) -> Result<()> {
+        if self.center.as_ref().and_then(|c| c.current()).is_some_and(|r| r.kind == "existing") {
+            return self.center_open();
+        }
         let c = self.center.as_mut().context("Project center")?;
         let lib = c.current().context("Select a project")?.resolve()?;
         let info = workfile::inspect(&lib)?;
@@ -253,6 +265,10 @@ impl Nova {
         };
         if action != Op::Create {
             let row = c.current().context("Select a project")?;
+            ensure!(
+                row.kind != "existing" && (row.id.is_some() || !crate::existing::scan::external(&row.path)),
+                tr("已有游戏请直接打开", "Open the existing game directly")
+            );
             form.parent = row.path.parent().context("Missing parent")?.to_owned();
             form.name = match action {
                 Op::Upgrade => format!("{} 0.5", row.name),
