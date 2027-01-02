@@ -1,3 +1,11 @@
+## Station Cat 0.5.3
+
+修复旧版 Codex CLI 无法读取新版推理强度配置时，工作室未能更新登录状态的问题。首页「AI 生成游戏」默认首选 Codex，纯文字任务的第一备用为 Antigravity。保留手动选择、停用和重试设置。
+
+Generate game now tries Codex first, followed by Antigravity for text-only requests. A compatibility retry lets older Codex CLIs check sign-in with newer reasoning settings. It leaves the Codex config and your routing preferences intact.
+
+---
+
 ## Station Cat 0.5.2
 
 macOS、Windows 和 Linux 的应用与安装包统一命名为 Station Cat。新版本会分别查找原来的工程目录、设计实验室和设置。0.5 工程沿用原身份和存档，0.4 工程仍可使用「升级副本」。默认项目位置、命令别名和安装方法见[开始使用](station-05-start.md)。

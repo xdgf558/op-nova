@@ -183,6 +183,10 @@ pub struct Device {
     pub count: usize,
 }
 pub fn inspect(name: &str, k: usize) -> Device {
+    inspect_with_login(name, k, None)
+}
+
+fn inspect_with_login(name: &str, k: usize, live: Option<bool>) -> Device {
     let (backend, program) = match name {
         FLOW => ("网页", String::new()),
         "Codex" => ("CLI", "codex".into()),
@@ -215,16 +219,27 @@ pub fn inspect(name: &str, k: usize) -> Device {
     };
     #[cfg(not(unix))]
     let executable = path.is_file();
+    let login = live.or_else(|| {
+        if !matches!(name, "Codex" | "Claude Code") {
+            return None;
+        }
+        match fs::read(support().join(format!("{name}.login"))).ok()?.as_slice() {
+            b"yes" => Some(true),
+            b"no" => Some(false),
+            _ => None,
+        }
+    });
     let (status, usable) = if name == FLOW {
         ("手动导入", true)
     } else if !executable {
         ("未安装", false)
-    } else if (name == "Grok Build"
-        && fs::read(support().join("grok-login-required")).is_ok_and(|v| v == b"yes"))
-        || (matches!(name, "Codex" | "Claude Code")
-            && fs::read(support().join(format!("{name}.login"))).is_ok_and(|v| v == b"no"))
+    } else if login == Some(false)
+        || (name == "Grok Build"
+            && fs::read(support().join("grok-login-required")).is_ok_and(|v| v == b"yes"))
     {
         ("未登录", false)
+    } else if name == "Codex" && login == Some(true) {
+        ("已登录", true)
     } else if count > 0 {
         ("已发现", true)
     } else {
@@ -252,7 +267,7 @@ pub struct Route {
 }
 fn priorities(k: usize) -> &'static [&'static str] {
     match k {
-        4 => &["Claude Code", "Codex", "Antigravity", "OpenCode", "DSH", "Grok Build"],
+        4 => &["Codex", "Antigravity", "Claude Code", "OpenCode", "DSH", "Grok Build"],
         0 => &["DSH", "Antigravity", "Claude Code", "OpenCode", "Codex", "Grok Build"],
         1 => &["Codex"],
         2 => &["Antigravity", "Codex", "Claude Code", "OpenCode", "DSH", "Grok Build"],
@@ -281,6 +296,16 @@ fn auto_choice(name: &str, k: usize) -> Target {
     Target::new(name, id.map_or("", String::as_str))
 }
 pub fn resolve(s: &Settings, k: usize, photo: bool) -> Route {
+    resolve_candidates(s, k, photo, false)
+}
+
+// Probe only in the generation worker. A stale signed-out cache would otherwise
+// exclude Codex before the job ever gets a chance to check its credentials.
+pub fn for_generation(s: &Settings, k: usize, photo: bool) -> Route {
+    resolve_candidates(s, k, photo, k == 4)
+}
+
+fn resolve_candidates(s: &Settings, k: usize, photo: bool, check_codex: bool) -> Route {
     let mut route = Route::default();
     let mut available = tools::providers(slot(k));
     available.dedup();
@@ -294,9 +319,14 @@ pub fn resolve(s: &Settings, k: usize, photo: bool) -> Route {
             }
         }
     }
+    let codex_login = std::cell::OnceCell::new();
     for (i, t) in requests.into_iter().enumerate() {
         let name = &t.provider;
-        let entry = inspect(name, k);
+        let entry = if check_codex && name == "Codex" && !s.disabled.contains(name) {
+            inspect_with_login(name, k, *codex_login.get_or_init(|| discovery::login(name)))
+        } else {
+            inspect(name, k)
+        };
         let reason = if s.disabled.contains(name) {
             Some("已停用")
         } else if !available.contains(name) {

@@ -1,5 +1,5 @@
 <p align="center"><img src="assets/nova.png" alt="Station Cat" width="104"></p>
-<h1 align="center">Station Cat 0.5.2</h1>
+<h1 align="center">Station Cat 0.5.3</h1>
 <p align="center">An AI-native game engine for 2D and 3D games, from the first gameplay idea to a playable export.</p>
 <p align="center"><a href="docs/station-05-start.md">Quick start (中文)</a> · <a href="README.md">简体中文</a> · <a href="examples/orbital-defense">Example project</a> · <a href="LICENSE">MIT</a></p>
 
@@ -8,7 +8,7 @@
   <a href="LICENSE"><img alt="MIT" src="https://img.shields.io/badge/license-MIT-29aa92"></a>
 </p>
 
-**Station Cat 0.5.2** · Try [Harbor Shift](examples/harbor-shift) for a complete 2D trading game with saves, undo and two pages of orders. Create a **Bunker Four** project in the project center or select **Project → Open Bunker Four** in the editor for a legacy copy. Press **F5** to play in your browser. Use **Map editor** for offline maps. Choose **Build** to inspect targets, export a Web ZIP and verify the output. Use `op-nova --project DIR preview` or `preview map` to write just the HTML page. See [the workbench guide](docs/station-05.md) and [content packs and saves](docs/station-04.md) in Chinese. Download links below refer to upstream builds.
+**Station Cat 0.5.3** · Try [Harbor Shift](examples/harbor-shift) for a complete 2D trading game with saves, undo and two pages of orders. Create a **Bunker Four** project in the project center or select **Project → Open Bunker Four** in the editor for a legacy copy. Press **F5** to play in your browser. Use **Map editor** for offline maps. Choose **Build** to inspect targets, export a Web ZIP and verify the output. Use `op-nova --project DIR preview` or `preview map` to write just the HTML page. See [the workbench guide](docs/station-05.md) and [content packs and saves](docs/station-04.md) in Chinese. Download links below refer to upstream builds.
 
 ![Harbor Shift with a warehouse and paginated orders](docs/screenshots/harbor-en.png)
 
@@ -62,7 +62,7 @@ To reproduce Orbital Defense from a source checkout, run these commands on macOS
 git clone --branch dev/stationcat-0.5 https://github.com/xdgf558/op-nova.git
 cd op-nova
 scripts/bundle.sh
-nova="$PWD/out/stationcat-0.5.2/Station Cat.app/Contents/MacOS/Station Cat"
+nova="$PWD/out/stationcat-0.5.3/Station Cat.app/Contents/MacOS/Station Cat"
 projects="$(mktemp -d)"
 "$nova" --project "$projects" demo 3D
 project="$projects/轨道防线"
@@ -94,7 +94,7 @@ The [built-in character rig](docs/movement.md) uses individual foot contacts, kn
 
 ### Upgrading from OP Nova or OP Forge
 
-Open **Station Cat.app** on macOS, **Station Cat.exe** on Windows or **Station Cat** on Linux. The new packages start with `Station-Cat-v0.5.2-`. Keep the old version in its own folder. The editor looks up Design Lab, Projects and preferences independently. It uses the first existing folder under `Station Cat`, `OP Nova` or `OP Forge`, in that order. New installations use `Station Cat`. Original folders stay in place. You can still open a custom folder or set `--project`. Use **Upgrade copy** for a 0.4 project.
+Open **Station Cat.app** on macOS, **Station Cat.exe** on Windows or **Station Cat** on Linux. The new packages start with `Station-Cat-v0.5.3-`. Keep the old version in its own folder. The editor looks up Design Lab, Projects and preferences independently. It uses the first existing folder under `Station Cat`, `OP Nova` or `OP Forge`, in that order. New installations use `Station Cat`. Original folders stay in place. You can still open a custom folder or set `--project`. Use **Upgrade copy** for a 0.4 project.
 
 The Mac bundle keeps `op-nova` and `op-forge` command aliases in `Contents/MacOS`. If an external client uses an absolute path to the old app, copy the new command from **Developer tools**. `OP_NOVA_HOME` and `FORGE_HOME` still work.
 
@@ -147,7 +147,7 @@ Open the extracted Web build’s index.html directly. Import the WeChat project 
 
 ## Local tools and privacy
 
-Press **Cmd + comma** on macOS or **Ctrl + comma** on Windows and Linux for routing settings. You can set ordered model preferences for planning, prompt editing, image generation, modeling and battle scripting. The editor discovers local CLIs and supports opt-in ACP clients and custom CLI/MCP adapters. External tools, accounts and credentials are not included.
+Generate game defaults to Codex, with Antigravity as the first fallback for text-only briefs. Your explicit planning preferences take precedence. Press **Cmd + comma** on macOS or **Ctrl + comma** on Windows and Linux for routing settings. You can set ordered model preferences for planning, prompt editing, image generation, modeling and battle scripting. The editor discovers local CLIs and supports opt-in ACP clients and custom CLI/MCP adapters. External tools, accounts and credentials are not included.
 
 Automatic fallback may send a brief and reference assets to other enabled services and use their quotas. Disable unwanted services or limit each task to an explicit list before working on a sensitive project. Run the CLI with `--help` for all 15 MCP tools. Use `--project DIR mcp` for a stdio server with project write access.
 

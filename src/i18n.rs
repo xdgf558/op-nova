@@ -128,6 +128,7 @@ pub fn status(value: &str) -> &str {
         "手动导入" => "Manual import",
         "未安装" => "Not installed",
         "未登录" => "Signed out",
+        "已登录" => "Signed in",
         "已发现" => "Detected",
         "已安装" => "Installed",
         "网页" => "Web",
