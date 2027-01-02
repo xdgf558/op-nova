@@ -151,9 +151,17 @@ fn details(p: &Panel, width: f32) -> Vec<(String, u32)> {
                 INK,
             );
             if !req.guidance.0.is_empty() {
-                add(tr("同时发送以下设计总要求", "Also shares these studio design rules"), LILAC);
+                let count = req.guidance.0.len();
+                add(
+                    &tr_format!(
+                        "同时发送 {count} 条设计总要求的全文",
+                        "Also sends {count} design rules in full"
+                    ),
+                    LILAC,
+                );
                 for (i, line) in req.guidance.0.iter().enumerate() {
-                    add(&format!("{}. {line}", i + 1), INK);
+                    let (sample, _) = guidelines_ui::preview(line, width - 60.);
+                    add(&format!("{}. {sample}", i + 1), INK);
                 }
                 add(tr("本次需求", "Current request"), LILAC);
             }
@@ -316,6 +324,14 @@ impl Nova {
                             12.,
                             MUTED,
                             520,
+                        ));
+                    }
+                    if !drafting && p.request.as_ref().is_some_and(|r| !r.guidance.0.is_empty()) {
+                        tools = tools.child(action(
+                            button(tr("核对总要求", "Review rules"), 130., FIELD, BOOK),
+                            v,
+                            "existing-review-rules",
+                            Nova::review_rules,
                         ));
                     }
                     let label = if drafting {

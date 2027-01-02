@@ -116,11 +116,13 @@ case "$tool $1" in
     test "$CASE" = max && test "$2" = 'model_reasoning_effort="high"' && test "$3 $4" = 'login status' || exit 2
     echo 'Logged in' >&2; exit 0 ;;
   'codex exec')
-    cat >/dev/null
+    cat > "$OP_NOVA_HOME/plan-input"
     if [ "$CASE" = rejected ]; then echo 'ERROR: {"code":"model_not_found","message":"private prompt"}' >&2; exit 1; fi
     if [ "$CASE" = fail ]; then exit 1; fi
     printf '%s\n' "$@" > "$OP_NOVA_HOME/exec-args" ;;
   'agy --mode') test "$2" = plan
+    for arg do last="$arg"; done
+    printf '%s' "$last" > "$OP_NOVA_HOME/plan-input"
     if [ "$CASE" = rejected ]; then echo 'command permission was auto-denied' >&2; exit 0; fi ;;
   *) exit 2 ;;
 esac
@@ -135,9 +137,23 @@ echo '{"title":"Test","pitch":"Play","tasks":[{"name":"Sky","kind":"image","brie
         assert result.returncode == 0, result.stderr
         return json.loads(result.stdout)
 
+    rules = root / "design-requirements.json"
+    texts = ["建模\n" + "甲" * 9996 + "一", "界面\n" + "乙" * 9996 + "二"]
+    entries = [dict(text=text, enabled=True) for text in texts]
+    entries.insert(1, dict(text="OFF_RULE", enabled=False))
+    rules.write_text(json.dumps(entries, ensure_ascii=False), encoding="utf-8")
+
+    def verify_rules():
+        sent = (root / "plan-input").read_text(encoding="utf-8")
+        expected = json.dumps(texts, ensure_ascii=False, separators=(",", ":"))
+        assert sent.count(expected) == 1 and sent.index(expected) < sent.index("Test brief")
+        assert "OFF_RULE" not in sent
+
     call("game", op="save", brief="Test brief")
     cache.write_text("no")
     assert call("game", "max", op="plan")["provider"] == "Codex"
+    verify_rules()
+    (root / "plan-input").unlink()
     assert log.read_text().splitlines() == ["codex login", "codex -c", "codex exec"]
     assert cache.read_bytes() == b"yes"
     assert not any("reasoning_effort" in arg for arg in (root / "exec-args").read_text().splitlines())
@@ -147,6 +163,8 @@ echo '{"title":"Test","pitch":"Play","tasks":[{"name":"Sky","kind":"image","brie
     assert next(d for d in preview["devices"] if d["name"] == "Codex")["status"] == "已登录"
 
     assert call("game", "logout", op="plan")["provider"] == "Antigravity"
+    verify_rules()
+    rules.unlink()
     assert cache.read_bytes() == b"no" and log.read_text().splitlines() == ["codex login", "agy --mode"]
     assert call("game", "error", op="plan")["provider"] == "Antigravity"
     assert cache.read_bytes() == b"no" and "codex -c" not in log.read_text()

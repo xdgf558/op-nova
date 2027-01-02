@@ -6,8 +6,9 @@ use std::{fs, io::Read, path::Path};
 use winit::keyboard::{Key, ModifiersState, NamedKey};
 
 pub const MAX_RULES: usize = 32;
-pub const MAX_CHARS: usize = 120;
-const LIMIT: u64 = 64 * 1024;
+pub const MAX_CHARS: usize = 10_000;
+// All 32 entries at four UTF-8 bytes per character, plus JSON formatting.
+const LIMIT: u64 = 2 * 1024 * 1024;
 const FILE: &str = "design-requirements.json";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -16,14 +17,18 @@ pub struct Rule {
     pub enabled: bool,
 }
 
+fn forbidden(c: char) -> bool {
+    c.is_control() && !matches!(c, '\n' | '\t')
+}
+
 fn validate(rules: &[Rule]) -> Result<()> {
     ensure!(rules.len() <= MAX_RULES, tr("最多保存 32 条要求", "Limit of 32 rules"));
     for r in rules {
         ensure!(
             !r.text.trim().is_empty()
                 && r.text.chars().count() <= MAX_CHARS
-                && !r.text.chars().any(char::is_control),
-            tr("每条要求为 1 至 120 字", "Use 1–120 characters per rule")
+                && !r.text.chars().any(forbidden),
+            tr("每条要求为 1 至 10000 字", "Use 1–10,000 characters per rule")
         );
     }
     Ok(())
@@ -97,7 +102,9 @@ pub enum Mode {
     Add,
     Edit(usize),
     Delete(usize),
+    Review(usize),
 }
+
 pub struct Editor {
     pub rules: Vec<Rule>,
     pub mode: Mode,
@@ -106,8 +113,26 @@ pub struct Editor {
     pub page: usize,
     pub pages: usize,
     pub focus: Option<usize>,
+    pub saved: bool,
+    // UTF-8 byte ranges from the last layout, excluding hard line breaks.
+    pub lines: Vec<std::ops::Range<usize>>,
+    pub rows: usize,
 }
 impl Editor {
+    fn new(rules: Vec<Rule>) -> Self {
+        Self {
+            rules,
+            mode: Mode::List,
+            draft: String::new(),
+            caret: 0,
+            page: 0,
+            pages: 1,
+            focus: None,
+            saved: false,
+            lines: vec![],
+            rows: 1,
+        }
+    }
     pub fn typing(&self) -> bool {
         matches!(self.mode, Mode::Add | Mode::Edit(_))
     }
@@ -115,13 +140,78 @@ impl Editor {
         self.page = self.page.saturating_add_signed(delta).min(self.pages.saturating_sub(1));
         self.focus = None;
     }
+    fn show(&mut self, mode: Mode) -> Result<()> {
+        self.draft = match mode {
+            Mode::Add => {
+                ensure!(self.rules.len() < MAX_RULES, tr("最多保存 32 条要求", "Limit of 32 rules"));
+                String::new()
+            }
+            Mode::Edit(i) | Mode::Delete(i) | Mode::Review(i) => {
+                self.rules.get(i).context("Rule changed")?.text.clone()
+            }
+            Mode::List => String::new(),
+        };
+        self.mode = mode;
+        self.saved = false;
+        self.caret = 0;
+        self.lines.clear();
+        Ok(())
+    }
+    pub fn line(&self) -> usize {
+        self.lines.partition_point(|r| r.start <= self.caret).saturating_sub(1)
+    }
+    pub fn move_page(&mut self, delta: isize) {
+        let next = (self.line() / self.rows).saturating_add_signed(delta);
+        if let Some(line) = self.lines.get(next * self.rows) {
+            self.caret = line.start;
+        }
+    }
+    pub fn position_at(&mut self, row: usize, x: f32) {
+        let Some(line) = self.lines.get(row) else { return };
+        let mut left = 0.;
+        for (i, c) in self.draft[line.clone()].char_indices() {
+            let w = match c {
+                'i' | 'l' | '.' | ',' | ' ' | '\'' | '!' => 4.,
+                'W' | 'M' | 'w' | 'm' => 12.,
+                _ if c.is_ascii_graphic() => 8.,
+                _ => 14.,
+            };
+            if x < left + w / 2. {
+                self.caret = line.start + i;
+                return;
+            }
+            left += w;
+        }
+        self.caret = if self.lines.get(row + 1).is_some_and(|r| r.start == line.end) {
+            self.draft[..line.end].char_indices().next_back().map_or(line.start, |v| v.0)
+        } else {
+            line.end
+        };
+    }
+    fn move_line(&mut self, delta: isize) {
+        let from = self.line();
+        let to = from.saturating_add_signed(delta);
+        if to == from {
+            return;
+        }
+        if let Some(line) = self.lines.get(to) {
+            let column = self.draft[self.lines[from].start..self.caret].chars().count();
+            let last = if self.lines.get(to + 1).is_some_and(|r| r.start == line.end) {
+                self.draft[line.clone()].char_indices().next_back().map_or(0, |v| v.0)
+            } else {
+                line.len()
+            };
+            self.caret =
+                line.start + self.draft[line.clone()].char_indices().nth(column).map_or(last, |v| v.0);
+        }
+    }
     fn commit(&mut self, next: Vec<Rule>, focus: usize) -> Result<()> {
         save(&tools::support(), &self.rules, &next)?;
+        let more = self.mode == Mode::Add && next.len() < MAX_RULES;
         self.focus = Some(focus.min(next.len().saturating_sub(1)));
         self.rules = next;
-        self.mode = Mode::List;
-        self.draft.clear();
-        self.caret = 0;
+        self.show(if more { Mode::Add } else { Mode::List })?;
+        self.saved = more;
         Ok(())
     }
     fn input(&mut self, text: &str, all: bool, back: bool) -> Result<()> {
@@ -134,12 +224,20 @@ impl Editor {
             at = next[..at].char_indices().next_back().unwrap().0;
             next.remove(at);
         }
-        let text = text.trim_end_matches(['\n', '\r']);
-        ensure!(!text.chars().any(char::is_control), tr("请每次输入一条要求", "Enter one rule at a time"));
-        next.insert_str(at, text);
-        ensure!(next.chars().count() <= MAX_CHARS, tr("每条要求最多 120 字", "Limit of 120 characters"));
+        let text = text.replace("\r\n", "\n").replace('\r', "\n");
+        ensure!(
+            !text.chars().any(forbidden),
+            tr("文本含不支持的控制字符", "Unsupported control character")
+        );
+        ensure!(
+            next.chars().count() + text.chars().count() <= MAX_CHARS,
+            tr("每条最多 1 万字，已保留原文", "Limit of 10,000 characters. Draft unchanged.")
+        );
+        next.insert_str(at, &text);
         self.draft = next;
         self.caret = at + text.len();
+        self.saved = false;
+        self.lines.clear();
         Ok(())
     }
 }
@@ -153,10 +251,13 @@ fn rules_are_validated_and_saves_require_a_current_copy() -> Result<()> {
     save(&dir, &[], &rules)?;
     assert!(save(&dir, &[], &[]).is_err());
     assert!(save(&dir, &rules, &vec![rules[0].clone(); MAX_RULES + 1]).is_err());
-    for text in [" ".to_string(), "ab\ncd".to_string(), "字".repeat(MAX_CHARS + 1)] {
+    for text in [" ".to_string(), "ab\0cd".to_string(), "字".repeat(MAX_CHARS + 1)] {
         assert!(save(&dir, &rules, &[Rule { text, enabled: false }]).is_err());
     }
     assert_eq!(read(&dir)?, rules);
+    let full = vec![Rule { text: "🪐".repeat(MAX_CHARS), enabled: true }; MAX_RULES];
+    save(&dir, &rules, &full)?;
+    assert_eq!(read(&dir)?, full);
     fs::write(dir.join(FILE), "bad data")?;
     assert!(save(&dir, &[], &[]).is_err());
     assert_eq!(fs::read_to_string(dir.join(FILE))?, "bad data");
@@ -166,17 +267,29 @@ fn rules_are_validated_and_saves_require_a_current_copy() -> Result<()> {
 
 impl Nova {
     pub fn open_rules(&mut self) -> Result<()> {
-        let rules = read(&tools::support())?;
-        self.guidelines = Some(Editor {
-            rules,
-            mode: Mode::List,
-            draft: String::new(),
-            caret: 0,
-            page: 0,
-            pages: 1,
-            focus: None,
-        });
+        self.guidelines = Some(Editor::new(read(&tools::support())?));
         self.reset_rules_input();
+        Ok(())
+    }
+    pub fn review_rules(&mut self) -> Result<()> {
+        let panel = self.existing_panel()?;
+        ensure!(panel.step == crate::existing::Step::Consent, "Not reviewing a request");
+        let snapshot = &panel.request.as_ref().context("Missing request")?.guidance;
+        let mut editor =
+            Editor::new(snapshot.0.iter().map(|text| Rule { text: text.clone(), enabled: true }).collect());
+        editor.show(Mode::Review(0))?;
+        self.guidelines = Some(editor);
+        self.reset_rules_input();
+        Ok(())
+    }
+    pub fn turn_review(&mut self, delta: isize) -> Result<()> {
+        let p = self.rules_panel()?;
+        if let Mode::Review(i) = p.mode {
+            let next = i.saturating_add_signed(delta);
+            if next != i && next < p.rules.len() {
+                p.show(Mode::Review(next))?;
+            }
+        }
         Ok(())
     }
     fn reset_rules_input(&mut self) {
@@ -196,13 +309,10 @@ impl Nova {
         self.guidelines.as_mut().context("Design rules closed")
     }
     pub fn rules_back(&mut self) -> Result<()> {
-        if self.rules_panel()?.mode == Mode::List {
+        if matches!(self.rules_panel()?.mode, Mode::List | Mode::Review(_)) {
             self.guidelines = None;
         } else {
-            let p = self.rules_panel()?;
-            p.mode = Mode::List;
-            p.draft.clear();
-            p.caret = 0;
+            self.rules_panel()?.show(Mode::List)?;
         }
         self.reset_rules_input();
         Ok(())
@@ -210,16 +320,7 @@ impl Nova {
     pub fn rules_start(&mut self, mode: Mode) -> Result<()> {
         let p = self.rules_panel()?;
         ensure!(p.mode == Mode::List, "Already editing");
-        p.draft = match mode {
-            Mode::Add => {
-                ensure!(p.rules.len() < MAX_RULES, tr("最多保存 32 条要求", "Limit of 32 rules"));
-                String::new()
-            }
-            Mode::Edit(i) | Mode::Delete(i) => p.rules.get(i).context("Rule changed")?.text.clone(),
-            Mode::List => return Ok(()),
-        };
-        p.caret = p.draft.len();
-        p.mode = mode;
+        p.show(mode)?;
         self.reset_rules_input();
         Ok(())
     }
@@ -237,9 +338,9 @@ impl Nova {
         ensure!(self.composing.is_empty(), tr("请先完成输入", "Finish typing first"));
         let p = self.rules_panel()?;
         let mut next = p.rules.clone();
-        let text = p.draft.trim().to_owned();
+        let text = p.draft.clone();
         let focus = match p.mode {
-            Mode::List => return Ok(()),
+            Mode::List | Mode::Review(_) => return Ok(()),
             Mode::Add => {
                 next.push(Rule { text, enabled: true });
                 next.len() - 1
@@ -271,21 +372,52 @@ impl Nova {
         if *key == Key::Named(NamedKey::Escape) {
             return self.rules_back();
         }
+        let all = self.select_all;
         let p = self.rules_panel()?;
-        if !p.typing() {
-            if p.mode == Mode::List {
-                match key {
-                    Key::Named(NamedKey::ArrowLeft | NamedKey::PageUp) => p.turn(-1),
-                    Key::Named(NamedKey::ArrowRight | NamedKey::PageDown) => p.turn(1),
-                    Key::Named(NamedKey::Enter) => self.rules_start(Mode::Add)?,
-                    _ => (),
+        if p.mode == Mode::List {
+            return match key {
+                Key::Named(NamedKey::ArrowLeft | NamedKey::PageUp) => {
+                    p.turn(-1);
+                    Ok(())
                 }
+                Key::Named(NamedKey::ArrowRight | NamedKey::PageDown) => {
+                    p.turn(1);
+                    Ok(())
+                }
+                Key::Named(NamedKey::Enter) => self.rules_start(Mode::Add),
+                _ => Ok(()),
+            };
+        }
+        match key {
+            Key::Named(NamedKey::PageUp | NamedKey::PageDown) => {
+                p.move_page(if matches!(key, Key::Named(NamedKey::PageUp)) { -1 } else { 1 });
+                self.select_all = false;
+                return Ok(());
             }
-            return Ok(());
+            Key::Named(NamedKey::Home | NamedKey::End) if !p.typing() => {
+                p.caret = if matches!(key, Key::Named(NamedKey::Home)) { 0 } else { p.draft.len() };
+                return Ok(());
+            }
+            _ if !p.typing() => return Ok(()),
+            _ => (),
         }
         let shortcut = mods.super_key() || mods.control_key();
         match key {
-            Key::Named(NamedKey::Enter) => self.rules_save()?,
+            Key::Named(NamedKey::Enter) if shortcut => self.rules_save()?,
+            Key::Character(k) if shortcut && k.eq_ignore_ascii_case("s") => self.rules_save()?,
+            Key::Named(NamedKey::Enter) => self.rules_input("\n", false)?,
+            Key::Named(NamedKey::ArrowUp | NamedKey::ArrowDown) => {
+                p.move_line(if matches!(key, Key::Named(NamedKey::ArrowUp)) { -1 } else { 1 });
+                self.select_all = false;
+            }
+            Key::Named(NamedKey::Delete) if !all => {
+                let p = self.rules_panel()?;
+                if p.caret < p.draft.len() {
+                    p.draft.remove(p.caret);
+                    p.lines.clear();
+                }
+            }
+            Key::Named(NamedKey::Delete) => self.rules_input("", true)?,
             Key::Named(NamedKey::Backspace) => self.rules_input("", true)?,
             Key::Named(NamedKey::ArrowLeft | NamedKey::ArrowRight | NamedKey::Home | NamedKey::End) => {
                 p.caret = match key {

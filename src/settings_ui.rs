@@ -16,6 +16,14 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
 fn releases() -> [(&'static str, &'static str, &'static str); 3] {
     [
         (
+            "0.5.10",
+            tr("长篇设计要求", "Long design rules"),
+            tr(
+                "每条最多 1 万字。保存后可在空白页继续下一条。",
+                "Save up to 10,000 characters per rule. Start the next one on a blank page.",
+            ),
+        ),
+        (
             "0.5.9",
             tr("工作站设置", "Studio settings"),
             tr(
@@ -29,14 +37,6 @@ fn releases() -> [(&'static str, &'static str, &'static str); 3] {
             tr(
                 "所有项目共用一份清单。启用的要求会排在模型任务之前。",
                 "Enabled rules appear before model tasks across all your projects.",
-            ),
-        ),
-        (
-            "0.5.7",
-            tr("自动推荐文件", "File suggestions"),
-            tr(
-                "在本机匹配需求。核对可修改和只读文件后再发给 Codex。",
-                "Review suggested edits and read-only files before sending to Codex.",
             ),
         ),
     ]

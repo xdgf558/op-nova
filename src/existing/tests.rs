@@ -365,7 +365,8 @@ echo '{}'
                 let (_, pixels) = host.render_offscreen_rgba8()?;
                 let ids: &[&str] = match step {
                     "rules" | "no-rules" => &["rules-back", "rules-prev", "rules-next", "rules-add"],
-                    "edit-rule" => &["rules-back", "rules-save"],
+                    "edit-rule" | "blank-rule" => &["rules-back", "rules-save"],
+                    "review-rule" => &["rules-back", "rule-page-prev", "rule-page-next", "review-next"],
                     "preferences" | "prefs-tools" => &["prefs-back", "prefs-notes"],
                     "releases" => &["prefs-back"],
                     _ => &["existing-back", "existing-prev-page", "existing-next-page", "existing-next"],
@@ -437,38 +438,61 @@ echo '{}'
     click(&mut host, "studio-rules")?;
     snap(&mut host, "no-rules")?;
     click(&mut host, "rules-add")?;
-    let first = "长列表请分页，操作按钮始终可见。";
+    let long = |title: &str, chunk: &str, end: &str| {
+        let head = format!("{title}\n\n");
+        let len = 10_000 - head.chars().count() - end.chars().count();
+        let body: String = chunk.chars().cycle().take(len).collect();
+        format!("{head}{body}{end}")
+    };
+    let title = "3D 建模总体要求";
+    let a =
+        long(title, "保留角色的比例，建模完成后检查动作和材质。\n支持预览和导出 GLB。\n\n", "FIRST_END");
+    let b = long("界面设计", "长列表请分页，操作按钮始终可见。适配中文、英文和横竖屏。🪐\n", "SECOND_END");
+    let (first, second) = (a.as_str(), b.as_str());
     host.update_entity(&v, |s, cx| {
-        s.type_str(first);
+        s.type_str(title);
+        crate::desktop::key(s, &Key::Named(NamedKey::Enter), None, ModifiersState::empty())?;
+        s.type_str(&first[title.len() + 1..].replace('\n', "\r\n"));
+        assert!(s.rules_input("x", false).is_err());
+        assert_eq!(s.rules_panel()?.draft, first);
+        crate::desktop::key(s, &Key::Named(NamedKey::Home), None, ModifiersState::empty())?;
         cx.notify();
-    });
+        Ok::<_, anyhow::Error>(())
+    })?;
     snap(&mut host, "edit-rule")?;
+    click(&mut host, "rule-page-next")?;
+    assert!(host.read_entity(&v, |s| s.guidelines.as_ref().unwrap().caret > 0));
+    click(&mut host, "rule-page-prev")?;
     click(&mut host, "rules-save")?;
+    snap(&mut host, "blank-rule")?;
     host.update_entity(&v, |s, cx| {
         use crate::guidelines::{Mode, active};
         cx.notify();
-        assert_eq!(active()?.0, [first]);
+        let p = s.rules_panel()?;
+        assert!(p.mode == Mode::Add && p.saved && p.draft.is_empty() && p.caret == 0);
         let prev = active()?;
-        s.rules_start(Mode::Add)?;
+        assert_eq!(prev.0, [first]);
+        s.type_str(second);
+        crate::desktop::key(s, &Key::Named(NamedKey::Enter), None, ModifiersState::CONTROL)?;
+        assert_eq!(active()?.0, [first, second]);
+        assert!(prev.verify().is_err());
+        assert!(s.rules_panel()?.draft.is_empty());
         s.type_str("保留键盘操作，支持自定义快捷键。");
         s.rules_save()?;
-        assert!(prev.verify().is_err());
-        s.rules_toggle(1)?;
-        let seed = "适配中英文和横竖屏。";
-        s.rules_start(Mode::Add)?;
-        s.type_str("DRAFT_GUIDE");
-        s.rules_save()?;
+        s.rules_back()?;
+        s.rules_toggle(2)?;
         s.rules_start(Mode::Edit(2))?;
         s.select_all = true;
-        s.type_str(seed);
-        crate::desktop::key(s, &Key::Named(NamedKey::Enter), None, ModifiersState::empty())?;
-        assert_eq!(active()?.0, [first, seed]);
+        s.type_str("DRAFT_GUIDE");
+        s.rules_save()?;
+        assert_eq!(active()?.0, [first, second]);
         s.rules_start(Mode::Delete(2))?;
         s.rules_back()?;
-        assert_eq!(active()?.0, [first, seed]);
         s.rules_back()?;
         s.open_rules()?;
-        assert_eq!(s.rules_panel()?.rules.len(), 3);
+        let saved = &s.rules_panel()?.rules;
+        assert_eq!(saved.len(), 3);
+        assert!(!saved[2].enabled && saved[2].text == "DRAFT_GUIDE");
         Ok::<_, anyhow::Error>(())
     })?;
     snap(&mut host, "rules")?;
@@ -481,7 +505,7 @@ echo '{}'
         cx.notify();
         Ok::<_, anyhow::Error>(())
     })?;
-    assert_eq!(crate::guidelines::active()?.0, [first]);
+    assert_eq!(crate::guidelines::active()?.0, [first, second]);
     assert!(!root.join("design-requirements.json").exists());
     assert!(!home.join("calls").exists());
     host.update_entity(&v, |s, cx| {
@@ -495,6 +519,19 @@ echo '{}'
         Ok::<_, anyhow::Error>(())
     })?;
     snap(&mut host, "consent")?;
+    click(&mut host, "existing-review-rules")?;
+    snap(&mut host, "review-rule")?;
+    click(&mut host, "rule-page-next")?;
+    click(&mut host, "review-next")?;
+    host.update_entity(&v, |s, cx| {
+        cx.notify();
+        s.type_str("should not edit");
+        assert_eq!(s.rules_panel()?.draft, second);
+        Ok::<_, anyhow::Error>(())
+    })?;
+    click(&mut host, "rules-back")?;
+    assert!(host.read_entity(&v, |s| s.existing.as_ref().unwrap().step == Step::Consent));
+    assert!(!home.join("calls").exists());
     let snapshot = host.read_entity(&v, |s| s.existing.as_ref().unwrap().request.clone().unwrap());
     let path = home.join("design-requirements.json");
     let saved = fs::read(&path)?;
@@ -528,7 +565,8 @@ echo '{}'
         let calls = fs::read_to_string(home.join("calls"))?;
         assert!(calls.contains("--sandbox read-only") && calls.contains("--disable shell_tool"));
         let sent = fs::read_to_string(home.join("sent"))?;
-        assert!(sent.find(first).unwrap() < sent.find("提高飞船的移动速度").unwrap());
+        let sent_rules = serde_json::to_string(&[first, second])?;
+        assert!(sent.find(&sent_rules).unwrap() < sent.find("提高飞船的移动速度").unwrap());
         assert!(!sent.contains("保留键盘操作，支持自定义快捷键。") && !sent.contains("DRAFT_GUIDE"));
         assert!(
             sent.contains("提高飞船的移动速度")

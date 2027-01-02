@@ -184,7 +184,7 @@ pub fn find_bin(name: &str) -> PathBuf {
     }
     PathBuf::from(name)
 }
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 pub fn copy(s: &str) -> Result<()> {
     arboard::Clipboard::new()?.set_text(s)?;
     Ok(())
@@ -201,13 +201,6 @@ pub fn copy(s: &str) -> Result<()> {
     let mut child = cmd.stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null()).spawn()?;
     child.stdin.take().unwrap().write_all(s.as_bytes())?;
     ensure!(child.wait()?.success(), tr("复制失败", "Copy failed"));
-    Ok(())
-}
-#[cfg(target_os = "macos")]
-pub fn copy(s: &str) -> Result<()> {
-    let mut c = Command::new("/usr/bin/pbcopy").env("LC_CTYPE", "UTF-8").stdin(Stdio::piped()).spawn()?;
-    c.stdin.take().unwrap().write_all(s.as_bytes())?;
-    ensure!(c.wait()?.success(), tr("复制失败", "Copy failed"));
     Ok(())
 }
 pub fn open_flow(prompt: &str) -> Result<()> {

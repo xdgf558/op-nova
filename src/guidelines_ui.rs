@@ -113,27 +113,62 @@ fn pages(heights: &[f32], available: f32) -> Vec<Range<usize>> {
     ranges
 }
 
+// A long rule occupies one bounded row. The editor and consent viewer
+// always use the full text, never this summary.
+pub(super) fn preview(text: &str, width: f32) -> (String, bool) {
+    let limit = (width / 16.).max(4.) as usize;
+    let first = text.trim_start().lines().next().unwrap_or_default();
+    let sample: String = first.chars().take(limit - 1).collect();
+    let more = sample.len() != text.len();
+    let mut label = sample.replace('\t', " ");
+    if more {
+        label.push('…');
+    }
+    (label, more)
+}
+
 impl Nova {
     pub(super) fn rules_screen(&mut self, v: &Entity<Self>, w: f32, h: f32) -> Div {
         let p = self.guidelines.as_mut().unwrap();
         let list = p.mode == Mode::List;
         let delete = matches!(p.mode, Mode::Delete(_));
+        let review = matches!(p.mode, Mode::Review(_));
         let active = p.rules.iter().filter(|r| r.enabled).count();
         let badge = if list {
             tr_format!("启用 {active} / {}", "{active} of {} on", p.rules.len())
-        } else if delete {
-            String::new()
-        } else {
+        } else if p.typing() {
             format!("{} / {MAX_CHARS}", p.draft.chars().count())
+        } else {
+            let n = p.draft.chars().count();
+            tr_format!("{n} 字", "{n} chars")
         };
         let title = match p.mode {
-            Mode::List => tr("设计总要求", "Design rules"),
-            Mode::Add => tr("新增要求", "New rule"),
-            Mode::Edit(_) => tr("编辑要求", "Edit rule"),
-            Mode::Delete(_) => tr("删除这条要求？", "Delete rule?"),
+            Mode::List => tr("设计总要求", "Design rules").to_owned(),
+            Mode::Add => format!("{}  ·  {:02}", tr("新增要求", "New rule"), p.rules.len() + 1),
+            Mode::Edit(i) => format!("{}  ·  {:02}", tr("编辑要求", "Edit rule"), i + 1),
+            Mode::Delete(i) => format!("{}  ·  {:02}", tr("删除要求？", "Delete rule?"), i + 1),
+            Mode::Review(i) => {
+                format!("{}  ·  {} / {}", tr("核对总要求", "Review rules"), i + 1, p.rules.len())
+            }
         };
         let sub = if delete {
             tr("所有项目都会移除这条要求", "Removes this rule for all projects.")
+        } else if review {
+            tr("以下为将发送给 Codex 的原文，仅供核对。", "Exact text for Codex. Read only.")
+        } else if p.saved {
+            tr("上一条已保存并启用，可继续填写或返回列表。", "Saved and enabled. Add another or go back.")
+        } else if p.mode == Mode::Add {
+            if w < 650. {
+                tr(
+                    "所有项目共用，保存后启用并随任务发给模型。",
+                    "Saved rules go to models for all projects.",
+                )
+            } else {
+                tr(
+                    "每次保存为一条独立要求，自动启用并对所有项目生效。请勿填写敏感信息。",
+                    "Each save enables a separate rule for model tasks across all projects. Keep private information out.",
+                )
+            }
         } else if w < 650. {
             tr("所有项目共用，启用后会随任务发给模型", "All projects share enabled rules with models.")
         } else {
@@ -142,28 +177,30 @@ impl Nova {
                 "Enabled rules go to the model before each task in all projects. Keep private information out.",
             )
         };
-        let mut f = Frame::new((w, h), self.title_inset, title, sub, &badge, &self.status);
+        let mut f = Frame::new((w, h), self.title_inset, &title, sub, &badge, &self.status);
         let width = f.inner;
+        let back = if list || review {
+            tr("返回", "Back")
+        } else if p.mode == Mode::Add && p.draft.is_empty() {
+            tr("返回列表", "List")
+        } else {
+            tr("取消", "Cancel")
+        };
         let mut footer = row().w(width).justify_between().child(action(
-            button(
-                if list { tr("返回", "Back") } else { tr("取消", "Cancel") },
-                if f.small { 66. } else { 100. },
-                FIELD,
-                "",
-            ),
+            button(back, if f.small { 84. } else { 100. }, FIELD, ""),
             v,
             "rules-back",
             Nova::rules_back,
         ));
         if list {
-            let lines: Vec<_> = p
-                .rules
+            let summary_width = width - if f.small { 26. } else { 286. };
+            let previews: Vec<_> = p.rules.iter().map(|r| preview(&r.text, summary_width)).collect();
+            let heights: Vec<_> = previews
                 .iter()
-                .map(|rule| review_lines(&rule.text, width - if f.small { 26. } else { 286. }))
-                .collect();
-            let heights: Vec<_> = lines
-                .iter()
-                .map(|s| (s.len() as f32 * 21. + if f.small { 57. } else { 22. }).max(55.))
+                .map(|(_, more)| {
+                    let line = if f.small { 78. } else { 55. };
+                    if *more { line + 17. } else { line }
+                })
                 .collect();
             let ranges = pages(&heights, f.height);
             p.pages = ranges.len();
@@ -244,22 +281,25 @@ impl Nova {
                         .child(pos(width - 222., 0., 212., height).child(tools));
                 }
                 let x = if f.small { 13. } else { 47. };
-                for (j, r) in lines[i].iter().enumerate() {
-                    item = item.child(
-                        pos(
-                            x,
-                            if f.small { 44. } else { (height - lines[i].len() as f32 * 21.) / 2. }
-                                + j as f32 * 21.,
-                            width - x,
-                            21.,
-                        )
-                        .child(txt(
-                            &rule.text[r.clone()],
-                            14.,
-                            if rule.enabled { INK } else { MUTED },
-                            510,
-                        )),
-                    );
+                let (text, more) = &previews[i];
+                let y_text = if f.small { 44. } else { (height - if *more { 40. } else { 21. }) / 2. };
+                item = item.child(pos(x, y_text, summary_width, 21.).child(txt(
+                    text,
+                    14.,
+                    if rule.enabled { INK } else { MUTED },
+                    510,
+                )));
+                if *more {
+                    let chars = rule.text.chars().count();
+                    item = item.child(pos(x, y_text + 22., summary_width, 18.).child(txt(
+                        tr_format!(
+                            "{chars} 字  ·  编辑可查看全文",
+                            "{chars} chars  ·  Edit to read in full"
+                        ),
+                        12.,
+                        MUTED,
+                        460,
+                    )));
                 }
                 f.card = f.card.child(item);
                 y += height + 7.;
@@ -285,51 +325,141 @@ impl Nova {
                     |s| s.rules_start(Mode::Add),
                 ));
         } else {
-            let mut value = p.draft.clone();
-            if !delete {
-                value.insert_str(p.caret, &format!("{}│", self.composing));
-            }
-            let mut input = pos(f.pad, f.start, width, f.height)
+            self.typing = p.typing();
+            let input_h = f.height - 42.;
+            p.rows = ((input_h - 24.) / 22.).floor().max(1.) as usize;
+            p.lines = review_lines(&p.draft, width - 52.);
+            let mut input = pos(f.pad, f.start, width, input_h)
                 .rounded(12.)
                 .border_1()
-                .border_color(c(if delete { LINE } else { LILAC }))
+                .overflow_hidden()
+                .border_color(c(if p.typing() { LILAC } else { LINE }))
                 .bg(c(if self.select_all { ACTIVE } else { BG }));
-            let lines = review_lines(&value, width - 34.);
-            let max_lines = ((f.height - 26.) / 22.).floor().max(1.) as usize;
-            let caret = p.caret + self.composing.len();
-            let first =
-                lines.iter().position(|r| r.contains(&caret)).unwrap_or(0).saturating_sub(max_lines - 1);
-            for (j, r) in lines.into_iter().skip(first).take(max_lines).enumerate() {
-                input = input.child(
-                    pos(16., 12. + j as f32 * 22., width - 32., 22.).child(txt(&value[r], 14., INK, 520)),
-                );
+            let mut composing;
+            let ranges;
+            let (value, lines, caret) = if self.composing.is_empty() || !p.typing() {
+                (&p.draft, &p.lines, p.caret)
+            } else {
+                composing = p.draft.clone();
+                composing.insert_str(p.caret, &self.composing);
+                ranges = review_lines(&composing, width - 52.);
+                (&composing, &ranges, p.caret + self.composing.len())
+            };
+            let current = lines.partition_point(|l| l.start <= caret).saturating_sub(1);
+            let page = current / p.rows;
+            let total = lines.len().div_ceil(p.rows);
+            let first = page * p.rows;
+            for (i, r) in lines.iter().enumerate().skip(first).take(p.rows) {
+                let mut text = value[r.clone()].to_owned();
+                if p.typing() && i == current {
+                    text.insert(caret - r.start, '│');
+                }
+                let line = pos(16., 12. + (i - first) as f32 * 22., width - 32., 22.).child(txt(
+                    text.replace('\t', "　"),
+                    14.,
+                    INK,
+                    520,
+                ));
+                let line = if p.typing() && self.composing.is_empty() {
+                    let state = v.clone();
+                    let id = ("rule-line", i);
+                    line.id(id).on_click(move |event, win, app| {
+                        let Some(bounds) = win.element_bounds(&id.into()) else { return };
+                        state.update(app, |s, cx| {
+                            if let Some(editor) = s.guidelines.as_mut()
+                                && editor.typing()
+                                && s.composing.is_empty()
+                            {
+                                editor.position_at(i, event.position.x - bounds.origin.x);
+                                s.select_all = false;
+                                cx.notify();
+                            }
+                        })
+                    })
+                } else {
+                    line
+                };
+                input = input.child(line);
             }
             if p.draft.is_empty() && self.composing.is_empty() {
-                input = input.child(pos(33., 12., width - 40., 22.).child(txt(
-                    tr("输入一条要求，回车保存", "One rule. Press Enter to save."),
+                input = input.child(pos(34., 12., width - 44., 22.).child(txt(
+                    tr("输入或粘贴一条要求，可分多段", "Type or paste a rule with paragraphs."),
                     14.,
                     MUTED,
                     450,
                 )));
             }
             f.card = f.card.child(input);
-            let label = match p.mode {
-                Mode::Delete(_) => tr("确认删除", "Delete rule"),
-                Mode::Add => tr("保存并启用", "Save & enable"),
-                _ => tr("保存", "Save"),
-            };
-            let apply = button(
-                label,
-                155.,
-                if delete { 0x793747 } else { PRIMARY },
-                if delete { TRASH } else { CHECK },
-            );
-            footer =
-                footer.child(if !delete && (p.draft.trim().is_empty() || !self.composing.is_empty()) {
-                    apply.opacity(0.48).id("rules-save")
-                } else {
-                    action(apply, v, "rules-save", Nova::rules_save)
-                });
+            let mut nav = row().gap(9.).h(34.);
+            if total > 1 {
+                for direction in [-1, 1] {
+                    if direction > 0 {
+                        nav = nav.child(txt(format!("{} / {total}", page + 1), 12., MUTED, 540));
+                    }
+                    let prev = direction < 0;
+                    let arrow = ico_btn(if prev { LEFT } else { RIGHT });
+                    let id = if prev { "rule-page-prev" } else { "rule-page-next" };
+                    let disabled =
+                        (prev && page == 0) || (!prev && page + 1 == total) || !self.composing.is_empty();
+                    nav = nav.child(if disabled {
+                        arrow.opacity(0.4).id(id)
+                    } else {
+                        action(arrow, v, id, move |s| {
+                            s.rules_panel()?.move_page(direction);
+                            Ok(())
+                        })
+                    });
+                }
+            }
+            let mut strip = pos(f.pad, f.start + input_h + 4., width, 35.).items_center().justify_between();
+            if p.typing() && (!f.small || total == 1) {
+                let shortcut = if cfg!(target_os = "macos") { "Cmd" } else { "Ctrl" };
+                strip = strip.child(txt(
+                    tr_format!(
+                        "Enter 换行    {shortcut} + Enter 保存",
+                        "Enter for a new line    {shortcut} + Enter to save"
+                    ),
+                    12.,
+                    MUTED,
+                    480,
+                ));
+            }
+            f.card = f.card.child(strip.child(nav));
+            if let Mode::Review(i) = p.mode {
+                let mut switch = row().gap(6.);
+                for (delta, name) in [(-1, tr("上一条", "Previous")), (1, tr("下一条", "Next"))] {
+                    let key = if delta < 0 { "review-prev" } else { "review-next" };
+                    let ctrl = button(name, if f.small { 83. } else { 112. }, FIELD, "");
+                    switch =
+                        switch.child(if (delta < 0 && i == 0) || (delta > 0 && i + 1 == p.rules.len()) {
+                            ctrl.opacity(0.45).id(key)
+                        } else {
+                            action(ctrl, v, key, move |s| s.turn_review(delta))
+                        })
+                }
+                footer = footer.child(switch);
+            } else {
+                let label = match p.mode {
+                    Mode::Delete(_) => tr("确认删除", "Delete rule"),
+                    Mode::Add if p.rules.len() + 1 < crate::guidelines::MAX_RULES => {
+                        tr("保存并继续", "Save & continue")
+                    }
+                    Mode::Add => tr("保存并启用", "Save & enable"),
+                    _ => tr("保存", "Save"),
+                };
+                let apply = button(
+                    label,
+                    162.,
+                    if delete { 0x793747 } else { PRIMARY },
+                    if delete { TRASH } else { CHECK },
+                );
+                footer =
+                    footer.child(if !delete && (p.draft.trim().is_empty() || !self.composing.is_empty()) {
+                        apply.opacity(0.48).id("rules-save")
+                    } else {
+                        action(apply, v, "rules-save", Nova::rules_save)
+                    });
+            }
         }
         f.finish(footer)
     }
