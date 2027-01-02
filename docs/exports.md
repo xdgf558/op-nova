@@ -9,7 +9,7 @@ Station Cat 编辑器支持 Apple 芯片 Mac、Windows x64 与 Linux x86-64。�
 ## 回合制项目的命令行
 
 ```sh
-nova="$PWD/out/stationcat-0.5.4/Station Cat.app/Contents/MacOS/Station Cat"
+nova="$PWD/out/stationcat-0.5.5/Station Cat.app/Contents/MacOS/Station Cat"
 project="$(mktemp -d)/Orbital Defense"
 cp -R examples/orbital-defense "$project"
 "$nova" --project "$project" package '{"target":"windows"}'
@@ -62,7 +62,7 @@ python3 scripts/check-wechat.py out/expanded
 
 本地调试完整导出功能时，在 Linux 上安装 GTK 3 开发包、ALSA 开发包（libasound2-dev）、pkg-config 和 x86-64 MinGW GCC，运行 `scripts/build-players.sh`。将生成的 `out/players` 目录放在目标主机的源码目录下。Apple 芯片 Mac 运行 `scripts/bundle.sh`，Windows x64 安装 MSVC 和 Windows SDK 后运行 `python scripts/bundle-windows.py`，Linux 运行 `scripts/bundle-linux.sh`。
 
-打包后，Apple 芯片版为 `Station-Cat-v0.5.4-macOS-arm64.zip`，Windows 版为 `Station-Cat-v0.5.4-Windows-x64.zip`，Linux 版为 `Station-Cat-v0.5.4-Linux-x64.tar.gz`。英文名称包含空格，命令行调用时请保留路径外侧的引号。
+打包后，Apple 芯片版为 `Station-Cat-v0.5.5-macOS-arm64.zip`，Windows 版为 `Station-Cat-v0.5.5-Windows-x64.zip`，Linux 版为 `Station-Cat-v0.5.5-Linux-x64.tar.gz`。英文名称包含空格，命令行调用时请保留路径外侧的引号。
 
 ## 发布流程
 

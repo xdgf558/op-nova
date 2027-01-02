@@ -178,6 +178,16 @@ fn workspace_interactions() -> Result<()> {
                 click(&mut host, ("ws-tab", 0).into())?;
                 snap(&mut host, &format!("tools-{id}-{w}"), w, h)?;
             }
+            click(&mut host, ("ws-filter", 6).into())?;
+            snap(&mut host, &format!("flow-{id}-{w}"), w, h)?;
+            let music = host.window().element_bounds(&"flow-music".into()).unwrap();
+            let effect = host.window().element_bounds(&"flow-effect".into()).unwrap();
+            assert!(music.origin.x >= 0. && music.origin.x + music.size.x <= effect.origin.x);
+            assert!(effect.origin.x + effect.size.x <= w as f32 && effect.size.y >= 30.);
+            assert_eq!(effect.origin.y, music.origin.y);
+            if w < 968 {
+                click(&mut host, ("ws-tab", 0).into())?;
+            }
             click(&mut host, ("ws-tool", Module::Script as usize).into())?;
             assert_eq!(
                 host.read_entity(&view, |s| s.workspace.as_ref().unwrap().current().unwrap().path.clone()),
@@ -668,6 +678,31 @@ fn workspace_interactions() -> Result<()> {
         s.switch_project(Library::open(&battle, false)?)
     })?;
     ready(&mut host)?;
+    // Simulate the completed browser worker. A late result must select the new
+    // file and paginate inside the audio filter, even when it is on page two.
+    fs::create_dir_all(battle.join("audio"))?;
+    for i in 1..=13 {
+        fs::write(battle.join(format!("audio/sfx-{i:03}.m4a")), include_bytes!("../audio/pulse.m4a"))?;
+    }
+    host.update_entity(&view, |s, _| {
+        let (tx,rx) = mpsc::channel();
+        s.busy = Some((rx,Instant::now()));
+        tx.send(Ok(serde_json::json!({"provider":"Google Flow","kind":"sfx","key":"sfx-013","file":"audio/sfx-013.m4a"}))).unwrap();
+    });
+    ready(&mut host)?;
+    snap(&mut host, "flow-selected", 1100, 704)?;
+    host.read_entity(&view, |s| {
+        let ws = s.workspace.as_ref().unwrap();
+        assert_eq!(ws.filter, Some(Kind::Audio));
+        assert_eq!(ws.current().unwrap().path, "audio/sfx-013.m4a");
+        assert!(ws.selected >= ws.page_size);
+    });
+    click(&mut host, ("ws-files", 0).into())?;
+    snap(&mut host, "flow-list", 1100, 704)?;
+    let size = host.read_entity(&view, |s| s.workspace.as_ref().unwrap().page_size);
+    let last = host.window().element_bounds(&("ws-resource", size - 1).into()).unwrap();
+    let next = host.window().element_bounds(&("ws-files", 1).into()).unwrap();
+    assert!(last.origin.y + last.size.y <= next.origin.y);
     click(&mut host, "run-game".into())?;
     assert!(host.read_entity(&view, |s| s.return_mode.is_some() && !s.in_workspace()));
     host.update_entity(&view, |s, cx| {

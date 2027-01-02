@@ -11,6 +11,8 @@ use std::io::{self, BufRead, Write};
 pub fn schema() -> Vec<Value> {
     let s = json!({"type":"string"});
     let k = json!({"type":"string","enum":KINDS});
+    let mut generation_kinds = KINDS.to_vec();
+    generation_kinds.extend(["music", "sfx"]);
     let defs = [
         (
             "schedule",
@@ -72,8 +74,8 @@ pub fn schema() -> Vec<Value> {
         ),
         (
             "generate",
-            "Use a configured tool to refine a prompt or make a new image or 3D model",
-            json!({"kind":k,"prompt":s,"source":s}),
+            "Create text, images or models. Explicit music or sfx jobs open Google Flow in Chrome and import one download. Google credits may apply.",
+            json!({"kind":{"type":"string","enum":generation_kinds},"prompt":s,"source":s}),
             vec!["kind", "prompt"],
         ),
         ("export", "Export a GLB or copy an image to Exports", json!({"file":s}), vec!["file"]),
@@ -133,7 +135,14 @@ pub fn call(lib: &Library, name: &str, args: &Value) -> Result<Value> {
                 _ => bail!("未知游戏设计操作"),
             }
         }
-        "assets" => json!({"project":lib.0,"assets":lib.list()?}),
+        "assets" => {
+            let mut list = json!({"project":lib.0,"assets":lib.list()?});
+            match crate::audio::Bank::discover(lib) {
+                Ok(bank) => list["audio"] = json!(bank.files.into_keys().collect::<Vec<_>>()),
+                Err(e) => list["audioError"] = json!(e.to_string()),
+            }
+            list
+        }
         "acp" => json!({"available":crate::acp::scan(),"enabled":crate::acp::enabled()}),
         "providers" => {
             let mut errors = vec![];
@@ -175,6 +184,12 @@ pub fn call(lib: &Library, name: &str, args: &Value) -> Result<Value> {
             change_part(&mut m, s("part")?, &args["patch"])?;
             lib.replace(file, &old, &m)?;
             json!({"file":file,"part":m.parts[m.active]})
+        }
+        "generate" if matches!(args["kind"].as_str(), Some("music" | "sfx")) => {
+            use crate::audio::flow::{self, Kind};
+            anyhow::ensure!(args.get("source").is_none(), "Choose any video directly in Flow");
+            let kind = if args["kind"] == "music" { Kind::Music } else { Kind::Effect };
+            flow::generate(lib, kind, s("prompt")?)?
         }
         "generate" => generate(lib, &settings, kind()?, s("prompt")?, args["source"].as_str())?,
         "export" => json!({"path":lib.export(s("file")?)?}),

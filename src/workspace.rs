@@ -239,7 +239,7 @@ impl Nova {
     pub fn after_import(&mut self, file: &str) -> Result<()> {
         self.scan()?;
         if let Some(ws) = self.workspace.as_mut() {
-            ws.filter_by(None);
+            ws.filter_by(file.starts_with("audio/").then_some(Kind::Audio));
             ws.focus_after_refresh = Some(file.to_owned());
             self.show_workspace()?;
         }
@@ -287,6 +287,7 @@ impl Nova {
                 self.workspace = None;
                 Ok(())
             }
+            _ if item.kind == Kind::Audio => crate::platform::open(path),
             _ if matches!(item.kind, Kind::Script | Kind::Project | Kind::Content) => {
                 crate::platform::edit(path)
             }

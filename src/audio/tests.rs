@@ -36,7 +36,7 @@ impl Fixture {
 
 // Constant sample values for channel and gain tests. This fixture is consumed
 // only by the offline mixer; it is never sent to a physical audio device.
-fn wave(value: i16, samples: u32) -> Vec<u8> {
+pub(super) fn wave(value: i16, samples: u32) -> Vec<u8> {
     let mut file = b"RIFF".to_vec();
     file.extend((36 + samples * 2).to_le_bytes());
     file.extend(b"WAVEfmt \x10\0\0\0\x01\0\x01\0");

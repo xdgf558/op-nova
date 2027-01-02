@@ -222,7 +222,7 @@ pub(super) fn destination(dest: &Path) -> Result<PathBuf> {
 
 // A preceding exists() check cannot protect an empty directory created by a
 // second editor between verification and publication.
-pub(super) fn publish_new(from: &Path, to: &Path) -> Result<()> {
+pub(crate) fn publish_new(from: &Path, to: &Path) -> Result<()> {
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     {
         use std::{ffi::CString, os::unix::ffi::OsStrExt};
